@@ -62,6 +62,27 @@ const abortReasons: readonly (readonly [string, unknown])[] = [
   ["a string", "host stop"],
 ];
 
+/** Host signal states that the classification of an error must not depend on */
+const signalStates: readonly (readonly [string, () => ExchangeContext])[] = [
+  ["a live signal", () => contextAborted()],
+  ["an aborted signal", () => contextAborted(new DOMException("host stop", "AbortError"))],
+];
+
+/**
+ * Rejection of an awaited call
+ * @param pending - Call expected to reject
+ * @returns The rejection value, unchanged
+ * @throws Error when the call did not reject
+ */
+async function rejectionOf(pending: PromiseLike<unknown>): Promise<unknown> {
+  try {
+    await pending;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("The call did not reject");
+}
+
 test.each(abortReasons)(
   "a call aborted before the exchange rejects with the reason, which is %s, and is not a communication failure",
   async (_name, reason) => {
@@ -104,15 +125,37 @@ test.each(abortReasons)(
   },
 );
 
-test("a network failure that the platform reports once the host signal is aborted ends as the host cancellation", async () => {
-  const reason = new DOMException("host stop", "AbortError");
-  const context = contextAborted(reason);
-  const failed = new TypeError("fetch failed");
-  const transport = fetchTransport(async () => {
-    throw failed;
+test.each(signalStates)(
+  "a TypeError that is not the abort reason is a communication failure with %s, because native Fetch settles an abort with the reason itself",
+  async (_name, context) => {
+    const transport = fetchTransport(async () => {
+      throw new TypeError("fetch failed");
+    });
+    const refused = await transport.request(new Request("http://localhost/"), context());
+    expect(refused.isErr() && refused.error).toMatchObject({ kind: "communication" });
+    const interrupted = failingBody(new TypeError("terminated"));
+    const truncated = await transport.readBody(interrupted, context());
+    expect(truncated.isErr() && truncated.error).toMatchObject({ kind: "communication" });
+  },
+);
+
+test("a TypeError that settles an exchange after the host aborted it is not mistaken for the cancellation", async () => {
+  const controller = new AbortController();
+  const transport = fetchTransport(
+    (_request: Request, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new TypeError("fetch failed")), {
+          once: true,
+        });
+      }),
+  );
+  const pending = transport.request(new Request("http://localhost/"), {
+    signal: controller.signal,
+    deadlineAt: 1,
   });
-  await expect(transport.request(new Request("http://localhost/"), context)).rejects.toBe(reason);
-  await expect(transport.readBody(failingBody(failed), context)).rejects.toBe(reason);
+  controller.abort(new DOMException("host stop", "AbortError"));
+  const settled = await pending;
+  expect(settled.isErr() && settled.error).toMatchObject({ kind: "communication" });
 });
 
 test("a defect stays a defect when the host signal is aborted at the same time", async () => {
@@ -125,13 +168,58 @@ test("a defect stays a defect when the host signal is aborted at the same time",
   await expect(transport.readBody(failingBody(defect), context)).rejects.toBe(defect);
 });
 
-test("an ordinary TypeError of an exchange that the host did not cancel is a communication failure", async () => {
+test.each(signalStates)(
+  "a fetcher that throws synchronously, which native Fetch never does, is a defect even when it throws a TypeError, with %s",
+  async (_name, context) => {
+    const defect = new TypeError("custom fetcher defect");
+    const transport = fetchTransport(() => {
+      throw defect;
+    });
+    await expect(transport.request(new Request("http://localhost/"), context())).rejects.toBe(
+      defect,
+    );
+  },
+);
+
+test.each(signalStates)(
+  "a response body that was read or is locked is the defect of its holder and not a communication failure, with %s",
+  async (_name, context) => {
+    const transport = fetchTransport(undefined);
+    const consumed = new Response("done");
+    await consumed.arrayBuffer();
+    const locked = new Response("done");
+    locked.body?.getReader();
+    for (const response of [consumed, locked]) {
+      const read = context();
+      const refusal = await rejectionOf(response.arrayBuffer());
+      const defect = await rejectionOf(transport.readBody(response, read));
+      expect(defect).toBeInstanceOf(TypeError);
+      expect(defect).not.toBe(read.signal.reason);
+      expect((defect as TypeError).message).toBe((refusal as TypeError).message);
+    }
+  },
+);
+
+test.each(signalStates)(
+  "a request body that was read is the defect of its holder and not a communication failure, with %s",
+  async (_name, context) => {
+    const used = new Request("http://localhost/", { method: "POST", body: "sent" });
+    await used.arrayBuffer();
+    const sent = context();
+    const defect = await rejectionOf(fetchTransport(fetch).request(used, sent));
+    expect(defect).toBeInstanceOf(TypeError);
+    expect(defect).not.toBe(sent.signal.reason);
+  },
+);
+
+test("a received response and its complete body are returned as they are, also when it has no body", async () => {
   const context = contextAborted();
-  const transport = fetchTransport(async () => {
-    throw new TypeError("fetch failed");
-  });
-  const refused = await transport.request(new Request("http://localhost/"), context);
-  expect(refused.isErr() && refused.error).toMatchObject({ kind: "communication" });
-  const truncated = await transport.readBody(failingBody(new TypeError("terminated")), context);
-  expect(truncated.isErr() && truncated.error).toMatchObject({ kind: "communication" });
+  const received = new Response("done", { status: 201 });
+  const transport = fetchTransport(async () => received);
+  const sent = await transport.request(new Request("http://localhost/"), context);
+  expect(sent.isOk() && sent.value).toBe(received);
+  const read = await transport.readBody(received, context);
+  expect(read.isOk() && new TextDecoder().decode(read.value)).toBe("done");
+  const empty = await transport.readBody(new Response(null, { status: 204 }), context);
+  expect(empty.isOk() && empty.value.length).toBe(0);
 });

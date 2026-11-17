@@ -12,26 +12,35 @@ export interface Environment {
 }
 
 /**
- * Error mapper of native request body failures, decided by the state of the host signal and never by the error value
+ * Error mapper of native request body failures
  * @param signal - Host cancellation signal of the request
+ * @param unusable - Whether the request body was already consumed or locked before reading
  * @param cause - Native I/O rejection
- * @returns Expected communication failure for a transfer failure of a request that the host did not cancel
- * @throws The reason of the aborted host signal, unchanged, and every other defect, unchanged
+ * @returns Communication failure for a TypeError other than the cancellation reason or an unusable-body defect
+ * @throws The exact cancellation reason and every other defect, unchanged
  */
-function toCommunicationFailure(signal: AbortSignal, cause: unknown): C.CommunicationFailure {
-  const transfer = cause instanceof TypeError;
-  if (signal.aborted && (transfer || cause === signal.reason)) throw signal.reason;
-  if (transfer) return { kind: "communication", message: "inbound body read failed" };
+function toCommunicationFailure(
+  signal: AbortSignal,
+  unusable: boolean,
+  cause: unknown,
+): C.CommunicationFailure {
+  if (signal.aborted && cause === signal.reason) throw cause;
+  if (cause instanceof TypeError && !unusable)
+    return { kind: "communication", message: "inbound body read failed" };
   throw cause;
 }
 
 /** Actual inbound request body reader with typed native communication failures */
-export const readRequestBody: RequestBodyReader = (request, context) =>
-  new AsyncResult(
+export const readRequestBody: RequestBodyReader = (request, context) => {
+  const unusable = request.bodyUsed || request.body?.locked === true;
+  return new AsyncResult(
     Result.wrapAsync<Uint8Array, unknown>(
       async () => new Uint8Array(await request.arrayBuffer()),
-    ).then((received) => received.mapErr((cause) => toCommunicationFailure(context.signal, cause))),
+    ).then((received) =>
+      received.mapErr((cause) => toCommunicationFailure(context.signal, unusable, cause)),
+    ),
   );
+};
 
 /** Handwritten contract-side adapter using only generated acceptance and payload APIs */
 export const handlers: Handlers<Environment> = {

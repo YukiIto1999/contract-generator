@@ -199,9 +199,10 @@ JSON の wire profile は、値が等しい場合、escape を解くと名前が
 `createFetchTransport` は signal を引き渡し、redirect を手動処理に固定し、timer を足さない。
 browser の `opaqueredirect` 応答も、成功や通信失敗ではなく契約の defect にする。
 `createFetchTransport` は、error の種類や名前だけから取り消しを推測しない。
-signal が abort 済みなら、その reason は型にかかわらずそのまま再送出する。
-abort の後に観測した通信の `TypeError` も、同じ reason による取り消しとして扱う。
-signal が abort されていない間の `TypeError` は通信失敗とし、reason と異なる defect は signal の状態によらず変えずに再送出する。
+abort 済みの signal の reason と同じ値で reject された場合に限り、その値を取り消しとしてそのまま返す。
+それ以外の非同期の `TypeError` は signal の状態によらず通信失敗とする。ただし、読み取り開始前から消費済みまたは lock 済みの本文の拒否は欠陥として返す。
+同期的な throw と、それ以外の欠陥は変えずに再送出する。
+注入する fetcher は native Fetch と同じ失敗契約に従う。独自 fetcher の実装ミスによる非同期の `TypeError` と通信失敗は識別できない。
 host が供給する `RequestBodyReader` も、提供側の要求に対して同じ規則に従う。
 
 生成した module の実行時依存は、利用する application に直接 install する。

@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { connect } from "node:net";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
-import { call, decode, drive, ipcLines, provider } from "./rust/drivers.js";
+import { call, cancelProvider, decode, drive, ipcLines, provider } from "./rust/drivers.js";
 import { build, dispose, type Native } from "./rust/native.js";
 import {
   closedOrigin,
@@ -10,8 +10,8 @@ import {
   received,
   header,
   respond,
-  sleep,
   stopChildren,
+  transcript,
 } from "./rust/protocol.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 1_800_000 });
@@ -223,25 +223,20 @@ native(
     );
     const { hostname, port } = new URL(server.origin);
     const socket = connect(Number(port), hostname);
-    await once(socket, "connect");
-    socket.write(
-      'POST /configure HTTP/1.1\r\nHost: fixture\r\nContent-Type: application/json\r\nContent-Length: 64\r\n\r\n{"settings":',
-    );
-    await sleep(300);
-    server.child.stdin?.write('{"cancel":true}\n');
-    const answer = await new Promise<string>((resolve, reject) => {
-      let text = "";
-      socket.setEncoding("utf8");
-      socket.on("data", (chunk: string) => {
-        text += chunk;
-        if (text.includes('"failure":"cancelled"')) resolve(text);
-      });
-      socket.once("error", reject);
-      socket.once("close", () => {
-        reject(new Error(`closed before the cancellation answer: ${text}`));
-      });
-    });
-    socket.destroy();
-    expect(answer.startsWith("HTTP/1.1 499")).toBe(true);
+    const next = transcript(socket);
+    try {
+      await once(socket, "connect");
+      // The HTTP server answers `Expect: 100-continue` only once its request body is polled, which only the generated body read does
+      socket.write(
+        "POST /configure HTTP/1.1\r\nHost: fixture\r\nContent-Type: application/json\r\nContent-Length: 64\r\nExpect: 100-continue\r\n\r\n",
+      );
+      await next("HTTP/1.1 100 Continue\r\n\r\n");
+      socket.write('{"settings":');
+      cancelProvider(server);
+      const answer = await next('"failure":"cancelled"');
+      expect(answer.startsWith("HTTP/1.1 499")).toBe(true);
+    } finally {
+      socket.destroy();
+    }
   },
 );

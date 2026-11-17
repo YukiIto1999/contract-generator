@@ -193,8 +193,10 @@ The generated code returns `Result` and `AsyncResult` from `ts-results-es` and d
 The module named by `typescript-effect-module` exports `Effect<Env, E, A>`, callable as `(env, signal, deadlineAt) => AsyncResult<A, E>`, and `deferEffect`, which takes a function of that shape.
 `createFetchTransport` forwards the signal, forces manual redirect handling, and adds no timer. Browser `opaqueredirect` responses are contract defects, not successful responses or communication failures.
 `createFetchTransport` never infers cancellation from an error's type or name alone.
-When the signal is aborted, its reason is rethrown unchanged, whatever its type; a network `TypeError` observed after the abort also becomes that cancellation.
-A `TypeError` while the signal is not aborted is a communication failure. A different defect remains unchanged even if the signal is aborted.
+Only a rejection with the aborted signal's exact reason is cancellation, and that value is rethrown unchanged.
+Other asynchronous `TypeError` rejections remain communication failures regardless of the signal state, except for a body that was already consumed or locked when reading began.
+Synchronous throws, unusable-body failures and other defects remain unchanged.
+An injected fetcher must follow native Fetch's failure contract: an asynchronous programming-error `TypeError` from a custom fetcher cannot be distinguished from a network failure.
 A host-supplied `RequestBodyReader` follows the same rule for provider requests.
 
 Install the generated module's runtime dependencies directly in the consuming application:

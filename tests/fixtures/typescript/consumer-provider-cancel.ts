@@ -122,14 +122,33 @@ export function providerCancellationChecks(fixture: Values, env: Environment): r
             duplex: "half",
           } as RequestInit);
           const before = env.limits.length;
+          let reach: () => void = () => {};
+          const reading = new Promise<void>((resolve) => {
+            reach = resolve;
+          });
+          const observedProvider = createProvider(handlers, (incoming, context) => {
+            const pending = readRequestBody(incoming, context);
+            reach();
+            return pending;
+          });
           const observed = assert.rejects(
             async () =>
-              await provider.handleHttp(request)(env, controller.signal, Infinity).promise,
+              await observedProvider.handleHttp(request)(env, controller.signal, Infinity).promise,
             (error) => error === reason,
           );
-          await new Promise((resolve) => setTimeout(resolve, 50));
-          controller.abort(reason);
-          await observed;
+          try {
+            await Promise.race([
+              reading,
+              observed.then(() => {
+                throw new Error("Provider settled before reading the request body");
+              }),
+            ]);
+            controller.abort(reason);
+            await observed;
+          } finally {
+            controller.abort(reason);
+            await observed;
+          }
           assert.equal(env.limits.length, before);
         }
       },

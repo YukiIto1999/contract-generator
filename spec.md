@@ -162,8 +162,10 @@ transportの実装、接続先、認証、再試行と時間上限の方針はho
 取り消しは、宣言した拒否にも、不正な入力にも、通信失敗にも混ぜず、各言語の効果の終了として返す。
 Rustは`ProviderFailure::Cancelled`と`OperationFailure::Cancelled`を返し、C#は`EffectRuntime`が所有するtokenから`EffectExit.Canceled`で終え、TypeScriptは待っている結果を`AbortSignal`のreasonのままrejectして、利用側のEffect runtimeが終了の種類を所有する。
 errorの型や名前だけから取り消しを推測せず、受け取ったtokenまたはsignalの状態に照らして通信失敗と区別する。
-TypeScriptの同梱Fetch transportは、abort済みのsignalのreasonが返されたら型にかかわらずそのままrejectし、abortの後に観測した通信の`TypeError`も同じreasonによる取り消しとして扱う。
-abortされていない呼出しの`TypeError`は通信失敗とし、reasonと異なるdefectはsignalの状態によらず変えずに再送出する。
+TypeScriptの同梱Fetch transportは、abort済みのsignalのreasonと同じ値でrejectされた場合に限り、その値を取り消しとしてそのまま返す。
+それ以外の非同期の`TypeError`はsignalの状態によらず通信失敗とする。ただし、読み取り開始前から消費済みまたはlock済みの本文が拒否された場合は欠陥として返す。
+同期的にthrowされた例外と、reasonでも`TypeError`でもない非同期の欠陥は、そのまま再送出する。
+注入するfetcherはnative Fetchと同じ失敗契約に従う。独自fetcherの実装ミスによる非同期の`TypeError`とnative Fetchの通信失敗は識別できない。
 提供側が要求本文を読んでいる間に取り消された場合も、通信失敗にせず、同じ取り消しとして終える。
 
 宣言した拒否は想定内失敗、契約不一致は欠陥、通信不能と本文の途中切断は通信失敗として区別する。

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -199,6 +199,48 @@ export function header(head: readonly string[], name: string): string | undefine
         ? [line.slice(name.length + 1).trim()]
         : [],
     )[0];
+}
+
+/** Text that a connected raw client socket receives, consumed up to one marker at a time
+ * @param socket - Connected socket that nothing else reads
+ * @returns Wait for the next marker; resolves with the received text up to and including it and rejects when the socket fails or closes first
+ */
+export function transcript(socket: Socket): (marker: string) => Promise<string> {
+  let unread = "";
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    unread += chunk;
+  });
+  return (marker) =>
+    new Promise<string>((resolve, reject) => {
+      const release = (): void => {
+        socket.off("data", check);
+        socket.off("close", closed);
+        socket.off("error", failed);
+      };
+      const check = (): void => {
+        const end = unread.indexOf(marker);
+        if (end < 0) return;
+        release();
+        const taken = unread.slice(0, end + marker.length);
+        unread = unread.slice(taken.length);
+        resolve(taken);
+      };
+      const closed = (): void => {
+        release();
+        reject(
+          new Error(`socket closed before ${JSON.stringify(marker)}: ${JSON.stringify(unread)}`),
+        );
+      };
+      const failed = (error: Error): void => {
+        release();
+        reject(error);
+      };
+      socket.on("data", check);
+      socket.once("close", closed);
+      socket.once("error", failed);
+      check();
+    });
 }
 
 /** Free loopback port that nothing listens on
