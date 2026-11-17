@@ -209,19 +209,20 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 
 ## リリース
 
-1. `develop` の `devenv shell` で、外部へ接続できる状態で `npm run audit:native && npm run verify:push` を実行し、再監査と全ての受入の成立を確かめる。
+1. `develop` の `devenv shell` で、外部へ接続できる状態で `npm run audit:native` を実行し、再監査する。
 2. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記する。
 3. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
-4. `main` を該当コミットへ進め、そのコミットで `npm run verify:push` を実行し直す。
+4. `main` を該当コミットへ進める。
 5. `npm run verify:summary` が成功したら、`git tag -a vX.Y.Z -F work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
-`npm run verify:summary` は、Nx の `verify-summary` target を実行する。依存先の `verify-push` と要約の作成を、同じ期限の内側で完了させる。
-要約だけを `work/verification/release-summary.txt` に出力する。command が失敗した場合、以前の file を今回の要約として使わない。
+`npm run verify:summary` は、Nx の `verify-summary` target を実行する。
+依存先の `verify-push` と要約の作成を、同じ期限の内側で完了させる。
+要約だけを `work/verification/release-summary.txt` に出力する。
+command が失敗した場合、以前の file を今回の要約として使わない。
 内容は、tag が指す commit、toolchain（Node、.NET SDK、rustc、cargo、GTK・WebKitGTK・libsoup の版）、build・型検査・check の成功と、collection ごとの passed の test の件数と module の数である。
-手順 4 の `verify:push` が、結果を tag が指す commit の入力へ内容 cache で照合し直す。
-CHANGELOG だけが変わった場合に実行し直すのは `check` だけであり、native の結果は cache から再利用される。
-task が失敗している場合と、checkout に未 commit の変更がある場合は、何も出力せずに失敗する。
+入力を閉じた task だけが内容 cache を使い、C#・Rust・WebView の受入は毎回実行する。
+task が失敗している場合と、checkout に未 commit の変更がある場合は、新しい要約を作らずに失敗する。
 要約も同じ local 実行者の記録であり、署名済みの attestation や第三者の検証ではない。
 
 registry へは配布せず、利用側は checkout したリポジトリのリリースタグを参照する。
