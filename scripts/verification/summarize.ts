@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { readReceipt } from "./evidence.ts";
-import { commitChecks, nativeChecks } from "./plan.ts";
-import { releaseSummary } from "./release-summary.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { probe, verificationEnvironment } from "./environment.ts";
+import { releaseSummary, summarizedCollections } from "./release-summary.ts";
 
-/** Ignored local verification state that `verify:push` writes */
+/** Ignored local directory of the test reports that every collection task writes */
 const directory = "work/verification";
 
 /** Output of one git command
@@ -14,18 +15,38 @@ function git(...args: string[]): string {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
-/** Prints the text of the annotated release tag, built from the stored `verify:push` receipts
- * @throws {@link Error} A checkout with uncommitted changes, or a receipt that is missing or did not pass
+/** Stored test report of a collection
+ * @param name - Report name
+ * @returns Parsed report, or no report when the task has not written one
+ */
+function readReport(name: string): unknown {
+  const path = join(directory, `${name}.tests.json`);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+}
+
+/** Prints the text of the annotated release tag, built from the reports that `verify:push` has just left
+ *
+ * The package script runs `verify-push` first, so every report belongs to the inputs of this checkout:
+ * the build graph either ran the task or restored its output from the content cache.
+ * @throws {@link Error} A checkout with uncommitted changes, a report that is missing or records no passed test, or a missing tool
  */
 function main(): void {
   if (git("status", "--porcelain") !== "")
     throw new Error(
       "The checkout has uncommitted changes; summarize the commit that the tag names",
     );
-  const receipts = Object.fromEntries(
-    [...commitChecks, ...nativeChecks].map((check) => [check, readReceipt(directory, check)]),
+  const env = verificationEnvironment();
+  const reports = Object.fromEntries(
+    summarizedCollections.map(([, report]) => [report, readReport(report)]),
   );
-  process.stdout.write(releaseSummary(git("rev-parse", "HEAD"), receipts));
+  const toolchain = {
+    node: process.version,
+    dotnet: probe(["dotnet", "--info"], env),
+    rustc: probe([env.RUSTC ?? "rustc", "-vV"], env),
+    cargo: probe(["cargo", "-vV"], env),
+    webkit: probe(["pkg-config", "--modversion", "gtk+-3.0", "webkit2gtk-4.1", "libsoup-3.0"], env),
+  };
+  process.stdout.write(releaseSummary(git("rev-parse", "HEAD"), toolchain, reports));
 }
 
 try {

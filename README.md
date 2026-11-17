@@ -362,11 +362,11 @@ That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a clai
 
 From the repository root, `npm run verify` checks a commit-sized unit: build, types, format and lint, module boundaries, Small tests, and local compiler and publication acceptance.
 Before pushing or preparing a release, run `npm run verify:push` in the prepared development environment.
-It reuses matching per-check evidence and runs the missing checks, including real generated TypeScript, C#, Rust, and WebView acceptance; missing required tools fail instead of skipping tests.
+The checks are tasks of an Nx task graph. Its content cache reuses matching T1 and TypeScript results; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
 Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; refresh this point-in-time audit with `npm run audit:native` before release verification.
-`npm test` rebuilds and runs every test collection through its size runner without evidence reuse.
+`npm test` rebuilds and runs every test collection through its size runner without reusing cached results.
 There is no separate `verify:full` alias for the same suite.
-[CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, evidence invalidation, and resource limits.
+[CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, the task graph and the inputs of its cache, and resource limits.
 
 ## Architecture standard
 
