@@ -212,14 +212,21 @@ test.each(signalStates)(
   },
 );
 
-test("a received response and its complete body are returned as they are, also when it has no body", async () => {
-  const context = contextAborted();
+test("a received response is returned unchanged", async () => {
   const received = new Response("done", { status: 201 });
   const transport = fetchTransport(async () => received);
-  const sent = await transport.request(new Request("http://localhost/"), context);
+  const sent = await transport.request(new Request("http://localhost/"), contextAborted());
   expect(sent.isOk() && sent.value).toBe(received);
-  const read = await transport.readBody(received, context);
+});
+
+test("a complete response body is returned unchanged", async () => {
+  const transport = fetchTransport(fetch);
+  const read = await transport.readBody(new Response("done"), contextAborted());
   expect(read.isOk() && new TextDecoder().decode(read.value)).toBe("done");
-  const empty = await transport.readBody(new Response(null, { status: 204 }), context);
+});
+
+test("an absent response body produces empty bytes", async () => {
+  const transport = fetchTransport(fetch);
+  const empty = await transport.readBody(new Response(null, { status: 204 }), contextAborted());
   expect(empty.isOk() && empty.value.length).toBe(0);
 });
