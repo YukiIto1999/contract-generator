@@ -122,11 +122,17 @@ export function spawnObserved(
  * @param base - Temporary directory owning the output files
  * @param command - Native executable
  * @param args - Exact native arguments
+ * @param input - Whether the peer's standard input is ignored or a pipe the test writes host commands to
  * @returns Live child and its first port observation
  * @throws Error when the process exits before reporting a port
  */
-export async function start(base: string, command: string, args: readonly string[]): Promise<Peer> {
-  const { child, stdout, stderr } = spawnObserved(base, command, args);
+export async function start(
+  base: string,
+  command: string,
+  args: readonly string[],
+  input: "ignore" | "pipe" = "ignore",
+): Promise<Peer> {
+  const { child, stdout, stderr } = spawnObserved(base, command, args, input);
   const listening = stdout.find((line) => field(line.json, "port") !== undefined);
   listening.catch(() => undefined);
   const early = exited(child).then((): never => {

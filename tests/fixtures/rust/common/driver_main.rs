@@ -15,15 +15,29 @@ async fn invoke(request: Value, token: CancellationToken) -> String {
     result
 }
 
+/// Host cancellation of every provider request, raised by a `{"cancel":true}` line on standard input
+async fn raise_on_command(token: CancellationToken) {
+    let mut input = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+    while let Some(line) = input.next_line().await.expect("provider command") {
+        let command: Value = serde_json::from_str(&line).expect("provider command JSON");
+        if command["cancel"] == true {
+            token.cancel();
+        }
+    }
+}
+
 /// Real loopback HTTP listener whose requests go to the generated dispatcher and whose typed failures the host renders
 async fn http_provider(reply: Value) {
     let adapter = Arc::new(contract::Adapter { reply });
+    let token = CancellationToken::new();
+    tokio::spawn(raise_on_command(token.clone()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("real loopback listener");
     println!("{}", json!({"port": listener.local_addr().expect("bound address").port()}));
     let app = axum::Router::new().fallback(move |request: axum::http::Request<axum::body::Body>| {
         let adapter = adapter.clone();
+        let token = token.clone();
         async move {
-            match provider::dispatch_http(adapter.as_ref(), request, &CancellationToken::new(), None).await {
+            match provider::dispatch_http(adapter.as_ref(), request, &token, None).await {
                 Ok(accepted) => {
                     if !accepted.diagnostics.is_empty() {
                         eprintln!("{}", json!({"diagnostics": accepted.diagnostics}));

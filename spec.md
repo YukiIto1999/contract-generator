@@ -158,7 +158,13 @@ IPCはhostが供給するtransport上の要求と応答として定義し、操�
 Tauri固有のwindow・state・command登録を、公開契約やcoreの型へ混入させない。
 transportの実装、接続先、認証、再試行と時間上限の方針はhost側が所有する。
 生成物は渡された取り消しと期限を通信へ引き継ぐ。
-生成した提供側は、不正な入力、未知の操作、取り消しを型付きの結果としてhostへ返し、独自の応答を作らない。
+生成した提供側は、不正な入力と未知の操作を型付きの結果としてhostへ返し、独自の応答を作らない。
+取り消しは、宣言した拒否にも、不正な入力にも、通信失敗にも混ぜず、各言語の効果の終了として返す。
+Rustは`ProviderFailure::Cancelled`と`OperationFailure::Cancelled`を返し、C#は`EffectRuntime`が所有するtokenから`EffectExit.Canceled`で終え、TypeScriptは待っている結果を`AbortSignal`のreasonのままrejectして、利用側のEffect runtimeが終了の種類を所有する。
+errorの型や名前だけから取り消しを推測せず、受け取ったtokenまたはsignalの状態に照らして通信失敗と区別する。
+TypeScriptの同梱Fetch transportは、abort済みのsignalのreasonが返されたら型にかかわらずそのままrejectし、abortの後に観測した通信の`TypeError`も同じreasonによる取り消しとして扱う。
+abortされていない呼出しの`TypeError`は通信失敗とし、reasonと異なるdefectはsignalの状態によらず変えずに再送出する。
+提供側が要求本文を読んでいる間に取り消された場合も、通信失敗にせず、同じ取り消しとして終える。
 
 宣言した拒否は想定内失敗、契約不一致は欠陥、通信不能と本文の途中切断は通信失敗として区別する。
 502・503・504の本文が宣言した拒否に一致しない場合は通信失敗とし、一致する場合は宣言した拒否とする。
@@ -198,7 +204,7 @@ Rust の最低サポート版は `src/targets/rust/dependencies.ts` の `rustMin
 | G7  | 未指定、明示値、null、違反値を持つ操作入力                                                                                            | HTTP・IPC・直接呼出しのhandlerへ同じ既定値規則を適用する                                                                                                              | client側だけの補完と不正入力の修復                                                                                  |
 | G8  | 同じbodyの201・202、204、空binary、未宣言200、誤ったmedia type・selector                                                              | 成功case・拒否・欠陥を識別情報に従って区別する                                                                                                                        | body順の試行と2xx範囲による成功判定                                                                                 |
 | G9  | 宣言した拒否、502・503・504の宣言一致と不一致、本文の途中切断                                                                         | 既存の失敗・欠陥の経路に別々の結果を返す                                                                                                                              | 全例外の同一化と中継者の本文の誤分類                                                                                |
-| G10 | 開始前の取消、通信中の取消、完了後の取消、hostの期限                                                                                  | 所有する層に終了理由を残し、完了済みの結果を保持する                                                                                                                  | 独自timeoutと終了理由の上書き                                                                                       |
+| G10 | 開始前の取消、通信中の取消、本文の読取り中の取消、取消と同時に起きる通信失敗、任意の型の取消のreason、完了後の取消、hostの期限        | 所有する層に終了理由を残し、取消はreasonのまま返して通信失敗にせず、完了済みの結果を保持する                                                                          | 独自timeout、errorの型による判定、取消の通信失敗化、終了理由の上書き                                                |
 | G11 | 違反する宣言、追加結果のbinding欠落、重なるselector、未解釈の注釈、空・dot・部分placeholderのsegmentを持つroute                       | 宣言位置付きの生成診断を返し、直前の成功した出力を保つ                                                                                                                | 部分生成の成功扱いと意味の黙示的な脱落                                                                              |
 | G12 | 異なる作業pathと宣言の列挙順から同じ契約を生成する                                                                                    | 全生成ファイルのbytesが一致する                                                                                                                                       | 絶対パス・時刻・探索順への依存                                                                                      |
 | G13 | 型・codecだけを参照する三言語のプログラム                                                                                             | HTTP・Effect runtimeなしに構築・decode・encodeを実行できる                                                                                                            | 依存単位の分離不足                                                                                                  |

@@ -12,23 +12,25 @@ export interface Environment {
 }
 
 /**
- * Error mapper of native request body failures
+ * Error mapper of native request body failures, decided by the state of the host signal and never by the error value
+ * @param signal - Host cancellation signal of the request
  * @param cause - Native I/O rejection
- * @returns Expected communication failure for network failures
- * @throws {@link Error} Cancellation and every other defect, unchanged
+ * @returns Expected communication failure for a transfer failure of a request that the host did not cancel
+ * @throws The reason of the aborted host signal, unchanged, and every other defect, unchanged
  */
-function toCommunicationFailure(cause: unknown): C.CommunicationFailure {
-  if (cause instanceof TypeError)
-    return { kind: "communication", message: "inbound body read failed" };
+function toCommunicationFailure(signal: AbortSignal, cause: unknown): C.CommunicationFailure {
+  const transfer = cause instanceof TypeError;
+  if (signal.aborted && (transfer || cause === signal.reason)) throw signal.reason;
+  if (transfer) return { kind: "communication", message: "inbound body read failed" };
   throw cause;
 }
 
 /** Actual inbound request body reader with typed native communication failures */
-export const readRequestBody: RequestBodyReader = (request) =>
+export const readRequestBody: RequestBodyReader = (request, context) =>
   new AsyncResult(
     Result.wrapAsync<Uint8Array, unknown>(
       async () => new Uint8Array(await request.arrayBuffer()),
-    ).then((received) => received.mapErr(toCommunicationFailure)),
+    ).then((received) => received.mapErr((cause) => toCommunicationFailure(context.signal, cause))),
   );
 
 /** Handwritten contract-side adapter using only generated acceptance and payload APIs */

@@ -162,7 +162,9 @@ Run it with `check: true` in the verification entry of the consuming repository 
 
 The generated handler interface is the contract side of the connection.
 A hand-written adapter implements it and calls the application, so the application does not depend on generated code.
-A generated provider returns invalid input, an unknown operation, and a cancellation to the host as typed results, and the host decides the response.
+A generated provider returns invalid input and an unknown operation to the host as typed results, and the host decides the response.
+Cancellation is its own terminal outcome in every language and is never a declared rejection, an invalid-input result, or a communication failure.
+Rust returns `ProviderFailure::Cancelled` and `OperationFailure::Cancelled`, C# ends the effect as `EffectExit.Canceled` from the cancellation token that `EffectRuntime` owns, and TypeScript rejects the awaited result with the `AbortSignal` reason unchanged so that the caller's Effect runtime owns the terminal state.
 An unknown-member diagnostic names the containing object by its JSON pointer in `path` and the member in `key`.
 
 TypeScript `create`, `decode`, `fromWire`, and provider acceptance return `BoundaryRejection` on failure: read `error.violations` for known-member failures and `error.diagnostics` for unknown-member observations.
@@ -186,6 +188,10 @@ An input that is ambiguous under these rules is rejected, never repaired or norm
 The generated code returns `Result` and `AsyncResult` from `ts-results-es` and does not define an effect type.
 The module named by `typescript-effect-module` exports `Effect<Env, E, A>`, callable as `(env, signal, deadlineAt) => AsyncResult<A, E>`, and `deferEffect`, which takes a function of that shape.
 `createFetchTransport` forwards the signal, forces manual redirect handling, and adds no timer. Browser `opaqueredirect` responses are contract defects, not successful responses or communication failures.
+`createFetchTransport` never infers cancellation from an error's type or name alone.
+When the signal is aborted, its reason is rethrown unchanged, whatever its type; a network `TypeError` observed after the abort also becomes that cancellation.
+A `TypeError` while the signal is not aborted is a communication failure. A different defect remains unchanged even if the signal is aborted.
+A host-supplied `RequestBodyReader` follows the same rule for provider requests.
 
 Install the generated module's runtime dependencies directly in the consuming application:
 

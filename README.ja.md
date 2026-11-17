@@ -164,7 +164,9 @@ emitter は印を削除せず競合を報告し、復旧には所有者が残っ
 
 生成する handler の Interface は、接続のうち契約側の口である。
 手書きの adapter がそれを実装して application を呼ぶので、application は生成コードに依存しない。
-生成した提供側は、不正な入力、未知の操作、取り消しを型付きの結果として host へ返し、応答は host が決める。
+生成した提供側は、不正な入力と未知の操作を型付きの結果として host へ返し、応答は host が決める。
+取り消しは、どの言語でも固有の終了であり、宣言した拒否、不正な入力の結果、通信の失敗のいずれにも混ぜない。
+Rust は `ProviderFailure::Cancelled` と `OperationFailure::Cancelled` を返し、C# は `EffectRuntime` が所有する cancellation token から effect を `EffectExit.Canceled` で終え、TypeScript は待っている結果を `AbortSignal` の reason のまま reject して、呼び出し側の Effect runtime が終了の種類を所有する。
 未知の項目の診断は、その項目を含む object を `path` の JSON pointer で、項目の名前を `key` で示す。
 
 TypeScript の `create`、`decode`、`fromWire`、提供側の入力受理は、失敗時に `BoundaryRejection` を返す。
@@ -191,6 +193,11 @@ JSON の wire profile は、値が等しい場合、escape を解くと名前が
 `typescript-effect-module` で指定した module は、`(env, signal, deadlineAt) => AsyncResult<A, E>` として呼べる `Effect<Env, E, A>` と、その形の関数を受け取る `deferEffect` を export する。
 `createFetchTransport` は signal を引き渡し、redirect を手動処理に固定し、timer を足さない。
 browser の `opaqueredirect` 応答も、成功や通信失敗ではなく契約の defect にする。
+`createFetchTransport` は、error の種類や名前だけから取り消しを推測しない。
+signal が abort 済みなら、その reason は型にかかわらずそのまま再送出する。
+abort の後に観測した通信の `TypeError` も、同じ reason による取り消しとして扱う。
+signal が abort されていない間の `TypeError` は通信失敗とし、reason と異なる defect は signal の状態によらず変えずに再送出する。
+host が供給する `RequestBodyReader` も、提供側の要求に対して同じ規則に従う。
 
 生成した module の実行時依存は、利用する application に直接 install する。
 

@@ -44,13 +44,16 @@ export interface IpcClientOptions {
 }
 
 /**
- * Error mapper of native Fetch failures
+ * Error mapper of native Fetch failures, decided by the state of the host signal and never by the error value
+ * @param signal - Host cancellation signal of the exchange
  * @param cause - Native I/O rejection
- * @returns Expected communication failure for network and truncation failures
- * @throws {@link Error} Host cancellation, interruption and every other defect, unchanged
+ * @returns Expected communication failure for a network or truncation failure of an exchange that the host did not cancel
+ * @throws The reason of the aborted host signal, unchanged, for the abort itself and for a network failure observed once the signal is aborted, and every other defect, unchanged
  */
-function toCommunicationFailure(cause: unknown): C.CommunicationFailure {
-  if (cause instanceof TypeError) return { kind: "communication", message: "HTTP communication did not complete" };
+function toCommunicationFailure(signal: AbortSignal, cause: unknown): C.CommunicationFailure {
+  const exchange = cause instanceof TypeError;
+  if (signal.aborted && (exchange || cause === signal.reason)) throw signal.reason;
+  if (exchange) return { kind: "communication", message: "HTTP communication did not complete" };
   throw cause;
 }
 
@@ -58,20 +61,20 @@ function toCommunicationFailure(cause: unknown): C.CommunicationFailure {
  * Real Fetch integration that forwards the host cancellation signal and adds no timer
  * Redirect following is disabled even for a caller-created request whose default mode is follow
  * @param fetcher - Host HTTP implementation
- * @returns HTTP transport with complete response reads; defects and cancellation reject the awaited result
+ * @returns HTTP transport with complete response reads; cancellation rejects the awaited result with the signal reason, and defects reject it unchanged
  */
 export function createFetchTransport(fetcher: typeof fetch): HttpTransport {
   return {
     request: (request, context) =>
       new AsyncResult(
         Result.wrapAsync<Response, unknown>(() => fetcher(request, { signal: context.signal, redirect: "manual" })).then((received) =>
-          received.mapErr(toCommunicationFailure),
+          received.mapErr((cause) => toCommunicationFailure(context.signal, cause)),
         ),
       ),
-    readBody: (response) =>
+    readBody: (response, context) =>
       new AsyncResult(
         Result.wrapAsync<Uint8Array, unknown>(async () => new Uint8Array(await response.arrayBuffer())).then((received) =>
-          received.mapErr(toCommunicationFailure),
+          received.mapErr((cause) => toCommunicationFailure(context.signal, cause)),
         ),
       ),
   };

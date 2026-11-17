@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { connect } from "node:net";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import { call, decode, drive, ipcLines, provider } from "./rust/drivers.js";
 import { build, dispose, type Native } from "./rust/native.js";
@@ -8,6 +10,7 @@ import {
   received,
   header,
   respond,
+  sleep,
   stopChildren,
 } from "./rust/protocol.js";
 
@@ -209,3 +212,36 @@ native("refuses an origin that cannot be reached with a communication failure", 
     ).stdout,
   ).toContain('"kind":"success"');
 });
+
+native(
+  "answers a provider request whose body is still arriving with a typed cancellation when the host cancels",
+  async () => {
+    const server = await provider(
+      built,
+      '{"configure":{"outcome":"Done","body":{"value":"ok"}}}',
+      "pipe",
+    );
+    const { hostname, port } = new URL(server.origin);
+    const socket = connect(Number(port), hostname);
+    await once(socket, "connect");
+    socket.write(
+      'POST /configure HTTP/1.1\r\nHost: fixture\r\nContent-Type: application/json\r\nContent-Length: 64\r\n\r\n{"settings":',
+    );
+    await sleep(300);
+    server.child.stdin?.write('{"cancel":true}\n');
+    const answer = await new Promise<string>((resolve, reject) => {
+      let text = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk: string) => {
+        text += chunk;
+        if (text.includes('"failure":"cancelled"')) resolve(text);
+      });
+      socket.once("error", reject);
+      socket.once("close", () => {
+        reject(new Error(`closed before the cancellation answer: ${text}`));
+      });
+    });
+    socket.destroy();
+    expect(answer.startsWith("HTTP/1.1 499")).toBe(true);
+  },
+);

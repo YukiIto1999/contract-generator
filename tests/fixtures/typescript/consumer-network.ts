@@ -30,19 +30,29 @@ async function listen(
 }
 
 /**
- * Cancellation of a request that never receives a response
+ * Cancellation of a call while the peer holds the exchange open
  * @param fixture - Accepted values
- * @param reasonName - DOMException name used as the abort reason
- * @returns Completion after the call rejected with the reason
+ * @param reason - Host-chosen abort reason
+ * @param phase - The peer never answers, or answers its headers and then stalls inside the body
+ * @param viaTimer - Abort from a timer, as a deadline signal does
+ * @returns Completion after the call rejected with the reason itself
  */
-async function cancelPending(fixture: Values, reasonName: string): Promise<void> {
-  const pending = await listen(() => {});
+async function cancelHeld(
+  fixture: Values,
+  reason: unknown,
+  phase: "request" | "body",
+  viaTimer = false,
+): Promise<void> {
+  const held = await listen((_request, response) => {
+    if (phase === "request") return;
+    response.writeHead(201, { "content-type": "application/json", "content-length": "1000" });
+    response.write('{"value":');
+  });
   let timer: NodeJS.Timeout | undefined;
   try {
     const controller = new AbortController();
-    const reason = new DOMException("host termination", reasonName);
     const client = createHttpClient({
-      baseUrl: pending.baseUrl,
+      baseUrl: held.baseUrl,
       transport: createFetchTransport(fetch),
     });
     const result = client.submit(fixture.input)(
@@ -52,12 +62,12 @@ async function cancelPending(fixture: Values, reasonName: string): Promise<void>
     ).promise;
     const observed = assert.rejects(result, (error) => error === reason);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    if (reasonName === "TimeoutError") timer = setTimeout(() => controller.abort(reason), 10);
+    if (viaTimer) timer = setTimeout(() => controller.abort(reason), 10);
     else controller.abort(reason);
     await observed;
   } finally {
     clearTimeout(timer);
-    await pending.close();
+    await held.close();
   }
 }
 
@@ -205,11 +215,40 @@ export function networkChecks(fixture: Values): readonly Check[] {
     ],
     [
       "http-abort-error-cancellation-rejects-with-the-host-reason",
-      () => cancelPending(fixture, "AbortError"),
+      () => cancelHeld(fixture, new DOMException("host termination", "AbortError"), "request"),
     ],
     [
       "http-timeout-error-cancellation-rejects-with-the-host-reason",
-      () => cancelPending(fixture, "TimeoutError"),
+      () =>
+        cancelHeld(fixture, new DOMException("host termination", "TimeoutError"), "request", true),
+    ],
+    [
+      "http-type-error-reason-cancellation-rejects-with-the-host-reason",
+      () => cancelHeld(fixture, new TypeError("host termination"), "request"),
+    ],
+    [
+      "http-body-read-cancellation-rejects-with-the-host-reason",
+      () => cancelHeld(fixture, new DOMException("host termination", "AbortError"), "body"),
+    ],
+    [
+      "http-body-read-type-error-reason-cancellation-rejects-with-the-host-reason",
+      () => cancelHeld(fixture, new TypeError("host termination"), "body"),
+    ],
+    [
+      "http-connection-refused-is-a-communication-failure",
+      async () => {
+        const closed = await listen(() => {});
+        await closed.close();
+        const client = createHttpClient({
+          baseUrl: closed.baseUrl,
+          transport: createFetchTransport(fetch),
+        });
+        const result = await client.submit(fixture.input)(undefined, signal, Infinity);
+        assert.equal(
+          result.isErr() && "kind" in result.error && result.error.kind,
+          "communication",
+        );
+      },
     ],
     [
       "ipc-separate-process-applies-the-default-and-explicit-limits",
