@@ -160,6 +160,10 @@ Run it with `check: true` in the verification entry of the consuming repository 
 | `rust/types/`, `rust/transport/`, `rust/provider/`, `rust/client/` | Four crates, of which the types crate has no HTTP or async-runtime dependency                                                                                    |
 | `schemas/`, `http/openapi.json`, `docs/reference.md`               | Reference projections that are not complete validation schemas and are not inputs to generation                                                                  |
 
+The reference projections come from the same interpreted contract as the generated code, so they carry the HTTP binding and the per-binding encodings that the profile declares.
+The official `@typespec/openapi3` and `@typespec/json-schema` emitters do not read those declarations: they can run beside this emitter on the same contract, but their output describes a different HTTP surface and has no per-binding representation.
+Use `http/openapi.json` for contract-driven testing and exchange; the official emitters' output is not a substitute.
+
 The generated handler interface is the contract side of the connection.
 A hand-written adapter implements it and calls the application, so the application does not depend on generated code.
 A generated provider returns invalid input and an unknown operation to the host as typed results, and the host decides the response.

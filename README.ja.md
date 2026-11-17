@@ -162,6 +162,11 @@ emitter は印を削除せず競合を報告し、復旧には所有者が残っ
 | `rust/types/`、`rust/transport/`、`rust/provider/`、`rust/client/` | 四つの crate で、types の crate は HTTP にも非同期 runtime にも依存しない                                                                   |
 | `schemas/`、`http/openapi.json`、`docs/reference.md`               | 参照用の投影で、完全な検証 schema でも生成の入力でもない                                                                                    |
 
+参照用の投影は、生成物と同じ解釈済みの契約から出力するので、profile が宣言する HTTP の binding と束縛ごとの表現を持つ。
+標準の `@typespec/openapi3` と `@typespec/json-schema` はそれらの宣言を読まない。
+同じ契約に対してこの emitter と並べて実行できるが、出力は別の HTTP の面を表し、束縛ごとの表現を持たない。
+契約駆動の test と交換には `http/openapi.json` を使い、標準の emitter の出力で代えない。
+
 生成する handler の Interface は、接続のうち契約側の口である。
 手書きの adapter がそれを実装して application を呼ぶので、application は生成コードに依存しない。
 生成した提供側は、不正な入力と未知の操作を型付きの結果として host へ返し、応答は host が決める。

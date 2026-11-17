@@ -189,6 +189,16 @@ Rust の最低サポート版は `src/targets/rust/dependencies.ts` の `rustMin
 未対応を診断できることを、上記の必要なprofileを生成できることの代わりにしない。
 公開型と異なる同義のDTO、生成後の手編集、実行時の任意predicateを使う抜け道を設けない。
 
+## 参照用の投影
+
+JSON SchemaとOpenAPIの投影は、生成と同じ解釈済みの契約モデルから出力し、TypeSpecの標準emitterの出力で置き換えない。
+投影は、profileの`@httpBinding`・`@httpResult`・`@bindingEncoding`から得た解釈済みのHTTP bindingと束縛ごとの表現を、そのまま持つ。
+標準の`@typespec/openapi3`は`@typespec/http`の宣言から経路と応答を決めるので、これらの宣言を読まず、同じ契約から別の経路と応答を出力する。
+標準の`@typespec/json-schema`は束縛に依らない一つの定義を出力するので、束縛ごとの数値と時刻の表現を持たない。
+同じ契約に標準のemitterを並べて走らせてもよいが、その出力を生成の入力にも契約駆動のfuzzの駆動元にもしない。
+契約駆動のfuzzと交換には`http/openapi.json`を使う。
+投影で表せない保証は、出力の`x-contract-limitations`と`docs/reference.md`に明記し、完全な検証契約として扱わない。
+
 ## 受入条件
 
 期待値は契約から定め、生成物と生成器の同じ関数で期待値を計算しない。

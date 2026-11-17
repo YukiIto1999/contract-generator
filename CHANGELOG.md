@@ -10,6 +10,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Generated Rust providers observe host cancellation while the HTTP request body is still arriving and return `ProviderFailure::Cancelled`. A body failure after cancellation is no longer `ProviderFailure::Communication`.
 - The README and the specification no longer state that every language returns cancellation as a typed provider result. They state the terminal outcome of each language: Rust's `Cancelled` variants, C#'s `EffectExit.Canceled`, and the TypeScript rejection with the abort reason that the caller's Effect runtime owns.
 
+### Changed
+
+- The README and the specification state that the JSON Schema and OpenAPI projections come from the interpreted contract, carry the profile's HTTP binding and per-binding encodings, and are not replaced by the output of the official TypeSpec emitters, which do not read those declarations.
+
 ## 0.1.0 - 2026-11-16
 
 First release.
