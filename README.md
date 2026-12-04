@@ -362,11 +362,12 @@ That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a clai
 
 ## Verification
 
-From the repository root, `npm run verify` checks a commit-sized unit: build, types, format and lint, module boundaries, Small tests, and local compiler and publication acceptance.
-Before pushing or preparing a release, run `npm run verify:push` in the prepared development environment.
-The checks are tasks of an Nx task graph. Its content cache reuses matching T1 and TypeScript results; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
+From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop` or release. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
+It checks build, types, format and lint, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
+While working, run the checks that the change touches; `npm run verify` runs every acceptance task except the per-language acceptance.
+The checks are tasks of an Nx task graph. Its content cache reuses results for the same inputs, so acceptance after `npm run verify` reruns only what changed; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
 Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; refresh this point-in-time audit with `npm run audit:native` before release verification.
-`npm test` rebuilds and runs every test collection through its size runner without reusing cached results.
+`npm test` rebuilds and runs every test collection through its size runner without reusing cached results; use it when a cache key is suspected to miss an input, not as acceptance.
 There is no separate `verify:full` alias for the same suite.
 [CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, the task graph and the inputs of its cache, and resource limits.
 

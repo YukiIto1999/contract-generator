@@ -68,39 +68,44 @@ TypeSpec の decorator を解釈するのは `src/profile/` だけであり、�
 ## 検証
 
 検証は、`devenv shell` の中で、リポジトリの root にある package scripts を入口にする。
-作業単位の確定前には T1 を、push と release の前には T2 を使う。
-環境の T1 の門と pre-push hook は、`devenv.nix` を持つリポジトリの package scripts を devenv の中で呼ぶため、同じ入口を `devenv shell -- npm run verify` と `devenv shell -- npm run verify:push` で呼ぶ。
+devenv の外からは、`devenv shell -- npm run verify:push` のように同じ入口を devenv の中で呼ぶ。
 検査の定義と実行の正本は、Nx の [`project.json`](./project.json) と [`nx.json`](./nx.json) だけに置く。
 package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` に包んだ `nx run` を呼ぶだけの入口であり、検査の定義を持たない。
 
-| 段                 | 入口                  | 確認する保証                                                                                                                                                                        |
-| ------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T1                 | `npm run verify`      | build、型検査、format・lint、公開 export と生成器の依存境界、Small の test、実 compiler を使う profile・生成・公開・復旧・所有権と fixture 準備の test                              |
-| T2                 | `npm run verify:push` | T1 の task（同じ内容 cache から再利用）、宣言した Rust 最小版での生成 Rust の実 compile と実行、生成 TypeScript・C# の実 compile と実行、HTTP・別 process の IPC、実 WebView の受入 |
-| 全 test の明示実行 | `npm test`            | build と全 collection を size 別 runner で一度ずつ実行する検査であり、内容 cache の結果を使わない                                                                                   |
+| 目的             | 入口                                                                             | 確認する保証                                                                                                                                                                                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 受入             | `npm run verify:push`                                                            | build、型検査、format・lint、公開 export と生成器の依存境界、Small の test、実 compiler を使う profile・生成・公開・復旧・所有権と fixture 準備の test、宣言した Rust 最小版での生成 Rust の実 compile と実行、生成 TypeScript・C# の実 compile と実行、HTTP・別 process の IPC、実 WebView の受入 |
+| 作業中の確認     | `npm run verify`                                                                 | 受入のうち、言語ごとの受入（TypeScript・C#・Rust・WebView）を除いた task                                                                                                                                                                                                                           |
+| 作業中の確認     | `vp test run`、`node scripts/verification/run-suite.ts <collection> <module>...` | 選んだ module の test                                                                                                                                                                                                                                                                              |
+| cache の鍵の照合 | `npm test`                                                                       | build と全 collection を size 別 runner で一度ずつ実行する検査であり、内容 cache の結果を使わない                                                                                                                                                                                                  |
 
-T2 は T1 や全 test の入口を再帰的に呼ばず、T1 の task を同じ task graph に含め、同じ入力の結果を Nx の内容 cache から再利用する。C#・Rust・WebView の受入は cache せず毎回実行する。
-独立した継続評価の workload は採用していないため、同じ全 test を再実行するだけの T3 と `verify:full` は定義しない。
-pre-push hook は `devenv shell -- npm run verify:push` で T2 を呼び、CI から呼ぶ場合も同じ入口を使う。
-このリポジトリは Git の global hook 設定を変更しない。
+受入は、送る候補（`develop` へ統合する内容と、リリースする commit）に対して一度、`npm run verify:push` で行い、この入口の成功が受入を決める。
+受入を判定する実行者は統合する開発者であり、このリポジトリは pre-push hook と CI を置かず、Git の global hook 設定も変更しない。
+作業中は変更が触れた性質の検査だけを回し、Git のコミットごとに受入の入口を待たない。
+`verify-push` は `verify` の task を同じ task graph に含め、作業中に同じ内容で得た結果を Nx の内容 cache から再利用する。C#・Rust・WebView の受入は cache せず毎回実行する。
+`npm test` は受入ではなく、cache の鍵が入力を漏らしている具体的な疑いがあるときに、cache を使わない結果と照らす入口である。
+受入は影響範囲で検査を選んで省かないため、選択によらない全量の回帰を分析として別に持たず、`verify:full` は定義しない。
+test の置き場の外にある判定器（task graph と cache の鍵、型検査の設定、runner・collection の分類・test report の検査・構造検査の script、C# の依存の監査の照合、走行の上限）は、root の [`.gitattributes`](./.gitattributes) に `judge` 属性で宣言する。
+同じ変更で変えた判定器は、比較元の版の宣言で `git --attr-source=<比較元> diff --name-status <比較元> -- ':(attr:judge)'` から挙げ、test の置き場の変更と `.gitattributes` の変更と合わせて出所を示す。
+build と test と lint の設定を一つに持つ `vite.config.ts` と、入口の script を持つ `package.json` は判定器だけの file ではないため宣言せず、変えたときは差分の該当箇所を判定器の変更として挙げる。
 
 ### 選択と失敗
 
 [`scripts/verification/suites.ts`](./scripts/verification/suites.ts) が、`src/`、`tests/`、`scripts/` の全 `.test.ts` を重複のない collection へ分類する。
 
-| collection                              | size   | 段  | 置き場                                                               |
-| --------------------------------------- | ------ | --- | -------------------------------------------------------------------- |
-| `small`                                 | Small  | T1  | `src/` と `scripts/` の対象のコードと同じ場所                        |
-| `profile`                               | Medium | T1  | `src/profile/tests/medium/`                                          |
-| `arch`                                  | Medium | T1  | `tests/arch/medium/`                                                 |
-| `local`                                 | Medium | T1  | `tests/integration/medium/` の emitter・公開・fixture 準備・検証入口 |
-| `typescript`、`csharp`、`rust`、`tauri` | Medium | T2  | `tests/integration/medium/` の言語ごとの受入                         |
+| collection                              | size   | 入口          | 置き場                                                               |
+| --------------------------------------- | ------ | ------------- | -------------------------------------------------------------------- |
+| `small`                                 | Small  | `verify`      | `src/` と `scripts/` の対象のコードと同じ場所                        |
+| `profile`                               | Medium | `verify`      | `src/profile/tests/medium/`                                          |
+| `arch`                                  | Medium | `verify`      | `tests/arch/medium/`                                                 |
+| `local`                                 | Medium | `verify`      | `tests/integration/medium/` の emitter・公開・fixture 準備・検証入口 |
+| `typescript`、`csharp`、`rust`、`tauri` | Medium | `verify:push` | `tests/integration/medium/` の言語ごとの受入                         |
 
 新しい test が未分類の場合と、必須 collection が空の場合は失敗する。
 選択した module の集合と実行結果を照合し、runner が返す native test ID が全て passed でなければ失敗する。
 skip、未完了、収集時の失敗、実行件数 0 は合格にしない。
 collection は task graph の順に一つずつ実行する。
-局所の実行は T0 の feedback であり、`vp test run` を直接使うか、`node scripts/verification/run-suite.ts <collection> <module>...` で collection の size 別 runner の隔離の中で選んだ module を実行する。
+作業中の確認には、`vp test run` を直接使うか、`node scripts/verification/run-suite.ts <collection> <module>...` で collection の size 別 runner の隔離の中で選んだ module を実行する。
 module を選んだ実行は、実行した module の完了と全ての test の passed を検査するが、collection 全体の discovery と test report を要求も出力もしないので、collection の受入の結果にならず、内容 cache にも入らない。
 
 ### size 別 runner
@@ -125,7 +130,7 @@ network と PID の namespace を分けるため、loopback だけに接続で�
 Small では、同じ引数と loader で起動した worker で、repository・test runner・依存の package の読取り、一時領域への書込み、別 process と worker thread の起動、内部 binding の利用が `ERR_ACCESS_DENIED` になることも観測する。
 観測が一つでも合わなければ、その collection を実行せずに失敗する。
 
-T2 は `devenv shell`、`npm ci`、`npm run prepare:native` と必要な依存 cache の準備を前提とする。
+`verify:push` は `devenv shell`、`npm ci`、`npm run prepare:native` と必要な依存 cache の準備を前提とする。
 Medium の受入は外部の network へ接続できないため、NuGet・Cargo の依存と WebView の Cargo の依存は事前に取得する。
 必要な toolchain、sandbox の道具、source project、GUI 用の native library がない場合は、skip ではなく失敗する。
 C# の隔離した restore は監査を繰り返さず、解決した全 package の名前・版・SHA-512 が監査記録と一致することを確かめてから build する。
@@ -147,7 +152,7 @@ devenv は `RUST_CONTRACT_TARGET_DIR` を Git の追跡対象外の `work/rust-t
 task の依存と結果の再利用は、Nx の task graph と内容 cache が担う。
 検証入口に、証跡の保存・鍵の算出・照合と、変更から影響範囲を導く planner を置かない。
 cache は Git の追跡対象外の `.nx/` にあり、`npx nx reset` で捨てても source は失われず、次の走行が必要な task を実行する。
-build と各 collection は target であり、`verify` は T1 の target、`verify-push` は `verify` と T2 の target、`test-all` は build と全 collection を束ねる target である。
+build と各 collection は target であり、`verify` は作業中の確認の target を、`verify-push` は `verify` と言語ごとの受入の target を、`test-all` は build と全 collection を束ねる target である。
 `verify-push` は `test-rust-minimum` を、`test-all` は `test-rust` を使い、両者は別の test report を持つ。
 
 各 target の入力は、`nx.json` の `namedInputs` と `project.json` の `inputs` に宣言する。
@@ -157,9 +162,11 @@ build と各 collection は target であり、`verify` は T1 の target、`ver
 無関係な README の変更は、cache 可能な test の結果を失効させず、format の入力として `check` だけを再実行させる。
 
 C#・Rust の受入は、workspace 外の project 参照、MSBuild の import、Cargo の設定や依存 source を読む。これらの閉包を検証入口で再実装して cache key を作らず、collection 全体を毎回実行し、build の増分処理は MSBuild と Cargo に委ねる。
-npm の依存は `package-lock.json` が識別し、実行する Node の版は runtime の入力に含める。
+npm の依存は `package-lock.json` が識別し、実行する Node は版と実行 file の path を runtime の入力に含める。
+Nix が供給する Node の path は build ごとの store path であり、同じ版の別の build も区別する。
+`PATH` の値そのものは入力に含めない。呼び出した端末の `PATH` は toolchain と無関係な項目で変わり、同じ toolchain で得た結果をすべて失効させるためである。
 Small と Medium の runner の道具は、`unshare` と `bwrap` の版を入力に含める。
-`PATH` と native library の検索 path は cache の入力に含める。必要な tool がなければ task は skip ではなく失敗する。
+native library の検索 path は、devenv が固定の値に設定する `LD_LIBRARY_PATH` を入力に含める。必要な tool がなければ task は skip ではなく失敗する。
 WebView の受入は、実行時に作る Xvfb・D-Bus と描画経路の状態を入力の同一性で保証できないため、cache せず毎回実行する。
 cache の結果は同じ local 実行者の結果の再利用用であり、署名済みの CI attestation や第三者の結果の信頼検証ではない。
 
@@ -171,25 +178,18 @@ build の出力 `dist/` と、各 collection の test report `work/verification/
 
 ### 時間と資源
 
-一走行の資源保護の上限と feedback の目標は、[`tiergate.json`](./tiergate.json) を正本とする。
-key は npm の script 名ではなく環境の段の名前であり、`verify` の上限は `verify`、`verify:push` と `npm test` の上限は `verify-push` に置く。
-上限は Node と Nx の起動・入力の算出・build・検査・資源待ち・結果確定を含む tier 全体に適用し、package scripts は同じ `seconds` で `timeout --signal=TERM --kill-after=30s` の下に `nx run` を起動する。
-環境の外側の runner も同じ `seconds` を使う。
+一走行の上限は、終わらない走行と資源の占有を止めるためだけに置き、[`tiergate.json`](./tiergate.json) を正本とする。
+key は npm の script 名ではなく入口の task の名前であり、`verify` の上限は `verify`、`verify:push`・`verify:summary`・`npm test` の上限は `verify-push` に置く。
+上限は Node と Nx の起動・入力の算出・build・検査・資源待ち・結果確定を含む走行全体に適用し、package scripts は同じ `seconds` で `timeout --signal=TERM --kill-after=30s` の下に `nx run` を起動する。
 上限に達した走行と caller の取り消しでは、`timeout` が所有する process group へ SIGTERM を送り、30 秒後に SIGKILL へ進め、失敗の終了 status を返す。
 Medium の sandbox では、PID namespace の終了が中の全ての process を終わらせる。
 停止の猶予は上限の延長や追加の検査時間ではない。
 走行の開始後に上限を延ばさず、未実行と中断を成功へ書き換えない。
 Nx の出力が、各 task の cache hit と実行と経過時間を残す。
-T2 の上限は、内容 cache に結果が一つもない走行の実測から 1200 秒にした。
-初期の 900 秒は、以前の全 native 走行が準備済み WSL2 で約9分だったことを根拠としていた。
-cache が空の状態の `verify:push` を同じ WSL2 で 5 回測ると、build から typescript までが 32〜34 秒、csharp が 168〜182 秒、rust が 569〜651 秒、tauri が 105〜118 秒だった。
-rust が 681 秒を超えて切れた回があるため、合計は約 890 秒から 1,015 秒以上であり、900 秒では 1 回が 891 秒で通り、4 回が rust の途中か tauri の開始後に切れた。
+`verify-push` の上限の 1200 秒は、内容 cache に結果が一つもない走行の実測から決めた。
+cache が空の状態の `verify:push` を同じ WSL2 で 5 回測ると、build から typescript までが 32〜34 秒、csharp が 168〜182 秒、rust が 569〜651 秒、tauri が 105〜118 秒であり、900 秒の上限では 4 回が rust の途中か tauri の開始後に切れた。
 1200 秒は、この最大に約 2 割の余裕を足した値である。
-上限の延長だけで時間の問題を解決したとはせず、通常の走行は内容 cache の再利用で収め、feedback の目標を 600 秒に置く。
-C# の検査が毎回走っても、他の結果が再利用できる走行は 272〜290 秒だった。
-これらの測定は内容 cache を Nx へ移す前の入口によるので、移した後の走行の実測で上限と目標を見直す。
-`npm test` は T2 と同じ上限を使う。
-累積時間は重複・固定費・競合を見直す材料とし、有効な修正後の再開を累積消費だけで止めない。
+上限と計時の記録は待ち時間を縮めない。待ちが問題になったら、Nx の出力でどの task に時間が掛かるかを確かめ、同じ内容の重複と固定費を外す。
 
 lint は警告を失敗として扱い、file は 300 行、関数は 50 行、ネストは 4 段を上限とする。
 上限は抑止の指示で回避せず、責務ごとに file と関数を分ける。

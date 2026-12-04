@@ -416,13 +416,15 @@ desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、
 
 ## 検証
 
-リポジトリの root で `npm run verify` を実行すると、作業単位の build・型・format・lint・module 境界・Small の test と、local compiler・公開処理の受入を確認する。
-push と release の準備の前には、準備済みの開発環境で `npm run verify:push` を実行する。
-検査は Nx の task graph の task であり、T1 と TypeScript の同じ入力の結果を内容 cache から再利用する。
+リポジトリの root で実行する `npm run verify:push` が受入の入口であり、`develop` へ統合する内容とリリースする内容に対して、準備済みの開発環境で一度実行する。
+この入口の成功が受入を決め、同じ入口を pre-push hook や CI で重ねて実行しない。
+この入口は、build・型・format・lint・module 境界・Small の test、local compiler・公開処理の受入と、生成した TypeScript・C#・最小版の Rust・実 WebView の受入を確認する。
+作業中は変更が触れた検査を実行し、`npm run verify` は言語ごとの受入を除いた受入の task を実行する。
+検査は Nx の task graph の task であり、同じ入力の結果を内容 cache から再利用するため、`npm run verify` の後の受入は変わった task だけを実行する。
 C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回実行し、build の増分処理は native の build tool に委ねる。必要な tool がなければ skip ではなく失敗する。
 C# の依存準備では、オンラインで package の依存を監査し、隔離した受入で照合する hash を記録する。
 この記録は監査時点の情報であるため、release の検証前には `npm run audit:native` で更新する。
-`npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。
+`npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。受入ではなく、cache の鍵が入力を漏らしている疑いがあるときに使う。
 同じ一式を重複して実行する `verify:full` の別名は置かない。
 準備・test の size と sandbox 化した runner・task graph と cache の入力・資源上限は、[CONTRIBUTING](./CONTRIBUTING.md#検証) に記載する。
 
