@@ -4,7 +4,7 @@
 
 ## 開発環境
 
-devenv が Node、.NET SDK、Rust と clippy、C の toolchain を管理する。
+devenv が Node、.NET SDK、Rust と clippy、C の toolchain と、Medium の sandbox に使う `bwrap` を管理する。
 作業前に、リポジトリの root で `devenv shell` を実行し、`npm ci` で依存を導入する。
 
 生成した C# を build する検証は、TypeModeling と EffectSystem の source を使う。

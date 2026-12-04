@@ -21,6 +21,8 @@
     pkgs.gsettings-desktop-schemas
     pkgs.dbus
     pkgs.xvfb-run
+    # The Medium runner isolates each collection with bwrap; the shell supplies it instead of the host system.
+    pkgs.bubblewrap
   ];
 
   env = {
