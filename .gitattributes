@@ -1,0 +1,10 @@
+# Judges outside the test directories (architecture-standard structure/tests/layout.md).
+# List the judges a change touched with: git --attr-source=<base> diff --name-status <base> -- ':(attr:judge)'
+nx.json judge
+project.json judge
+tsconfig.json judge
+tiergate.json judge
+scripts/verification/** judge
+scripts/native-fixtures/package-audit.ts judge
+scripts/native-fixtures/restore-audit.ts judge
+scripts/native-fixtures/restore-counts.ts judge
