@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
-/** Resource ceiling that `tiergate.json` declares for a stage of the environment contract
+/** Ceiling that `tiergate.json` declares for an entry task, which only stops a run that does not end
  * @param declaration - Text of `tiergate.json`
- * @param stage - Stage name such as `verify` or `verify-push`
+ * @param stage - Entry task name such as `verify` or `verify-push`
  * @returns Whole-run seconds
  * @throws {@link Error} Missing, non-finite or non-positive ceiling, which `timeout` would read as no limit or reject late
  */
@@ -17,7 +17,7 @@ export function ceilingSeconds(declaration: string, stage: string): number {
 /** Prints the ceiling of the stage named by the first argument, for the `timeout` that wraps the build graph run */
 function main(): void {
   const stage = process.argv[2];
-  if (stage === undefined) throw new Error("Expected a stage name of tiergate.json");
+  if (stage === undefined) throw new Error("Expected an entry task name of tiergate.json");
   process.stdout.write(`${ceilingSeconds(readFileSync("tiergate.json", "utf8"), stage)}\n`);
 }
 
