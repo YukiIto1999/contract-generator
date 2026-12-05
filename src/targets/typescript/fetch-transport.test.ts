@@ -139,6 +139,23 @@ test.each(signalStates)(
   },
 );
 
+test.each(abortReasons)(
+  "a platform AbortError that settles a body read after the host aborted with %s rejects with the reason, as WebKit settles that read",
+  async (_name, reason) => {
+    const platform = new DOMException("Fetch is aborted", "AbortError");
+    const transport = fetchTransport(undefined);
+    await expect(transport.readBody(failingBody(platform), contextAborted(reason))).rejects.toBe(
+      reason,
+    );
+  },
+);
+
+test("a platform AbortError while the host signal is live is a defect and not a cancellation", async () => {
+  const platform = new DOMException("Fetch is aborted", "AbortError");
+  const transport = fetchTransport(undefined);
+  await expect(transport.readBody(failingBody(platform), contextAborted())).rejects.toBe(platform);
+});
+
 test("a TypeError that settles an exchange after the host aborted it is not mistaken for the cancellation", async () => {
   const controller = new AbortController();
   const transport = fetchTransport(

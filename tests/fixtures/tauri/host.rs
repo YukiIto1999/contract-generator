@@ -2,6 +2,8 @@
 #![deny(warnings, unsafe_code)]
 
 use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
 use tauri::{Manager, State};
 use tokio::sync::Notify;
@@ -183,7 +185,7 @@ async fn lifecycle(host: State<'_, Host>, action: String) -> Result<(), String> 
 /// Incomplete scenario or unexpected host state
 #[tauri::command]
 fn finish(app: tauri::AppHandle, host: State<'_, Host>, checks: Vec<String>, failure: Option<String>) -> Result<(), String> {
-    let expected = ["not-ready", "provider-default", "explicit-input", "declared-rejection", "invalid-boundary", "unknown-command", "state-unchanged", "in-flight-cancelled", "stopped"];
+    let expected = ["not-ready", "provider-default", "explicit-input", "declared-rejection", "invalid-boundary", "unknown-command", "state-unchanged", "in-flight-cancelled", "stopped", "body-read-cancelled"];
     let effects = host.effects.lock().expect("fixture state lock");
     let valid = failure.is_none() && checks == expected && effects.phase == Phase::Stopping && effects.total == 5 && effects.writes == 2 && effects.entered == 4 && effects.active == 0 && effects.cancelled == 1;
     println!("{}", json!({"event": "webview-result", "checks": checks, "failure": failure, "passed": valid, "total": effects.total, "writes": effects.writes, "entered": effects.entered, "active": effects.active, "cancelled": effects.cancelled}));
@@ -196,11 +198,57 @@ fn finish(app: tauri::AppHandle, host: State<'_, Host>, checks: Vec<String>, fai
     Ok(())
 }
 
+/// Loopback origin whose responses stop after the first body byte
+struct Stalled(String);
+
+/// Response that sends its headers and the first byte of a longer body, then holds the connection until the client closes it
+///
+/// - stream: accepted loopback connection
+fn stall(mut stream: TcpStream) {
+    let mut request = Vec::new();
+    let mut buffer = [0_u8; 1024];
+    while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => return,
+            Ok(read) => request.extend_from_slice(&buffer[..read]),
+        }
+    }
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 1024\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n\r\nx";
+    if stream.write_all(head.as_bytes()).and_then(|()| stream.flush()).is_err() { return; }
+    while matches!(stream.read(&mut buffer), Ok(read) if read > 0) {}
+}
+
+/// Loopback listener of the stalled-body probe, one thread per connection
+///
+/// - Return: origin of the listener
+/// # Panics
+/// Unavailable loopback interface
+fn stalled_listener() -> Stalled {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback listener");
+    let origin = format!("http://{}", listener.local_addr().expect("listener address"));
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || stall(stream));
+        }
+    });
+    Stalled(origin)
+}
+
+/// Origin of the loopback response whose body never completes
+///
+/// - stalled: listener started with the host
+/// - Return: HTTP origin on the loopback interface
+#[tauri::command]
+fn stalled_origin(stalled: State<'_, Stalled>) -> String {
+    stalled.0.clone()
+}
+
 /// Real Wry event loop with fail-closed reporting on normal window closure
 fn main() {
     let app = tauri::Builder::<tauri::Wry>::new()
         .manage(Host::new())
-        .invoke_handler(tauri::generate_handler![contract_request, lifecycle, finish])
+        .manage(stalled_listener())
+        .invoke_handler(tauri::generate_handler![contract_request, lifecycle, finish, stalled_origin])
         .build(tauri::generate_context!())
         .expect("real Wry host initialization");
     let exit = app.run_return(move |handle, event| {

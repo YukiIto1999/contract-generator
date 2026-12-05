@@ -1,5 +1,9 @@
 import { AsyncResult, Err, Ok, type Result } from "ts-results-es";
-import { createIpcClient, type IpcTransport } from "../generated/typescript/client.js";
+import {
+  createFetchTransport,
+  createIpcClient,
+  type IpcTransport,
+} from "../generated/typescript/client.js";
 import * as C from "../generated/typescript/contract.js";
 
 /** Tauri global supplied only by the actual native webview */
@@ -210,6 +214,44 @@ async function scenario(): Promise<void> {
     "stopping host admitted another request",
   );
   observed("stopped", "After stopping: new request refused; no leaked active work");
+  await bodyReadCancelled();
+}
+
+/** Host cancellation while the generated Fetch transport reads a response body over the webview's native Fetch
+ *
+ * spec.md requires the awaited result to reject with the reason of the caller's AbortSignal, unchanged,
+ * so the expected rejection is that exact reason object and no other error.
+ * @returns Completion after the observation
+ * @throws {@link Error} A body read that settles in any other way
+ */
+async function bodyReadCancelled(): Promise<void> {
+  const origin = await invoke<string>("stalled_origin");
+  const controller = new AbortController();
+  const context: C.CallContext = { signal: controller.signal, deadlineAt: Infinity };
+  const fetchTransport = createFetchTransport(fetch);
+  const response = await fetchTransport.request(new Request(`${origin}/stalled`), context).promise;
+  requireObservation(response.isOk(), "the stalled response headers did not arrive");
+  const reason = new Error("caller cancelled while the response body was arriving");
+  let settled: unknown = "no settlement";
+  const read = fetchTransport.readBody(response.value, context).promise.then(
+    (result) => {
+      settled = result.isOk() ? "a complete body" : "a communication failure";
+    },
+    (failure: unknown) => {
+      settled = failure;
+    },
+  );
+  controller.abort(reason);
+  await read;
+  const actual = settled instanceof Error ? `${settled.name}: ${settled.message}` : String(settled);
+  requireObservation(
+    settled === reason,
+    `body read cancellation settled with ${actual} instead of the signal reason`,
+  );
+  observed(
+    "body-read-cancelled",
+    "Cancellation while the response body arrives: rejected with the caller's reason",
+  );
 }
 
 try {

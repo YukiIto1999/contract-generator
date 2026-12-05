@@ -35,6 +35,7 @@ test("connects a real Wry webview generated consumer to the Rust provider and dr
       "state-unchanged",
       "in-flight-cancelled",
       "stopped",
+      "body-read-cancelled",
     ],
     failure: null,
     passed: true,
