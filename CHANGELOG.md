@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Generated TypeScript preserves the exact reason of a host cancellation, including a `TypeError`, without reclassifying an unrelated asynchronous `TypeError` after abort. Other asynchronous `TypeError` rejections remain communication failures; synchronous throws, unusable-body failures and other defects remain unchanged. Custom fetchers must follow native Fetch's rejection contract.
+- Generated TypeScript's `createFetchTransport` rejects with the host's abort reason when WebKitGTK settles a response body read that the host aborted with its own `AbortError`, instead of rethrowing that `AbortError`. An `AbortError` while the signal is not aborted stays a defect.
 - Generated Rust providers observe host cancellation while the HTTP request body is still arriving and return `ProviderFailure::Cancelled`. A body failure after cancellation is no longer `ProviderFailure::Communication`.
 - The README and the specification no longer state that every language returns cancellation as a typed provider result. They state the terminal outcome of each language: Rust's `Cancelled` variants, C#'s `EffectExit.Canceled`, and the TypeScript rejection with the abort reason that the caller's Effect runtime owns.
 

@@ -54,17 +54,19 @@ function unusableBody(message: Request | Response): boolean {
 
 /**
  * Error mapper of native Fetch failures
- * Native Fetch settles an abort of the host signal with the exact signal reason in every phase and reports a failed exchange as a TypeError, so the reason itself is the only evidence of a cancellation
- * The error type alone never makes a cancellation, and the signal state alone never reclassifies another error
+ * Native Fetch settles an abort of the host signal with the exact signal reason and reports a failed exchange as a TypeError, so the reason is the evidence of a cancellation
+ * WebKit is the exception: an abort while the response body is read settles the read with its own AbortError instead of the reason, so that error under the aborted signal is the same cancellation
+ * The error type alone never makes a cancellation, and the signal state alone never reclassifies a TypeError or another error
  * @param signal - Host cancellation signal of the exchange
  * @param unusable - Whether the message handed to native I/O had an unusable body, which makes its TypeError a defect
  * @param cause - Native I/O rejection
  * @returns Expected communication failure for a TypeError that is neither the reason of the aborted host signal nor the refusal of an unusable body
- * @throws The reason of the aborted host signal, unchanged, and every other defect, unchanged
+ * @throws The reason of the aborted host signal for that reason or a platform AbortError under it, and every other defect, unchanged
  */
 function toCommunicationFailure(signal: AbortSignal, unusable: boolean, cause: unknown): C.CommunicationFailure {
-  const cancelled = signal.aborted && cause === signal.reason;
-  if (cause instanceof TypeError && !cancelled && !unusable) return { kind: "communication", message: "HTTP communication did not complete" };
+  const platformAbort = cause instanceof DOMException && cause.name === "AbortError";
+  if (signal.aborted && (cause === signal.reason || platformAbort)) throw signal.reason;
+  if (cause instanceof TypeError && !unusable) return { kind: "communication", message: "HTTP communication did not complete" };
   throw cause;
 }
 

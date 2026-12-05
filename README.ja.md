@@ -199,7 +199,9 @@ JSON の wire profile は、値が等しい場合、escape を解くと名前が
 `createFetchTransport` は signal を引き渡し、redirect を手動処理に固定し、timer を足さない。
 browser の `opaqueredirect` 応答も、成功や通信失敗ではなく契約の defect にする。
 `createFetchTransport` は、error の種類や名前だけから取り消しを推測しない。
-abort 済みの signal の reason と同じ値で reject された場合に限り、その値を取り消しとしてそのまま返す。
+abort 済みの signal のもとで、その reason と同じ値で reject された場合と、platform が別の `AbortError` の `DOMException` で reject した場合に限り、signal の reason を取り消しとしてそのまま返す。
+WebKitGTK は、本文の読み取り中の abort で reason を捨てて別の `AbortError` で reject するためである。
+signal が abort されていないときの `AbortError` は欠陥とする。
 それ以外の非同期の `TypeError` は signal の状態によらず通信失敗とする。
 ただし、読み取り開始前から消費済みまたは lock 済みの本文の拒否は欠陥として返す。
 同期的な throw と、それ以外の欠陥は変えずに再送出する。
