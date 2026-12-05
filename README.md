@@ -362,8 +362,9 @@ That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a clai
 
 ## Verification
 
-From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop` or release. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
-It checks build, types, format and lint, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
+From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop`. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
+For a release, `npm run verify:summary` runs the same task graph on the release commit and then writes the tag summary, so it is that commit's acceptance; do not run `verify:push` on it first.
+`verify:push` checks build, types, format and lint, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
 While working, run the checks that the change touches; `npm run verify` runs every acceptance task except the per-language acceptance.
 The checks are tasks of an Nx task graph. Its content cache reuses results for the same inputs, so acceptance after `npm run verify` reruns only what changed; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
 Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; refresh this point-in-time audit with `npm run audit:native` before release verification.
