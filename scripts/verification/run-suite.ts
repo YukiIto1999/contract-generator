@@ -39,16 +39,16 @@ function main(): void {
   if (selection === undefined) throw new Error("Expected the name of a test collection");
   const suite = parseSuite(selection);
   if (exact && suite !== "rust") throw new Error(`${exactMinimumFlag} applies to rust only`);
-  const env = verificationEnvironment();
-  const size = sizeOf(suite);
-  const wrapper = sandboxPrefix(size, env);
-  run([...wrapper, process.execPath, "scripts/verification/sandbox-probe.ts", size], env);
   const focused = focus.length > 0;
   const report = join(reportDirectory, `${suite}${exact ? "-minimum" : ""}.tests.json`);
   if (!focused) {
     mkdirSync(reportDirectory, { recursive: true });
     rmSync(report, { force: true });
   }
+  const env = verificationEnvironment();
+  const size = sizeOf(suite);
+  const wrapper = sandboxPrefix(size, env);
+  run([...wrapper, process.execPath, "scripts/verification/sandbox-probe.ts", size], env);
   run([...wrapper, process.execPath, "node_modules/vite-plus/bin/vp", "test", "run", ...focus], {
     ...env,
     CONTRACT_TEST_SUITE: suite,

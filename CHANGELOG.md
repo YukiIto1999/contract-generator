@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - The README and the specification state that the JSON Schema and OpenAPI projections come from the interpreted contract, carry the profile's HTTP binding and per-binding encodings, and are not replaced by the output of the official TypeSpec emitters, which do not read those declarations.
 - Verification runs as an Nx task graph (`nx.json`, `project.json`) with the exactly pinned `nx` 24.0.6. The content cache replaces the earlier per-check receipts, cache keys, planner and `work/verification/attempts.jsonl`: `verify`, `verify:push` and `npm test` keep their names, and `npm test` bypasses the cache. T1 and TypeScript results can be reused; C#, Rust and WebView acceptance run every time, leaving incremental native compilation to MSBuild and Cargo. The `verify:push` Rust proof is the separate `test-rust-minimum` task. `npm run verify:summary` runs `verify-push` and then reads the per-collection reports in `work/verification/`.
 - A focused run, `node scripts/verification/run-suite.ts <collection> <module>...`, executes the chosen modules in the collection's sandbox and is checked for what it ran, without claiming the whole collection or writing its report.
+- A whole-collection attempt removes its previous report before environment setup or isolation preflight, so a failed preflight cannot leave that collection's old success report behind.
 
 ## 0.1.0 - 2026-11-16
 
