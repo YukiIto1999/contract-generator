@@ -1,11 +1,4 @@
 {
-  "version": 1,
-  "verify": {
-    "seconds": 300,
-    "feedbackTargetSeconds": 120
-  },
-  "verify-push": {
-    "seconds": 1200,
-    "feedbackTargetSeconds": 600
-  }
+  "verify": { "seconds": 300 },
+  "verify-push": { "seconds": 1200 }
 }

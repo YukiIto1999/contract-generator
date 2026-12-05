@@ -1,10 +1,9 @@
 import { expect, test } from "vite-plus/test";
 import { ceilingSeconds } from "./ceiling.ts";
 
-/** `tiergate.json` that names each ceiling after the stage of the environment contract */
+/** `tiergate.json` that names each ceiling after its entry task */
 const declared = JSON.stringify({
-  version: 1,
-  verify: { seconds: 300, feedbackTargetSeconds: 120 },
+  verify: { seconds: 300 },
   "verify-push": { seconds: 1200 },
 });
 
