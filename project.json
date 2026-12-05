@@ -95,6 +95,7 @@
         "{workspaceRoot}/tests/integration/medium/verification-entry*",
         "{workspaceRoot}/tests/integration/medium/small-worker*",
         "{workspaceRoot}/tests/integration/medium/native-fixtures-support.ts",
+        { "runtime": "readlink -f \"$(command -v mkfifo)\"" },
         { "dependentTasksOutputFiles": "dist/**/*" }
       ],
       "outputs": ["{workspaceRoot}/work/verification/local.tests.json"],
