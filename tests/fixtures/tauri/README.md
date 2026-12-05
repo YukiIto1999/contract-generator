@@ -82,7 +82,7 @@ Successful stdout contains `webview-result` with `passed: true`, the nine named 
 The wrapper also requires actual subprocess exit 0 and both events; an expected-looking string cannot hide a failed build, native crash, timeout, or premature window closure.
 Build and platform diagnostics remain on their original stdout/stderr streams.
 The real runtime has a finite 60-second safety bound after the build; a timeout is not a pass.
-The root T2 verification entry includes `tests/integration/medium/tauri-webview.test.ts`, which checks the exact structured evidence.
+The root acceptance entry, `npm run verify:push`, includes `tests/integration/medium/tauri-webview.test.ts`, which checks the exact structured evidence.
 
 ## Inspect the actual window
 
