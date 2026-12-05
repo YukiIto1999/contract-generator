@@ -35,7 +35,7 @@ function requestHead(plan: HttpPlan): string {
   return `if parts.method.as_str() != ${quote(binding.method)} || !route_matches(${route}, parts.uri.path()) { return Err(ProviderFailure::UnknownOperation); }
     ${placed(plan, "path") ? `let mut path = route_parameters(${route}, parts.uri.path()).ok_or_else(|| ProviderFailure::InvalidInput(invalid_parameter()))?;` : ""}
     ${placed(plan, "query") ? 'let mut query: std::collections::HashMap<String, String> = url::form_urlencoded::parse(parts.uri.query().unwrap_or("").as_bytes()).into_owned().collect();' : ""}
-    let bytes = { use http_body_util::BodyExt as _; body.collect().await.map_err(|_| ProviderFailure::Communication)?.to_bytes() };
+    let bytes = { use http_body_util::BodyExt as _; let collected = token.run_until_cancelled(body.collect()).await.ok_or(ProviderFailure::Cancelled)?; collected.map_err(|_| if token.is_cancelled() { ProviderFailure::Cancelled } else { ProviderFailure::Communication })?.to_bytes() };
     ${media}`;
 }
 

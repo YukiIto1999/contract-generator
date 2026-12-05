@@ -162,9 +162,16 @@ emitter は印を削除せず競合を報告し、復旧には所有者が残っ
 | `rust/types/`、`rust/transport/`、`rust/provider/`、`rust/client/` | 四つの crate で、types の crate は HTTP にも非同期 runtime にも依存しない                                                                   |
 | `schemas/`、`http/openapi.json`、`docs/reference.md`               | 参照用の投影で、完全な検証 schema でも生成の入力でもない                                                                                    |
 
+参照用の投影は、生成物と同じ解釈済みの契約から出力するので、profile が宣言する HTTP の binding と束縛ごとの表現を持つ。
+標準の `@typespec/openapi3` と `@typespec/json-schema` はそれらの宣言を読まない。
+同じ契約に対してこの emitter と並べて実行できるが、出力は別の HTTP の面を表し、束縛ごとの表現を持たない。
+契約駆動の test と交換には `http/openapi.json` を使い、標準の emitter の出力で代えない。
+
 生成する handler の Interface は、接続のうち契約側の口である。
 手書きの adapter がそれを実装して application を呼ぶので、application は生成コードに依存しない。
-生成した提供側は、不正な入力、未知の操作、取り消しを型付きの結果として host へ返し、応答は host が決める。
+生成した提供側は、不正な入力と未知の操作を型付きの結果として host へ返し、応答は host が決める。
+取り消しは、どの言語でも固有の終了であり、宣言した拒否、不正な入力の結果、通信の失敗のいずれにも混ぜない。
+Rust は `ProviderFailure::Cancelled` と `OperationFailure::Cancelled` を返し、C# は `EffectRuntime` が所有する cancellation token から effect を `EffectExit.Canceled` で終え、TypeScript は待っている結果を `AbortSignal` の reason のまま reject して、呼び出し側の Effect runtime が終了の種類を所有する。
 未知の項目の診断は、その項目を含む object を `path` の JSON pointer で、項目の名前を `key` で示す。
 
 TypeScript の `create`、`decode`、`fromWire`、提供側の入力受理は、失敗時に `BoundaryRejection` を返す。
@@ -191,6 +198,14 @@ JSON の wire profile は、値が等しい場合、escape を解くと名前が
 `typescript-effect-module` で指定した module は、`(env, signal, deadlineAt) => AsyncResult<A, E>` として呼べる `Effect<Env, E, A>` と、その形の関数を受け取る `deferEffect` を export する。
 `createFetchTransport` は signal を引き渡し、redirect を手動処理に固定し、timer を足さない。
 browser の `opaqueredirect` 応答も、成功や通信失敗ではなく契約の defect にする。
+`createFetchTransport` は、error の種類や名前だけから取り消しを推測しない。
+abort 済みの signal の reason と同じ値で reject された場合に限り、その値を取り消しとしてそのまま返す。
+それ以外の非同期の `TypeError` は signal の状態によらず通信失敗とする。
+ただし、読み取り開始前から消費済みまたは lock 済みの本文の拒否は欠陥として返す。
+同期的な throw と、それ以外の欠陥は変えずに再送出する。
+注入する fetcher は native Fetch と同じ失敗契約に従う。
+独自 fetcher の実装ミスによる非同期の `TypeError` と通信失敗は識別できない。
+host が供給する `RequestBodyReader` も、提供側の要求に対して同じ規則に従う。
 
 生成した module の実行時依存は、利用する application に直接 install する。
 
@@ -403,12 +418,13 @@ desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、
 
 リポジトリの root で `npm run verify` を実行すると、作業単位の build・型・format・lint・module 境界・Small の test と、local compiler・公開処理の受入を確認する。
 push と release の準備の前には、準備済みの開発環境で `npm run verify:push` を実行する。
-検査ごとの同じ入力の証跡を再利用し、不足する検査と生成 TypeScript・C#・Rust・実 WebView の受入を実行し、必要な tool がなければ skip ではなく失敗する。
+検査は Nx の task graph の task であり、T1 と TypeScript の同じ入力の結果を内容 cache から再利用する。
+C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回実行し、build の増分処理は native の build tool に委ねる。必要な tool がなければ skip ではなく失敗する。
 C# の依存準備では、オンラインで package の依存を監査し、隔離した受入で照合する hash を記録する。
 この記録は監査時点の情報であるため、release の検証前には `npm run audit:native` で更新する。
-`npm test` は build を作り直し、証跡を再利用せず全 test collection を size 別 runner で実行する。
+`npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。
 同じ一式を重複して実行する `verify:full` の別名は置かない。
-準備・test の size と sandbox 化した runner・証跡の失効・資源上限は、[CONTRIBUTING](./CONTRIBUTING.md#検証) に記載する。
+準備・test の size と sandbox 化した runner・task graph と cache の入力・資源上限は、[CONTRIBUTING](./CONTRIBUTING.md#検証) に記載する。
 
 ## アーキテクチャの標準
 

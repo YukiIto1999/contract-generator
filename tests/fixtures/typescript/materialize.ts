@@ -25,6 +25,7 @@ export async function typescriptFixtureFiles(
     "consumer-fixture.ts",
     "consumer-values.ts",
     "consumer-direct.ts",
+    "consumer-provider-cancel.ts",
     "consumer-http.ts",
     "consumer-network.ts",
     "consumer.ts",

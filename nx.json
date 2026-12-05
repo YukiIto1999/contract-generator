@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "defaultBase": "develop",
+  "parallel": 1,
+  "useDaemonProcess": false,
+  "neverConnectToCloud": true,
+  "tui": { "enabled": false },
+  "namedInputs": {
+    "toolchain": [
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/package-lock.json",
+      "{workspaceRoot}/tsconfig.json",
+      "{workspaceRoot}/vite.config.ts",
+      "{workspaceRoot}/nx.json",
+      "{workspaceRoot}/project.json",
+      { "runtime": "node --version" },
+      { "env": "PATH" },
+      { "env": "LD_LIBRARY_PATH" }
+    ],
+    "verifier": [
+      "{workspaceRoot}/scripts/verification/**/*",
+      "!{workspaceRoot}/scripts/verification/**/*.test.ts"
+    ],
+    "generator": ["{workspaceRoot}/src/**/*", "{workspaceRoot}/lib/**/*"],
+    "contractFixtures": ["{workspaceRoot}/tests/fixtures/contracts/**/*"],
+    "devenv": [
+      "{workspaceRoot}/devenv.nix",
+      "{workspaceRoot}/devenv.yaml",
+      "{workspaceRoot}/devenv.lock"
+    ],
+    "smallRunner": [
+      { "runtime": "unshare --version" },
+      { "env": "HOME" },
+      { "env": "LANG" },
+      { "env": "LC_ALL" },
+      { "env": "TZ" }
+    ],
+    "mediumRunner": [
+      { "runtime": "bwrap --version" },
+      { "env": "HOME" },
+      { "env": "LANG" },
+      { "env": "LC_ALL" },
+      { "env": "TZ" },
+      { "env": "LD_LIBRARY_PATH" },
+      { "env": "XDG_CACHE_HOME" }
+    ]
+  }
+}

@@ -97,7 +97,7 @@ function bindingMethods(bindings: { readonly http: boolean; readonly ipc: boolea
     tsdoc("Deferred HTTP routing through provider acceptance", {
       params: [["request", "Host HTTP request"]],
       returns:
-        "Caller-owned deferred Effect of the declared response with input diagnostics or the typed inbound failure",
+        "Caller-owned deferred Effect of the declared response with input diagnostics or the typed inbound failure; a host cancellation rejects the awaited result with the signal reason unchanged and is never an inbound failure",
     }),
     "handleHttp(request: Request): Effect<Env, HttpFailure, C.Accepted<Response>> {",
     "  return deferEffect((env, signal, deadlineAt) => new AsyncResult(dispatchHttp(parts, request, env, { signal, deadlineAt })));",
@@ -110,7 +110,7 @@ function bindingMethods(bindings: { readonly http: boolean; readonly ipc: boolea
         ["parametersJson", "Complete exact JSON parameters"],
       ],
       returns:
-        "Caller-owned deferred Effect of the encoded declared result with input diagnostics or the typed inbound failure",
+        "Caller-owned deferred Effect of the encoded declared result with input diagnostics or the typed inbound failure; a host cancellation rejects the awaited result with the signal reason unchanged and is never an inbound failure",
     }),
     "handleIpc(command: string, parametersJson: string): Effect<Env, InvalidInput | NotFound, C.Accepted<string>> {",
     "  return deferEffect((env, signal, deadlineAt) => new AsyncResult(dispatchIpc(parts, command, parametersJson, env, { signal, deadlineAt })));",
@@ -137,7 +137,8 @@ function factorySource(
     return lines(
       tsdoc(`Deferred direct ${operation.name} call through provider acceptance`, {
         params: [["input", "Local input without defaults"]],
-        returns: "Caller-owned deferred Effect of the declared result or input violations",
+        returns:
+          "Caller-owned deferred Effect of the declared result or input violations; a host cancellation rejects the awaited result with the signal reason unchanged and is never an input violation",
       }),
       `${operation.name}(input: C.${inputName(types, operation)}): Effect<Env, C.${stem}Rejection | InvalidInput, C.${stem}Success> {`,
       `  return deferEffect((env, signal, deadlineAt) => new AsyncResult(call${stem}(parts, input, env, { signal, deadlineAt })));`,

@@ -2,6 +2,21 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Generated TypeScript preserves the exact reason of a host cancellation, including a `TypeError`, without reclassifying an unrelated asynchronous `TypeError` after abort. Other asynchronous `TypeError` rejections remain communication failures; synchronous throws, unusable-body failures and other defects remain unchanged. Custom fetchers must follow native Fetch's rejection contract.
+- Generated Rust providers observe host cancellation while the HTTP request body is still arriving and return `ProviderFailure::Cancelled`. A body failure after cancellation is no longer `ProviderFailure::Communication`.
+- The README and the specification no longer state that every language returns cancellation as a typed provider result. They state the terminal outcome of each language: Rust's `Cancelled` variants, C#'s `EffectExit.Canceled`, and the TypeScript rejection with the abort reason that the caller's Effect runtime owns.
+
+### Changed
+
+- The README and the specification state that the JSON Schema and OpenAPI projections come from the interpreted contract, carry the profile's HTTP binding and per-binding encodings, and are not replaced by the output of the official TypeSpec emitters, which do not read those declarations.
+- Verification runs as an Nx task graph (`nx.json`, `project.json`) with the exactly pinned `nx` 24.0.6. Its content cache replaces the custom per-check receipts, cache keys, planner and attempt log. `verify`, `verify:push` and `npm test` keep their names; `npm test` bypasses caching. C#, Rust, WebView and source-inventory architecture checks run every time, while other declared T1 and TypeScript tasks can reuse results. Native incremental compilation remains with MSBuild and Cargo. `verify:summary` runs the bounded `verify-summary` graph target and writes the tag text to `work/verification/release-summary.txt`, rather than standard output.
+- A focused run, `node scripts/verification/run-suite.ts <collection> <module>...`, executes the chosen modules in the collection's sandbox and is checked for what it ran, without claiming the whole collection or writing its report.
+- A whole-collection attempt removes its previous report before environment setup or isolation preflight, so a failed preflight cannot leave that collection's old success report behind.
+
 ## 0.1.0 - 2026-11-16
 
 First release.
