@@ -28,7 +28,7 @@
     "test": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:test-all --skip-nx-cache",
     "verify": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify)s nx run contract-generator:verify",
     "verify:push": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-push",
-    "verify:summary": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-push 1>&2 && node scripts/verification/summarize.ts",
+    "verify:summary": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-summary",
     "prepare:native": "nx run contract-generator:prepare-native",
     "audit:native": "nx run contract-generator:audit-native"
   },

@@ -26,8 +26,8 @@ function readReport(name: string): unknown {
 
 /** Prints the text of the annotated release tag, built from the reports that `verify:push` has just left
  *
- * The package script runs `verify-push` first, so every report belongs to the inputs of this checkout:
- * the build graph either ran the task or restored its output from the content cache.
+ * The Nx target depends on verify-push, so every report belongs to the inputs of this checkout:
+ * the graph ran each task or restored its output from the content cache, then writes this text to release-summary.txt.
  * @throws {@link Error} A checkout with uncommitted changes, a report that is missing or records no passed test, or a missing tool
  */
 function main(): void {

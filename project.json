@@ -167,6 +167,15 @@
       "executor": "nx:noop",
       "dependsOn": ["verify", "test-typescript", "test-csharp", "test-rust-minimum", "test-tauri"]
     },
+    "verify-summary": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["verify-push"],
+      "outputs": ["{workspaceRoot}/work/verification/release-summary.txt"],
+      "options": {
+        "command": "node scripts/verification/summarize.ts >work/verification/release-summary.txt"
+      }
+    },
     "test-all": {
       "executor": "nx:noop",
       "dependsOn": [

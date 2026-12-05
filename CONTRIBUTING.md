@@ -213,11 +213,11 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 2. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記する。
 3. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
 4. `main` を該当コミットへ進め、そのコミットで `npm run verify:push` を実行し直す。
-5. `npm run --silent verify:summary` の出力を file に書き、`git tag -a vX.Y.Z -F <file>` で、その要約を本文にした annotated tag を付ける。
+5. `npm run verify:summary` が成功したら、`git tag -a vX.Y.Z -F work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
-`npm run verify:summary` は、先に同じ `verify-push` を実行して、checkout の入力に対する全 task の有効な結果を確かめ、その後で report と toolchain の版を読む。
-Nx の出力は標準エラーへ流し、標準出力には要約だけを書く。
+`npm run verify:summary` は、Nx の `verify-summary` target を実行する。依存先の `verify-push` と要約の作成を、同じ期限の内側で完了させる。
+要約だけを `work/verification/release-summary.txt` に出力する。command が失敗した場合、以前の file を今回の要約として使わない。
 内容は、tag が指す commit、toolchain（Node、.NET SDK、rustc、cargo、GTK・WebKitGTK・libsoup の版）、build・型検査・check の成功と、collection ごとの passed の test の件数と module の数である。
 手順 4 の `verify:push` が、結果を tag が指す commit の入力へ内容 cache で照合し直す。
 CHANGELOG だけが変わった場合に実行し直すのは `check` だけであり、native の結果は cache から再利用される。
