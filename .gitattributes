@@ -8,3 +8,7 @@ scripts/verification/** judge
 scripts/native-fixtures/package-audit.ts judge
 scripts/native-fixtures/restore-audit.ts judge
 scripts/native-fixtures/restore-counts.ts judge
+# Inputs inside the test directories that carry no expected value: contract sources, the dependency lock and documentation.
+tests/fixtures/**/*.tsp -judge
+tests/fixtures/tauri/Cargo.lock -judge
+tests/fixtures/**/README.md -judge
