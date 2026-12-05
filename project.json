@@ -72,14 +72,7 @@
     },
     "test-arch": {
       "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "toolchain",
-        "verifier",
-        "mediumRunner",
-        "{workspaceRoot}/src/**/*",
-        "{workspaceRoot}/tests/arch/**/*"
-      ],
+      "cache": false,
       "outputs": ["{workspaceRoot}/work/verification/arch.tests.json"],
       "options": { "command": "node scripts/verification/run-suite.ts arch" }
     },
