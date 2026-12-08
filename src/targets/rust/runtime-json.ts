@@ -23,7 +23,7 @@ enum _JsonNode {
     /// JSON boolean
     Bool(bool),
     /// Original numeric spelling
-    Number(Number),
+    Number(String),
     /// Decoded well-formed Unicode
     String(String),
     /// Ordered child identifiers
@@ -66,7 +66,7 @@ fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure> {
         let (node, container) = match event {
             JsonEvent::Null => (_JsonNode::Null, false),
             JsonEvent::Boolean(value) => (_JsonNode::Bool(value), false),
-            JsonEvent::Number(value) => (_JsonNode::Number(Number::from_string_unchecked(value.into_owned())), false),
+            JsonEvent::Number(value) => (_JsonNode::Number(value.into_owned()), false),
             JsonEvent::String(value) => (_JsonNode::String(value.into_owned()), false),
             JsonEvent::StartArray => (_JsonNode::Array(Vec::new()), true),
             JsonEvent::StartObject => (_JsonNode::Object(std::collections::BTreeMap::new()), true),

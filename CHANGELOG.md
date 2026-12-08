@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Generated TypeScript's `createFetchTransport` rejects with the host's abort reason when WebKitGTK settles a response body read that the host aborted with its own `AbortError`, instead of rethrowing that `AbortError`. An `AbortError` while the signal is not aborted stays a defect.
 - Generated Rust providers observe host cancellation while the HTTP request body is still arriving and return `ProviderFailure::Cancelled`. A body failure after cancellation is no longer `ProviderFailure::Communication`.
 - The README and the specification no longer state that every language returns cancellation as a typed provider result. They state the terminal outcome of each language: Rust's `Cancelled` variants, C#'s `EffectExit.Canceled`, and the TypeScript rejection with the abort reason that the caller's Effect runtime owns.
+- Generated Rust keeps exact numeric tokens as their original text instead of constructing `serde_json::Number` through `Number::from_string_unchecked`, a hidden API that `serde_json` 1.0.157 no longer exposes. Accepted values, spellings and errors are unchanged; the `Debug` output of `ExactNumber` shows the token as a quoted string.
 
 ### Changed
 
@@ -18,6 +19,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `verify:push` is the single acceptance run before merging into `develop` or releasing; the documentation no longer describes a pre-push hook that runs it. Cache keys identify Node by its version and executable path instead of the whole `PATH`, so entering the development shell from another terminal reuses cached results. The development shell supplies `bwrap` for the Medium runner. Verification judges outside the test directories are declared with the `judge` attribute in `.gitattributes`.
 - A focused run, `node scripts/verification/run-suite.ts <collection> <module>...`, executes the chosen modules in the collection's sandbox and is checked for what it ran, without claiming the whole collection or writing its report.
 - A whole-collection attempt removes its previous report before environment setup or isolation preflight, so a failed preflight cannot leave that collection's old success report behind.
+
+### Security
+
+- Generated Rust manifests pin `serde_json` 1.0.157, `tokio` 1.54.1 and `url` 2.5.9 instead of 1.0.151, 1.53.1 and 2.5.8. The earlier pins carried RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (`serde_json`), RUSTSEC-2026-0386 (`tokio`) and RUSTSEC-2026-0592 (`url`). Direct dependency versions remain exact; consumers regenerate and update their `Cargo.lock`.
 
 ## 0.1.0 - 2026-11-16
 

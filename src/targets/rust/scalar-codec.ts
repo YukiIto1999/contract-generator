@@ -44,10 +44,10 @@ const bytes: ScalarCodec = {
  * @returns Codec of the native storage
  */
 function integer(type: ScalarType): ScalarCodec {
-  const parse = type.scalar === "uint64" ? "as_u64" : "as_i64";
+  const parse = type.scalar === "uint64" ? "u64" : "i64";
   const narrow = type.scalar === "int32" ? ".and_then(|number| i32::try_from(number).ok())" : "";
   return {
-    decode: `number(value, encoding == "string", path, state).and_then(|number| { let value = number.${parse}().or_else(|| integer_token(&number)?.parse().ok())${narrow}; if value.is_none() { state.reject(path, "type"); } value })`,
+    decode: `number(value, encoding == "string", path, state).and_then(|number| { let value = number.parse::<${parse}>().ok().or_else(|| integer_token(&number)?.parse().ok())${narrow}; if value.is_none() { state.reject(path, "type"); } value })`,
     encode: `let text = value.to_string(); if encoding == "string" { writer.string(&text); } else { writer.number(&text); }`,
     encodingAware: true,
   };
@@ -62,8 +62,8 @@ function float(type: ScalarType): ScalarCodec {
   const narrow = single ? ".map(|value| value as f32)" : "";
   const widen = single ? "f64::from(*value)" : "*value";
   return {
-    decode: `number(value, encoding == "string", path, state).and_then(|number| { let value = number.as_f64()${narrow}; if value.is_none() { state.reject(path, "type"); } value })`,
-    encode: `if encoding == "string" { writer.string(&value.to_string()); } else { match Number::from_f64(${widen}) { Some(number) => writer.number(number.as_str()), None => panic!("a non-finite float has no JSON number") } }`,
+    decode: `number(value, encoding == "string", path, state).and_then(|number| { let value = number.parse::<f64>().ok().filter(|float| float.is_finite())${narrow}; if value.is_none() { state.reject(path, "type"); } value })`,
+    encode: `if encoding == "string" { writer.string(&value.to_string()); } else { match serde_json::Number::from_f64(${widen}) { Some(number) => writer.number(number.as_str()), None => panic!("a non-finite float has no JSON number") } }`,
     encodingAware: true,
   };
 }
