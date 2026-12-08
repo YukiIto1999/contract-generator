@@ -80,6 +80,7 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 | cache の鍵の照合 | `npm test`                                                                       | build と全 collection を size 別 runner で一度ずつ実行する検査であり、内容 cache の結果を使わない                                                                                                                                                                                                  |
 
 受入は、`develop` へ統合する内容に対して一度、`npm run verify:push` で行い、この入口の成功が受入を決める。
+`verify:push` と `verify:summary` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で作業木に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
 リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 5 の `npm run verify:summary` で受入を行う。
 この入口は `verify-push` と同じ task graph を実行してから tag の要約を作るため、同じ候補に `verify:push` を重ねて実行しない。
 受入を判定する実行者は統合する開発者であり、このリポジトリは pre-push hook と CI を置かず、Git の global hook 設定も変更しない。
