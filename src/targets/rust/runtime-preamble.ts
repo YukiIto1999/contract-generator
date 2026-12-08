@@ -1,6 +1,5 @@
 /** Public codec vocabulary that every generated types crate exposes */
 export const typesPreamble = String.raw`//! Validated contract values with owned immutable graphs
-use serde_json::Number;
 
 /// Transport-local wire interpretation
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +44,7 @@ pub struct ValidationFailure {
 }
 /// Exact JSON numeric token with arbitrary precision
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExactNumber(Number);
+pub struct ExactNumber(String);
 impl ExactNumber {
     /// Construction from an exact JSON numeric spelling
     ///
@@ -54,13 +53,13 @@ impl ExactNumber {
     /// # Errors
     /// Non-numeric JSON or malformed source
     pub fn try_new(text: &str) -> Result<Self, ValidationFailure> {
-        if valid_number(text) { Ok(Self(Number::from_string_unchecked(text.into()))) } else { Err(number_failure()) }
+        if valid_number(text) { Ok(Self(text.into())) } else { Err(number_failure()) }
     }
     /// Borrowed exact lexical representation
     ///
     /// - self: validated number
     /// - Return: original JSON numeric spelling
-    pub fn as_str(&self) -> &str { self.0.as_str() }
+    pub fn as_str(&self) -> &str { &self.0 }
 }
 /// Exact-number construction rejection for a non-numeric or malformed token
 fn number_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "type".into() }], diagnostics: vec![] } }

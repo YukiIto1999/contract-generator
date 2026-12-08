@@ -92,11 +92,11 @@ fn text(value: _JsonNode, path: _Path, state: &mut State) -> Option<String> {
   support(
     "number",
     String.raw`/// Extract an exact numeric token under its declared wire encoding
-fn number(value: _JsonNode, string_encoding: bool, path: _Path, state: &mut State) -> Option<Number> {
+fn number(value: _JsonNode, string_encoding: bool, path: _Path, state: &mut State) -> Option<String> {
     match value {
         _JsonNode::Number(value) if !string_encoding => Some(value),
         _JsonNode::String(value) if string_encoding => {
-            if valid_number(&value) { Some(Number::from_string_unchecked(value)) } else { state.reject(path, "format"); None }
+            if valid_number(&value) { Some(value) } else { state.reject(path, "format"); None }
         },
         other => { state.reject(path, if other.is_null() { "null" } else { "type" }); None },
     }
