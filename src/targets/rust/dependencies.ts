@@ -6,7 +6,7 @@ export const rustMinimumVersion = "1.94.0";
 /** Exact direct dependencies of generated Rust crates */
 export const rustDependencies = {
   serde: "1.0.229",
-  serde_json: "1.0.151",
+  serde_json: "1.0.157",
   json_event_parser: "0.2.3",
   num_bigint: "0.4.8",
   base64: "0.22.1",
@@ -15,10 +15,10 @@ export const rustDependencies = {
   regex: "1.13.1",
   reqwest: "0.13.5",
   axum: "0.8.9",
-  tokio: "1.53.1",
+  tokio: "1.54.1",
   tokio_util: "0.7.19",
   http_body_util: "0.1.5",
-  url: "2.5.8",
+  url: "2.5.9",
   percent_encoding: "2.3.2",
 } as const;
 

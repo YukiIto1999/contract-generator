@@ -13,23 +13,34 @@ export interface Environment {
 
 /**
  * Error mapper of native request body failures
+ * @param signal - Host cancellation signal of the request
+ * @param unusable - Whether the request body was already consumed or locked before reading
  * @param cause - Native I/O rejection
- * @returns Expected communication failure for network failures
- * @throws {@link Error} Cancellation and every other defect, unchanged
+ * @returns Communication failure for a TypeError other than the cancellation reason or an unusable-body defect
+ * @throws The exact cancellation reason and every other defect, unchanged
  */
-function toCommunicationFailure(cause: unknown): C.CommunicationFailure {
-  if (cause instanceof TypeError)
+function toCommunicationFailure(
+  signal: AbortSignal,
+  unusable: boolean,
+  cause: unknown,
+): C.CommunicationFailure {
+  if (signal.aborted && cause === signal.reason) throw cause;
+  if (cause instanceof TypeError && !unusable)
     return { kind: "communication", message: "inbound body read failed" };
   throw cause;
 }
 
 /** Actual inbound request body reader with typed native communication failures */
-export const readRequestBody: RequestBodyReader = (request) =>
-  new AsyncResult(
+export const readRequestBody: RequestBodyReader = (request, context) => {
+  const unusable = request.bodyUsed || request.body?.locked === true;
+  return new AsyncResult(
     Result.wrapAsync<Uint8Array, unknown>(
       async () => new Uint8Array(await request.arrayBuffer()),
-    ).then((received) => received.mapErr(toCommunicationFailure)),
+    ).then((received) =>
+      received.mapErr((cause) => toCommunicationFailure(context.signal, unusable, cause)),
+    ),
   );
+};
 
 /** Handwritten contract-side adapter using only generated acceptance and payload APIs */
 export const handlers: Handlers<Environment> = {

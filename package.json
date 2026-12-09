@@ -21,16 +21,16 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "vp build",
-    "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit",
-    "check": "vp check",
-    "format": "vp fmt",
-    "test": "node scripts/verification/run.ts test",
-    "verify": "node scripts/verification/run.ts verify",
-    "verify:push": "node scripts/verification/run.ts verify:push",
-    "verify:summary": "node scripts/verification/summarize.ts",
-    "prepare:native": "node scripts/prepare-native-fixtures.ts",
-    "audit:native": "node scripts/audit-native-packages.ts"
+    "build": "nx run contract-generator:build",
+    "typecheck": "nx run contract-generator:typecheck",
+    "check": "nx run contract-generator:check",
+    "format": "nx run contract-generator:format",
+    "test": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:test-all --skip-nx-cache",
+    "verify": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify)s nx run contract-generator:verify",
+    "verify:push": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-push",
+    "verify:summary": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-summary",
+    "prepare:native": "nx run contract-generator:prepare-native",
+    "audit:native": "nx run contract-generator:audit-native"
   },
   "dependencies": {
     "@eslint-community/regexpp": "4.12.3",
@@ -44,6 +44,7 @@
     "@types/node": "24.10.1",
     "@typespec/compiler": "1.17.0",
     "fast-check": "4.3.0",
+    "nx": "24.0.6",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-native": "npm:typescript@7.0.2",
     "vite-plus": "1.5.1"

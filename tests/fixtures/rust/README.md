@@ -22,6 +22,9 @@ The call driver reports each request that the generated client hands to the host
 
 The generated provider answers only declared results. `dispatch_http` and `dispatch_ipc` return `ProviderFailure` for invalid input, an unpublished route or command, an interrupted request body and cancellation, and the fixture host in `common/host.rs` decides the response: 400 with the violations, 404 for an unknown operation, 503 for communication, 499 for cancellation. The host also owns the IPC child process, the HTTP deadline and the `CommunicationFailure` it reports when a deadline expires.
 
+`fixture-driver http-provider` shares one host token across its requests. A `{"cancel":true}` line on its standard input, which a test pipes only when it needs one, raises that cancellation, so a request whose body is still arriving ends as `ProviderFailure::Cancelled` and is answered with 499, never as `ProviderFailure::Communication`.
+The body-cancellation check sends `Expect: 100-continue` and waits for the server's `100 Continue` response before sending a partial body and cancelling. This observes that Hyper has started polling the request body instead of relying on a delay.
+
 ## Call driver
 
 `fixture-driver call` reads one JSON line per call and prints one observation line. The host options of a call are ordered by events, never by delays: `cancelBefore` cancels the token before the call, `cancelAfterResult` cancels it only after the call future returned its result (the observation stays the obtained result), and a reply with `hold: true` is never given, so only a host cancellation or the host deadline (`deadlineMs`) ends the call. A `{"cancel":true}` line on the same standard input raises the host cancellation of the call in flight; the tests send it only after observing that the peer holds the request, which is the `request` line of the raw HTTP peer or the provider-side acceptance record on the driver's standard error.

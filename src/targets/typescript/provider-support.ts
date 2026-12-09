@@ -15,7 +15,10 @@ export interface NotFound {
   readonly kind: "not-found";
 }
 
-/** Complete inbound request reader with host failure ownership */
+/**
+ * Complete inbound request reader with host failure ownership
+ * A read that the host cancelled rejects with the reason of the context signal, unchanged; only a failure of the transfer itself is the communication failure
+ */
 export type RequestBodyReader = (request: Request, context: C.CallContext) => AsyncResult<Uint8Array, C.CommunicationFailure>;
 
 /** Provider collaborators shared by every generated operation function */

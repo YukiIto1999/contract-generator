@@ -160,9 +160,15 @@ Run it with `check: true` in the verification entry of the consuming repository 
 | `rust/types/`, `rust/transport/`, `rust/provider/`, `rust/client/` | Four crates, of which the types crate has no HTTP or async-runtime dependency                                                                                    |
 | `schemas/`, `http/openapi.json`, `docs/reference.md`               | Reference projections that are not complete validation schemas and are not inputs to generation                                                                  |
 
+The reference projections come from the same interpreted contract as the generated code, so they carry the HTTP binding and the per-binding encodings that the profile declares.
+The official `@typespec/openapi3` and `@typespec/json-schema` emitters do not read those declarations: they can run beside this emitter on the same contract, but their output describes a different HTTP surface and has no per-binding representation.
+Use `http/openapi.json` for contract-driven testing and exchange; the official emitters' output is not a substitute.
+
 The generated handler interface is the contract side of the connection.
 A hand-written adapter implements it and calls the application, so the application does not depend on generated code.
-A generated provider returns invalid input, an unknown operation, and a cancellation to the host as typed results, and the host decides the response.
+A generated provider returns invalid input and an unknown operation to the host as typed results, and the host decides the response.
+Cancellation is its own terminal outcome in every language and is never a declared rejection, an invalid-input result, or a communication failure.
+Rust returns `ProviderFailure::Cancelled` and `OperationFailure::Cancelled`, C# ends the effect as `EffectExit.Canceled` from the cancellation token that `EffectRuntime` owns, and TypeScript rejects the awaited result with the `AbortSignal` reason unchanged so that the caller's Effect runtime owns the terminal state.
 An unknown-member diagnostic names the containing object by its JSON pointer in `path` and the member in `key`.
 
 TypeScript `create`, `decode`, `fromWire`, and provider acceptance return `BoundaryRejection` on failure: read `error.violations` for known-member failures and `error.diagnostics` for unknown-member observations.
@@ -186,6 +192,13 @@ An input that is ambiguous under these rules is rejected, never repaired or norm
 The generated code returns `Result` and `AsyncResult` from `ts-results-es` and does not define an effect type.
 The module named by `typescript-effect-module` exports `Effect<Env, E, A>`, callable as `(env, signal, deadlineAt) => AsyncResult<A, E>`, and `deferEffect`, which takes a function of that shape.
 `createFetchTransport` forwards the signal, forces manual redirect handling, and adds no timer. Browser `opaqueredirect` responses are contract defects, not successful responses or communication failures.
+`createFetchTransport` never infers cancellation from an error's type or name alone.
+Under an aborted signal, a rejection with its exact reason is cancellation, and so is a platform `AbortError` `DOMException`, which WebKitGTK returns instead of the reason when an abort interrupts a body read; both reject with the signal's reason unchanged.
+An `AbortError` while the signal is not aborted is a defect.
+Other asynchronous `TypeError` rejections remain communication failures regardless of the signal state, except for a body that was already consumed or locked when reading began.
+Synchronous throws, unusable-body failures and other defects remain unchanged.
+An injected fetcher must follow native Fetch's failure contract: an asynchronous programming-error `TypeError` from a custom fetcher cannot be distinguished from a network failure.
+A host-supplied `RequestBodyReader` follows the same rule for provider requests.
 
 Install the generated module's runtime dependencies directly in the consuming application:
 
@@ -350,13 +363,15 @@ That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a clai
 
 ## Verification
 
-From the repository root, `npm run verify` checks a commit-sized unit: build, types, format and lint, module boundaries, Small tests, and local compiler and publication acceptance.
-Before pushing or preparing a release, run `npm run verify:push` in the prepared development environment.
-It reuses matching per-check evidence and runs the missing checks, including real generated TypeScript, C#, Rust, and WebView acceptance; missing required tools fail instead of skipping tests.
+From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop`. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
+For a release, `npm run verify:summary` runs the same task graph on the release commit and then writes the tag summary, so it is that commit's acceptance; do not run `verify:push` on it first.
+`verify:push` checks build, types, format and lint, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
+While working, run the checks that the change touches; `npm run verify` runs every acceptance task except the per-language acceptance.
+The checks are tasks of an Nx task graph. Its content cache reuses results for the same inputs, so acceptance after `npm run verify` reruns only what changed; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
 Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; refresh this point-in-time audit with `npm run audit:native` before release verification.
-`npm test` rebuilds and runs every test collection through its size runner without evidence reuse.
+`npm test` rebuilds and runs every test collection through its size runner without reusing cached results; use it when a cache key is suspected to miss an input, not as acceptance.
 There is no separate `verify:full` alias for the same suite.
-[CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, evidence invalidation, and resource limits.
+[CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, the task graph and the inputs of its cache, and resource limits.
 
 ## Architecture standard
 

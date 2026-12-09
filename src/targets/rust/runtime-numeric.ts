@@ -28,8 +28,8 @@ fn numeric_parts(text: &str) -> Option<(bool, String, BigInt)> {
 ///
 /// - number: exact JSON numeric token
 /// - Return: bounded canonical integer spelling
-fn integer_token(number: &Number) -> Option<String> {
-    let (negative, digits, position) = numeric_parts(number.as_str())?;
+fn integer_token(number: &str) -> Option<String> {
+    let (negative, digits, position) = numeric_parts(number)?;
     if digits == "0" { return Some("0".into()); }
     if position < BigInt::from(digits.len()) || position > BigInt::from(20) { return None; }
     let length = position.to_string().parse::<usize>().ok()?;

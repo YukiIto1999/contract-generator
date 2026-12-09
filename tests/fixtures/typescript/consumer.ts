@@ -3,6 +3,7 @@ import type { Check } from "./check.js";
 import { runChecks } from "./check.js";
 import { openValues } from "./consumer-fixture.js";
 import { directChecks } from "./consumer-direct.js";
+import { providerCancellationChecks } from "./consumer-provider-cancel.js";
 import { httpChecks, type Fault } from "./consumer-http.js";
 import { networkChecks } from "./consumer-network.js";
 import { valueChecks } from "./consumer-values.js";
@@ -22,6 +23,7 @@ export async function runConsumerChecks(write: (line: string) => void): Promise<
     const checks: readonly Check[] = [
       ...valueChecks(values),
       ...directChecks(values, env),
+      ...providerCancellationChecks(values, env),
       ...httpChecks(values, host, env, fault),
       ...networkChecks(values),
     ];

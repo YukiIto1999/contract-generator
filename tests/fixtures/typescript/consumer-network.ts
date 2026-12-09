@@ -3,7 +3,12 @@ import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import * as C from "./contract.js";
 import type { Check } from "./check.js";
-import { createFetchTransport, createHttpClient, createIpcClient } from "./client.js";
+import {
+  createFetchTransport,
+  createHttpClient,
+  createIpcClient,
+  type HttpTransport,
+} from "./client.js";
 import { accepted, processTransport, type Values } from "./consumer-fixture.js";
 
 /**
@@ -30,34 +35,89 @@ async function listen(
 }
 
 /**
- * Cancellation of a request that never receives a response
- * @param fixture - Accepted values
- * @param reasonName - DOMException name used as the abort reason
- * @returns Completion after the call rejected with the reason
+ * One occurrence that a check waits for
+ * @returns The promise of the occurrence and the call that raises it
  */
-async function cancelPending(fixture: Values, reasonName: string): Promise<void> {
-  const pending = await listen(() => {});
+function occurrence(): readonly [happened: Promise<void>, occur: () => void] {
+  let occur = (): void => {};
+  const happened = new Promise<void>((resolve) => {
+    occur = resolve;
+  });
+  return [happened, occur];
+}
+
+/**
+ * Bundled Fetch transport over the platform fetch that reports when the generated client starts reading a response body
+ * @param reading - Raised once the body read of a response has begun
+ * @returns Transport that otherwise behaves as the bundled one
+ */
+function observingTransport(reading: () => void): HttpTransport {
+  const real = createFetchTransport(fetch);
+  return {
+    request: real.request,
+    readBody: (response, context) => {
+      const read = real.readBody(response, context);
+      reading();
+      return read;
+    },
+  };
+}
+
+/**
+ * Cancellation of a call while the peer holds the exchange open
+ * The abort is raised only after the peer has the complete request and, for the body phase, after the transport began reading the body, so no cancellation can precede the phase under test
+ * @param fixture - Accepted values
+ * @param reason - Host-chosen abort reason
+ * @param phase - The peer never answers, or answers its headers and then stalls inside the body
+ * @param viaTimer - Abort from a timer callback, as a deadline signal does
+ * @returns Completion after the call rejected with the reason itself
+ */
+async function cancelHeld(
+  fixture: Values,
+  reason: unknown,
+  phase: "request" | "body",
+  viaTimer = false,
+): Promise<void> {
+  const [received, receive] = occurrence();
+  const [reading, beginReading] = occurrence();
+  const held = await listen((incoming, response) => {
+    incoming.resume();
+    incoming.once("end", () => {
+      receive();
+      if (phase === "request") return;
+      response.writeHead(201, { "content-type": "application/json", "content-length": "1000" });
+      response.write('{"value":');
+    });
+  });
+  const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
+  let outcome: Promise<unknown> = Promise.resolve();
   try {
-    const controller = new AbortController();
-    const reason = new DOMException("host termination", reasonName);
     const client = createHttpClient({
-      baseUrl: pending.baseUrl,
-      transport: createFetchTransport(fetch),
+      baseUrl: held.baseUrl,
+      transport: observingTransport(beginReading),
     });
     const result = client.submit(fixture.input)(
       undefined,
       controller.signal,
       Date.now() + 10000,
     ).promise;
-    const observed = assert.rejects(result, (error) => error === reason);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    if (reasonName === "TimeoutError") timer = setTimeout(() => controller.abort(reason), 10);
+    const rejected = assert.rejects(result, (error) => error === reason);
+    outcome = rejected.then(
+      () => undefined,
+      (failure: unknown) => failure,
+    );
+    await Promise.race([received, outcome]);
+    if (phase === "body") await Promise.race([reading, outcome]);
+    if (viaTimer) timer = setTimeout(() => controller.abort(reason), 0);
     else controller.abort(reason);
-    await observed;
+    const failure = await outcome;
+    if (failure !== undefined) throw failure;
   } finally {
     clearTimeout(timer);
-    await pending.close();
+    controller.abort(reason);
+    await held.close();
+    await outcome;
   }
 }
 
@@ -205,11 +265,40 @@ export function networkChecks(fixture: Values): readonly Check[] {
     ],
     [
       "http-abort-error-cancellation-rejects-with-the-host-reason",
-      () => cancelPending(fixture, "AbortError"),
+      () => cancelHeld(fixture, new DOMException("host termination", "AbortError"), "request"),
     ],
     [
       "http-timeout-error-cancellation-rejects-with-the-host-reason",
-      () => cancelPending(fixture, "TimeoutError"),
+      () =>
+        cancelHeld(fixture, new DOMException("host termination", "TimeoutError"), "request", true),
+    ],
+    [
+      "http-type-error-reason-cancellation-rejects-with-the-host-reason",
+      () => cancelHeld(fixture, new TypeError("host termination"), "request"),
+    ],
+    [
+      "http-body-read-cancellation-rejects-with-the-host-reason",
+      () => cancelHeld(fixture, new DOMException("host termination", "AbortError"), "body"),
+    ],
+    [
+      "http-body-read-type-error-reason-cancellation-rejects-with-the-host-reason",
+      () => cancelHeld(fixture, new TypeError("host termination"), "body"),
+    ],
+    [
+      "http-connection-refused-is-a-communication-failure",
+      async () => {
+        const closed = await listen(() => {});
+        await closed.close();
+        const client = createHttpClient({
+          baseUrl: closed.baseUrl,
+          transport: createFetchTransport(fetch),
+        });
+        const result = await client.submit(fixture.input)(undefined, signal, Infinity);
+        assert.equal(
+          result.isErr() && "kind" in result.error && result.error.kind,
+          "communication",
+        );
+      },
     ],
     [
       "ipc-separate-process-applies-the-default-and-explicit-limits",

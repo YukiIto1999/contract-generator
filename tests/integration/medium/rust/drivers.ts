@@ -116,10 +116,25 @@ export function decode(
 /** Real generated HTTP provider with an explicit adapter reply
  * @param native - Built fixture
  * @param reply - Raw JSON reply configuration
+ * @param input - Whether the provider's standard input is ignored or a pipe for `{"cancel":true}` host commands
  * @returns Running provider
  */
-export function provider(native: Native, reply: string): Promise<Peer> {
-  return start(native.base, native.driver, ["http-provider", reply]);
+export function provider(
+  native: Native,
+  reply: string,
+  input: "ignore" | "pipe" = "ignore",
+): Promise<Peer> {
+  return start(native.base, native.driver, ["http-provider", reply], input);
+}
+
+/** Host cancellation of every request of a provider that was started with a standard input pipe
+ * @param server - Running provider
+ * @throws Error when the provider has no standard input pipe
+ */
+export function cancelProvider(server: Peer): void {
+  const stdin = server.child.stdin;
+  if (stdin === null) throw new Error("provider standard input is not a pipe");
+  stdin.write('{"cancel":true}\n');
 }
 
 /** Lines written by a separately spawned IPC provider for the given command lines

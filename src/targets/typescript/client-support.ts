@@ -44,35 +44,70 @@ export interface IpcClientOptions {
 }
 
 /**
- * Error mapper of native Fetch failures
- * @param cause - Native I/O rejection
- * @returns Expected communication failure for network and truncation failures
- * @throws {@link Error} Host cancellation, interruption and every other defect, unchanged
+ * Body that the Fetch standard refuses to consume because it was read already or a reader holds its stream
+ * @param message - Request about to be sent or response about to be read
+ * @returns Whether native I/O rejects the message with a TypeError that reports a defect of its holder and never a network failure
  */
-function toCommunicationFailure(cause: unknown): C.CommunicationFailure {
-  if (cause instanceof TypeError) return { kind: "communication", message: "HTTP communication did not complete" };
+function unusableBody(message: Request | Response): boolean {
+  return message.bodyUsed || message.body?.locked === true;
+}
+
+/**
+ * Error mapper of native Fetch failures
+ * Native Fetch settles an abort of the host signal with the exact signal reason and reports a failed exchange as a TypeError, so the reason is the evidence of a cancellation
+ * WebKit is the exception: an abort while the response body is read settles the read with its own AbortError instead of the reason, so that error under the aborted signal is the same cancellation
+ * The error type alone never makes a cancellation, and the signal state alone never reclassifies a TypeError or another error
+ * @param signal - Host cancellation signal of the exchange
+ * @param unusable - Whether the message handed to native I/O had an unusable body, which makes its TypeError a defect
+ * @param cause - Native I/O rejection
+ * @returns Expected communication failure for a TypeError that is neither the reason of the aborted host signal nor the refusal of an unusable body
+ * @throws The reason of the aborted host signal for that reason or a platform AbortError under it, and every other defect, unchanged
+ */
+function toCommunicationFailure(signal: AbortSignal, unusable: boolean, cause: unknown): C.CommunicationFailure {
+  const platformAbort = cause instanceof DOMException && cause.name === "AbortError";
+  if (signal.aborted && (cause === signal.reason || platformAbort)) throw signal.reason;
+  if (cause instanceof TypeError && !unusable) return { kind: "communication", message: "HTTP communication did not complete" };
   throw cause;
+}
+
+/**
+ * Native I/O of one exchange as an expected result
+ * @typeParam T - Value of the I/O
+ * @param signal - Host cancellation signal of the exchange
+ * @param unusable - Whether the message handed to native I/O had an unusable body
+ * @param io - Pending native I/O, created by the caller so that a synchronous throw, which native Fetch never produces, stays a defect
+ * @returns Value, or the expected communication failure
+ * @throws The cancellation and every defect, unchanged
+ */
+function settled<T>(signal: AbortSignal, unusable: boolean, io: Promise<T>): Promise<Result<T, C.CommunicationFailure>> {
+  return io.then(
+    (value) => Ok(value),
+    (cause: unknown) => Err<C.CommunicationFailure>(toCommunicationFailure(signal, unusable, cause)),
+  );
 }
 
 /**
  * Real Fetch integration that forwards the host cancellation signal and adds no timer
  * Redirect following is disabled even for a caller-created request whose default mode is follow
+ * The fetcher follows the Fetch standard: an abort settles it with the signal reason and a failed exchange with a TypeError, while a synchronous throw and any other rejection are defects
  * @param fetcher - Host HTTP implementation
- * @returns HTTP transport with complete response reads; defects and cancellation reject the awaited result
+ * @returns HTTP transport with complete response reads; cancellation rejects the awaited result with the signal reason, and defects reject it unchanged
  */
 export function createFetchTransport(fetcher: typeof fetch): HttpTransport {
   return {
     request: (request, context) =>
       new AsyncResult(
-        Result.wrapAsync<Response, unknown>(() => fetcher(request, { signal: context.signal, redirect: "manual" })).then((received) =>
-          received.mapErr(toCommunicationFailure),
-        ),
+        (async () => {
+          const unusable = unusableBody(request);
+          return settled<Response>(context.signal, unusable, fetcher(request, { signal: context.signal, redirect: "manual" }));
+        })(),
       ),
-    readBody: (response) =>
+    readBody: (response, context) =>
       new AsyncResult(
-        Result.wrapAsync<Uint8Array, unknown>(async () => new Uint8Array(await response.arrayBuffer())).then((received) =>
-          received.mapErr(toCommunicationFailure),
-        ),
+        (async () => {
+          const unusable = unusableBody(response);
+          return settled<Uint8Array>(context.signal, unusable, response.arrayBuffer().then((buffer) => new Uint8Array(buffer)));
+        })(),
       ),
   };
 }

@@ -1,0 +1,195 @@
+{
+  "$schema": "./node_modules/nx/schemas/project-schema.json",
+  "name": "contract-generator",
+  "root": ".",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "toolchain",
+        "verifier",
+        "{workspaceRoot}/src/**/*",
+        "!{workspaceRoot}/src/**/*.test.ts",
+        "!{workspaceRoot}/src/**/*.fixture.ts",
+        "!{workspaceRoot}/src/profile/tests/**/*"
+      ],
+      "outputs": ["{workspaceRoot}/dist"],
+      "options": { "command": "vp build" }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "toolchain",
+        "{workspaceRoot}/src/**/*",
+        "{workspaceRoot}/tests/**/*",
+        "{workspaceRoot}/scripts/**/*",
+        "{workspaceRoot}/lib/**/*"
+      ],
+      "outputs": [],
+      "options": { "command": "node node_modules/typescript-native/bin/tsc --noEmit" }
+    },
+    "check": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "node --version" }],
+      "outputs": [],
+      "options": { "command": "vp check" }
+    },
+    "format": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": { "command": "vp fmt" }
+    },
+    "test-small": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "toolchain",
+        "smallRunner",
+        "{workspaceRoot}/src/**/*",
+        "{workspaceRoot}/lib/**/*",
+        "{workspaceRoot}/scripts/**/*",
+        "{workspaceRoot}/tests/fixtures/contracts/**/*"
+      ],
+      "outputs": ["{workspaceRoot}/work/verification/small.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts small" }
+    },
+    "test-profile": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "toolchain",
+        "verifier",
+        "mediumRunner",
+        "generator",
+        "contractFixtures",
+        "{workspaceRoot}/tests/fixtures/typescript/numeric.tsp"
+      ],
+      "outputs": ["{workspaceRoot}/work/verification/profile.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts profile" }
+    },
+    "test-arch": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/work/verification/arch.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts arch" }
+    },
+    "test-local": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["build"],
+      "inputs": [
+        "toolchain",
+        "verifier",
+        "mediumRunner",
+        "devenv",
+        "generator",
+        "contractFixtures",
+        "{workspaceRoot}/scripts/**/*",
+        "{workspaceRoot}/tests/integration/medium/emitter*",
+        "{workspaceRoot}/tests/integration/medium/publication*",
+        "{workspaceRoot}/tests/integration/medium/safe-pattern-publication*",
+        "{workspaceRoot}/tests/integration/medium/prepare-native-fixtures*",
+        "{workspaceRoot}/tests/integration/medium/verification-entry*",
+        "{workspaceRoot}/tests/integration/medium/small-worker*",
+        "{workspaceRoot}/tests/integration/medium/native-fixtures-support.ts",
+        { "runtime": "readlink -f \"$(command -v mkfifo)\"" },
+        { "dependentTasksOutputFiles": "dist/**/*" }
+      ],
+      "outputs": ["{workspaceRoot}/work/verification/local.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts local" }
+    },
+    "test-typescript": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "toolchain",
+        "verifier",
+        "mediumRunner",
+        "generator",
+        "contractFixtures",
+        "{workspaceRoot}/tests/fixtures/typescript/**/*",
+        "{workspaceRoot}/tests/integration/medium/typescript-*",
+        "{workspaceRoot}/tests/integration/medium/hostile-source.ts"
+      ],
+      "outputs": ["{workspaceRoot}/work/verification/typescript.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts typescript" }
+    },
+    "test-csharp": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/work/verification/csharp.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts csharp" }
+    },
+    "test-rust": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/work/verification/rust.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts rust" }
+    },
+    "test-rust-minimum": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/work/verification/rust-minimum.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts rust --exact-minimum" }
+    },
+    "test-tauri": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["build"],
+      "outputs": ["{workspaceRoot}/work/verification/tauri.tests.json"],
+      "options": { "command": "node scripts/verification/run-suite.ts tauri" }
+    },
+    "prepare-native": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": { "command": "node scripts/prepare-native-fixtures.ts" }
+    },
+    "audit-native": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": { "command": "node scripts/audit-native-packages.ts" }
+    },
+    "verify": {
+      "executor": "nx:noop",
+      "dependsOn": [
+        "build",
+        "typecheck",
+        "check",
+        "test-small",
+        "test-profile",
+        "test-arch",
+        "test-local"
+      ]
+    },
+    "verify-push": {
+      "executor": "nx:noop",
+      "dependsOn": ["verify", "test-typescript", "test-csharp", "test-rust-minimum", "test-tauri"]
+    },
+    "verify-summary": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["verify-push"],
+      "outputs": ["{workspaceRoot}/work/verification/release-summary.txt"],
+      "options": {
+        "command": "node scripts/verification/summarize.ts >work/verification/release-summary.txt"
+      }
+    },
+    "test-all": {
+      "executor": "nx:noop",
+      "dependsOn": [
+        "build",
+        "test-small",
+        "test-profile",
+        "test-arch",
+        "test-local",
+        "test-typescript",
+        "test-csharp",
+        "test-rust",
+        "test-tauri"
+      ]
+    }
+  }
+}

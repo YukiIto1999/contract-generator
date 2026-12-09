@@ -17,7 +17,8 @@ Tauri 3.0 exists only as alpha releases and is not adopted, because its required
 Moving to newer releases is an intentional edit of the pins and the lockfile, followed by new acceptance evidence; availability in a local Cargo cache is never a reason to choose a version.
 This is a Linux runtime acceptance target, not evidence for Windows, macOS, mobile, packaging, installers, or updates.
 
-`smoke` creates its own D-Bus session, Xvfb display and `XDG_RUNTIME_DIR`, uses the real GTK/WebKit renderer with software GL and the DMA-BUF renderer disabled for Xvfb, and requires no pre-existing GUI session, loopback network or external network.
+`smoke` creates its own D-Bus session, Xvfb display and `XDG_RUNTIME_DIR`, uses the real GTK/WebKit renderer with software GL and the DMA-BUF renderer disabled for Xvfb, and requires no pre-existing GUI session or external network.
+The host also listens on a loopback port whose response sends its headers and the first byte of the body, then never completes, so the webview can cancel the generated Fetch transport while the body is arriving.
 `open` instead uses the caller's working X11 or Wayland display and runtime directory, with its own D-Bus session.
 Both modes place webview data, cache and configuration (`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`) inside the temporary checkout, so the fixture does not write to the user's profile.
 On WSL2, a working WSLg display can supply the visible window; WSL2 alone is neither a blocker nor proof that a window is usable.
@@ -65,24 +66,25 @@ Missing Cargo cache entries, pkg-config libraries, D-Bus, Xvfb, or failed webvie
 
 The independently specified observations are:
 
-| Input or transition                                                        | Required observation                                                                                             |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Generated call before readiness                                            | Host unavailable; no handler entry or write                                                                      |
-| Four supplementary-plane Unicode characters with omitted amount            | Exact label returned; provider default 2; total 2; one write; client wire input still omits amount               |
-| Explicit amount 3                                                          | Total 5; two writes                                                                                              |
-| `deny`                                                                     | Generated consumer returns declared `Refused` / `blocked` rejection                                              |
-| Untrusted wire amount `null` and 4 sent directly to the registered command | Generated provider rejects `/amount` with `null` and `maximum`; no handler entry                                 |
-| Unknown command                                                            | Host reports not found; no handler entry                                                                         |
-| Generated inspection after refusals                                        | Total 5; two writes; last committed label unchanged                                                              |
-| `hold`, then stop after the handler's event-driven acknowledgement         | Original request returns cancellation after owned cleanup; zero active requests; one cancelled handler; no write |
-| New request after stop                                                     | Host unavailable; no extra handler entry                                                                         |
-| Actual Wry event-loop shutdown                                             | `host-exit` reports the previously accepted scenario                                                             |
+| Input or transition                                                                   | Required observation                                                                                             |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Generated call before readiness                                                       | Host unavailable; no handler entry or write                                                                      |
+| Four supplementary-plane Unicode characters with omitted amount                       | Exact label returned; provider default 2; total 2; one write; client wire input still omits amount               |
+| Explicit amount 3                                                                     | Total 5; two writes                                                                                              |
+| `deny`                                                                                | Generated consumer returns declared `Refused` / `blocked` rejection                                              |
+| Untrusted wire amount `null` and 4 sent directly to the registered command            | Generated provider rejects `/amount` with `null` and `maximum`; no handler entry                                 |
+| Unknown command                                                                       | Host reports not found; no handler entry                                                                         |
+| Generated inspection after refusals                                                   | Total 5; two writes; last committed label unchanged                                                              |
+| `hold`, then stop after the handler's event-driven acknowledgement                    | Original request returns cancellation after owned cleanup; zero active requests; one cancelled handler; no write |
+| New request after stop                                                                | Host unavailable; no extra handler entry                                                                         |
+| Caller cancellation while the generated Fetch transport reads a stalled loopback body | The awaited body read rejects with the caller's exact `AbortSignal` reason, as the specification states          |
+| Actual Wry event-loop shutdown                                                        | `host-exit` reports the previously accepted scenario                                                             |
 
-Successful stdout contains `webview-result` with `passed: true`, the nine named checks, `total: 5`, `writes: 2`, `entered: 4`, `active: 0`, and `cancelled: 1`, followed by `host-exit` with `passed: true`.
+Successful stdout contains `webview-result` with `passed: true`, the ten named checks, `total: 5`, `writes: 2`, `entered: 4`, `active: 0`, and `cancelled: 1`, followed by `host-exit` with `passed: true`.
 The wrapper also requires actual subprocess exit 0 and both events; an expected-looking string cannot hide a failed build, native crash, timeout, or premature window closure.
 Build and platform diagnostics remain on their original stdout/stderr streams.
 The real runtime has a finite 60-second safety bound after the build; a timeout is not a pass.
-The root T2 verification entry includes `tests/integration/medium/tauri-webview.test.ts`, which checks the exact structured evidence.
+The root acceptance entry, `npm run verify:push`, includes `tests/integration/medium/tauri-webview.test.ts`, which checks the exact structured evidence.
 
 ## Inspect the actual window
 

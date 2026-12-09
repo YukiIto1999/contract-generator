@@ -14,6 +14,6 @@ export function constantValue(value: Literal): string {
     case "string":
       return `_JsonNode::String(${quote(value.value)}.into())`;
     case "number":
-      return `_JsonNode::Number(Number::from_string_unchecked(${quote(value.text)}.into()))`;
+      return `_JsonNode::Number(${quote(value.text)}.into())`;
   }
 }

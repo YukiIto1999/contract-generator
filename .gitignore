@@ -4,6 +4,7 @@ coverage/
 .devenv/
 .direnv/
 work/
+.nx/
 .typescript-contract-*/
 .typescript-numeric-*/
 **/artifacts/
