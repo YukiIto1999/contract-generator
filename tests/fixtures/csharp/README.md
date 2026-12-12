@@ -36,7 +36,7 @@ The current source cutover requires native verification against compatible depen
 
 ## Running
 
-From the repository root inside `devenv shell`, after `npm run prepare:native`, which also runs the online package audit and therefore needs network access:
+From the repository root inside `devenv shell`:
 
 ```sh
 npm run verify:push
@@ -57,7 +57,7 @@ Without a runnable `dotnet` 10, without both project-path variables, or without 
 
 The generated projects and these fixtures declare no `PackageReference`. The only packages of a build are those of the TypeModeling and EffectSystem source projects and of their analyzers, which restore the same packages in every test directory.
 The medium sandbox has no route to a NuGet source, so a restore inside it cannot obtain vulnerability data and would report `NU1900`.
-`npm run prepare:native` therefore owns the audit and runs outside the sandbox with network access; `npm run audit:native` repeats only the audit to refresh its receipt, and a release reruns it online before `npm run verify:push`.
+`npm run prepare:native` therefore owns the audit and runs outside the sandbox with network access; `npm run audit:native` repeats only the audit to refresh its receipt.
 Both run the `Restore` target through `dotnet msbuild -target:Restore` for each of `TypeModelingProjectPath` and `EffectSystemProjectPath` into its own fresh artifacts directory (`-p:ArtifactsPath`, `RestoreForce`, `RestoreNoHttpCache`), because only `dotnet msbuild` documents the `-getProperty` and `-getResultOutputFile` switches that they need.
 The restore sets `NuGetAudit=true`, `NuGetAuditMode=all`, `NuGetAuditLevel=low` and `RestoreUseStaticGraphEvaluation=false`, makes `NU1900` to `NU1905` errors instead of warnings, and fails on a failed restore or on any such diagnostic in its output; nothing is suppressed.
 A restore with no diagnostic is not proof of an audit: with no `auditSources`, NuGet falls back to the package sources and stays silent when none of them publishes vulnerability data.
@@ -68,6 +68,7 @@ Each restore inside a test directory runs with `NuGetAudit=false`, then fails th
 Only these isolated duplicate restores opt out; the library and repository builds keep the default audit.
 A conditional or added package reference, a changed version or a different archive is therefore rejected rather than restored unaudited.
 The receipt is a point-in-time record of the advisories known at its audit time, not a claim that the packages are currently free of vulnerabilities; it does not expire, and rerunning the audit refreshes it.
+`npm run verify:push` prepares and audits in its acceptance worktree of the committed candidate whenever the preparation inputs differ from the previous acceptance there, and a release's `npm run verify:summary` audits online again before its acceptance.
 The `test-csharp` task of `verify:push` lists the receipt as a cache input, so a new audit or a missing receipt invalidates earlier C# results.
 
 ## Build inputs and manual commands

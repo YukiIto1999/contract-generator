@@ -420,14 +420,16 @@ desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、
 
 リポジトリの root で実行する `npm run verify:push` が受入の入口であり、`develop` へ統合する内容に対して、準備済みの開発環境で一度実行する。
 この入口の成功が受入を決め、同じ入口を pre-push hook や CI で重ねて実行しない。
+受入が判定するのは送る候補の HEAD の commit であり、作業木の未 commit の変更は含めない。
+入口は HEAD を `.devenv/state/accept/` の下の受入専用の worktree へ取り出してそこで走るため、受入の間も作業木で作業を続けられる。
 リリースでは、`npm run verify:summary` がリリースする commit に同じ task graph を実行してから tag の要約を作り、その commit の受入を兼ねるため、先に `verify:push` を実行しない。
 `verify:push` は、build・型・format・lint・module 境界・Small の test、local compiler・公開処理の受入と、生成した TypeScript・C#・最小版の Rust・実 WebView の受入を確認する。
 作業中は変更が触れた検査を実行し、`npm run verify` は言語ごとの受入を除いた受入の task を実行する。
-検査は Nx の task graph の task であり、同じ入力の結果を内容 cache から再利用するため、`npm run verify` の後の受入は変わった task だけを実行する。
+検査は Nx の task graph の task であり、受入専用の worktree は自身の内容 cache を持つため、受入は前回の受入から変わった task だけを実行する。
 C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回実行し、build の増分処理は native の build tool に委ねる。
 必要な tool がなければ skip ではなく失敗する。
 C# の依存準備では、オンラインで package の依存を監査し、隔離した受入で照合する hash を記録する。
-この記録は監査時点の情報であるため、release の検証前には `npm run audit:native` で更新する。
+受入専用の worktree は準備の入力が変わったときに準備と監査をやり直し、この記録は監査時点の情報であるため、release の検証では `npm run verify:summary` が監査をやり直す。
 `npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。
 この入口は受入ではなく、cache の鍵が入力を漏らしている疑いがあるときに使う。
 同じ一式を重複して実行する `verify:full` の別名は置かない。

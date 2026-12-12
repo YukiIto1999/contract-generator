@@ -103,3 +103,55 @@ export const recursiveModel: ContractModel = {
     }),
   ],
 };
+
+/**
+ * Independently assembled deep local value
+ * @param kind - Recursive declaration shape
+ * @param depth - Number of recursive edges
+ * @returns Unvalidated local candidate
+ */
+export function candidate(kind: "Node" | "Nest" | "Choice", depth: number): unknown {
+  let value: unknown = kind === "Nest" ? [] : kind === "Choice" ? { kind: "link" } : {};
+  for (let index = 0; index < depth; index++) {
+    value =
+      kind === "Nest"
+        ? [value]
+        : kind === "Choice"
+          ? { kind: "link", next: value }
+          : { next: value };
+  }
+  return value;
+}
+
+/**
+ * Independently assembled exact document
+ * @param kind - Recursive declaration shape
+ * @param depth - Number of recursive edges
+ * @returns Complete JSON text
+ */
+export function document(kind: "Node" | "Nest" | "Choice", depth: number): string {
+  if (kind === "Nest") return "[".repeat(depth + 1) + "]".repeat(depth + 1);
+  return (
+    (kind === "Choice" ? '{"kind":"link","next":' : '{"next":').repeat(depth) +
+    (kind === "Choice" ? '{"kind":"link"}' : "{}") +
+    "}".repeat(depth)
+  );
+}
+
+/**
+ * Iterative depth observation without recursive test assertions
+ * @param value - Accepted or binding value
+ * @param kind - Recursive shape
+ * @returns Number of recursive edges
+ */
+export function depthOf(value: unknown, kind: "Node" | "Nest" | "Choice"): number {
+  let depth = 0;
+  let current = value;
+  for (;;) {
+    const next =
+      kind === "Nest" ? (current as unknown[])[0] : (current as Record<string, unknown>)["next"];
+    if (next === undefined) return depth;
+    current = next;
+    depth++;
+  }
+}

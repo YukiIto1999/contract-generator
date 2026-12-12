@@ -9,7 +9,8 @@ devenv が Node、.NET SDK、Rust と clippy、C の toolchain と、Medium の 
 
 生成した C# を build する検証は、TypeModeling と EffectSystem の source を使う。
 `npm run prepare:native` は、`devenv.lock` に固定した二つの source を `work/native-dependencies/` へ書き込み可能な写しとして用意し、NuGet の依存を restore して脆弱性を監査する。
-写しを build 出力ごと作り直すため、C# の受入を始める前に実行する。
+写しを build 出力ごと作り直すため、作業木で C# の test を走らせる前に実行する。
+受入は、受入専用の worktree で入力が前回の走行と変わったときに、この準備を自ら実行する。
 監査は外部への接続を要するため、Medium の sandbox の外で実行する。
 SDK の報告で全 project の監査が実行されたことを確かめ、監査に通った package の名前・版・SHA-512 と監査時刻を、追跡対象外の `work/native-package-audit.json` に記録する。
 `npm run audit:native` は、写しを作り直さずに監査だけを実行して記録を更新する。
@@ -71,6 +72,7 @@ TypeSpec の decorator を解釈するのは `src/profile/` だけであり、�
 devenv の外からは、`devenv shell -- npm run verify:push` のように同じ入口を devenv の中で呼ぶ。
 検査の定義と実行の正本は、Nx の [`project.json`](./project.json) と [`nx.json`](./nx.json) だけに置く。
 package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` に包んだ `nx run` を呼ぶだけの入口であり、検査の定義を持たない。
+受入の `verify:push` と `verify:summary` は、同じ形の入口の `verify:push:run` と `verify:summary:run` を、送る候補を取り出した受入専用の worktree で呼ぶ。
 
 | 目的             | 入口                                                                             | 確認する保証                                                                                                                                                                                                                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -80,12 +82,19 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 | cache の鍵の照合 | `npm test`                                                                       | build と全 collection を size 別 runner で一度ずつ実行する検査であり、内容 cache の結果を使わない                                                                                                                                                                                                  |
 
 受入は、`develop` へ統合する内容に対して一度、`npm run verify:push` で行い、この入口の成功が受入を決める。
-`verify:push` と `verify:summary` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で作業木に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
-リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 5 の `npm run verify:summary` で受入を行う。
+受入が判定するのは送る候補、つまり HEAD の commit であり、作業木の未 commit の変更は受入に含めない。
+`verify:push` と `verify:summary` は、[`devenv.nix`](./devenv.nix) の `verify-candidate` を呼び、HEAD を受入専用の worktree（`$DEVENV_STATE/accept/contract-generator`、つまり `.devenv/state/accept/contract-generator/`）へ detach して取り出し、その中の devenv で候補自身の `verify-candidate-run` を走らせる。
+受入専用の worktree は走行をまたいで使い回し、走行の前に `checkout --force` と `clean -ffdq` で候補の木に合わせ、追跡外で `.gitignore` に除外されない file を消す。
+`verify-candidate-run` は、`package-lock.json` が前回の走行と違えば `npm ci` を、`devenv.nix`・`devenv.lock`・native fixture の準備の script が違えば `npm run prepare:native` を実行してから、`verify:push:run` か `verify:summary:run` を実行する。
+二つの受入が同じ worktree を同時に使わないよう、`verify-candidate` は `$DEVENV_STATE/accept/lock` の錠を取り、受入の process には錠の file descriptor を渡さない。
+受入の走行中に作業木を変えても受入に混ざらないため、受入の間も作業木で作業を続けられる。
+`verify:push:run` と `verify:summary:run` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で受入専用の worktree に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
+リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 4 の `npm run verify:summary` で受入を行う。
 この入口は `verify-push` と同じ task graph を実行してから tag の要約を作るため、同じ候補に `verify:push` を重ねて実行しない。
 受入を判定する実行者は統合する開発者であり、このリポジトリは pre-push hook と CI を置かず、Git の global hook 設定も変更しない。
 作業中は変更が触れた性質の検査だけを回し、Git のコミットごとに受入の入口を待たない。
-`verify-push` は `verify` の task を同じ task graph に含め、作業中に同じ内容で得た結果を Nx の内容 cache から再利用する。
+`verify-push` は `verify` の task を同じ task graph に含める。
+受入専用の worktree は作業木と別の Nx の内容 cache を自身の `.nx/` に持ち、前回までの受入と同じ入力の task の結果を再利用し、作業木の `npm run verify` の結果は使わない。
 C#・Rust・WebView の受入は cache せず毎回実行する。
 `npm test` は受入ではなく、cache の鍵が入力を漏らしている具体的な疑いがあるときに、cache を使わない結果と照らす入口である。
 受入は影響範囲で検査を選んで省かないため、選択によらない全量の回帰を分析として別に持たず、`verify:full` は定義しない。
@@ -134,7 +143,8 @@ network と PID の namespace を分けるため、loopback だけに接続で�
 Small では、同じ引数と loader で起動した worker で、repository・test runner・依存の package の読取り、一時領域への書込み、別 process と worker thread の起動、内部 binding の利用が `ERR_ACCESS_DENIED` になることも観測する。
 観測が一つでも合わなければ、その collection を実行せずに失敗する。
 
-`verify:push` は `devenv shell`、`npm ci`、`npm run prepare:native` と必要な依存 cache の準備を前提とする。
+`verify:push` は `devenv shell` と必要な依存 cache の準備を前提とし、受入専用の worktree の `npm ci` と `npm run prepare:native` は `verify-candidate-run` が実行する。
+`npm run prepare:native` は外部へ接続して監査するため、受入専用の worktree で準備の入力が変わった最初の受入は外部へ接続できる状態で実行する。
 Medium の受入は外部の network へ接続できないため、NuGet・Cargo の依存と WebView の Cargo の依存は事前に取得する。
 必要な toolchain、sandbox の道具、source project、GUI 用の native library がない場合は、skip ではなく失敗する。
 C# の隔離した restore は監査を繰り返さず、解決した全 package の名前・版・SHA-512 が監査記録と一致することを確かめてから build する。
@@ -151,6 +161,8 @@ Rust と WebView の初回の依存取得は受入走行と分け、[fixture の
 検証入口は `RUST_CONTRACT_FETCH=0` を設定し、受入の途中で Rust の依存を取得しない。
 devenv は `RUST_CONTRACT_TARGET_DIR` を Git の追跡対象外の `work/rust-target/` に設定し、生成 crate の Rust の受入は fixture ごとの target を走行の間で共有する。
 走行ごとの一時 target では、毎回すべての依存を compile し直すためである。
+受入専用の worktree の受入も、worktree 自身の `work/rust-target/` ではなく、作業木の `work/rust-target/` を使う。
+どちらも追跡している `Cargo.lock` と同じ toolchain から build するため、compile 済みの依存を二つ目の写しを持たずに使い回せ、同時の走行は Cargo の build directory の錠で待つ。
 
 ### task graph と内容 cache
 
@@ -219,16 +231,15 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 
 ## リリース
 
-1. `develop` の `devenv shell` で、外部へ接続できる状態で `npm run audit:native` を実行し、再監査する。
-2. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記する。
-3. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
-4. `main` を該当コミットへ進める。
-5. `npm run verify:summary` が成功したら、`git tag -a vX.Y.Z -F work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
+1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記する。
+2. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
+3. `main` を該当コミットへ進める。
+4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の worktree での package の再監査、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
 `npm run verify:summary` は、Nx の `verify-summary` target を実行する。
 依存先の `verify-push` と要約の作成を、同じ期限の内側で完了させる。
-要約だけを `work/verification/release-summary.txt` に出力する。
+要約だけを受入専用の worktree の `work/verification/release-summary.txt` に出力する。
 command が失敗した場合、以前の file を今回の要約として使わない。
 内容は、tag が指す commit、toolchain（Node、.NET SDK、rustc、cargo、GTK・WebKitGTK・libsoup の版）、build・型検査・check の成功と、collection ごとの passed の test の件数と module の数である。
 入力を閉じた task だけが内容 cache を使い、C#・Rust・WebView の受入は毎回実行する。
