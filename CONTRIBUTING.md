@@ -231,7 +231,7 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 
 ## リリース
 
-1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記する。
+1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記し、`npm version X.Y.Z --no-git-tag-version` で `package.json` と `package-lock.json` の `version` を同じ版にする。
 2. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
 3. `main` を該当コミットへ進める。
 4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の worktree での package の再監査、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
