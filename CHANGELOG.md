@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- `package.json` and `package-lock.json` declare the latest released version, 0.1.1, instead of 0.1.0. A consumer installing the `v0.1.1` tag still records 0.1.0, because the tag is not moved.
+
 ### Changed
 
 - `verify:push` and `verify:summary` accept the commit to send, HEAD, in a dedicated worktree under `.devenv/state/accept/` instead of the working tree, so uncommitted changes never enter an acceptance and editing may continue while it runs. That worktree installs npm dependencies and prepares and audits the native sources when their inputs change, keeps its own Nx cache, and shares the working tree's Rust target. `verify:summary` audits the native packages online again and writes the tag text to that worktree's `work/verification/release-summary.txt`.
