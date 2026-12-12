@@ -27,8 +27,10 @@
     "format": "nx run contract-generator:format",
     "test": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:test-all --skip-nx-cache",
     "verify": "timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify)s nx run contract-generator:verify",
-    "verify:push": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-push",
-    "verify:summary": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-summary",
+    "verify:push": "verify-candidate verify:push:run",
+    "verify:push:run": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-push",
+    "verify:summary": "verify-candidate verify:summary:run",
+    "verify:summary:run": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-summary",
     "prepare:native": "nx run contract-generator:prepare-native",
     "audit:native": "nx run contract-generator:audit-native"
   },
