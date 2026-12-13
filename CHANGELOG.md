@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The whole-run ceiling of `verify:push`, `verify:summary` and `npm test` is 3600 seconds instead of 1200, so an acceptance that shares the CPU with other builds and tests is no longer stopped partway; the ceiling still stops a run that does not end.
 - `verify:push` and `verify:summary` accept the commit to send, HEAD, in a dedicated worktree under `.devenv/state/accept/` instead of the working tree, so uncommitted changes never enter an acceptance and editing may continue while it runs. That worktree installs npm dependencies and prepares and audits the native sources when their inputs change, keeps its own Nx cache, and shares the working tree's Rust target. `verify:summary` audits the native packages online again and writes the tag text to that worktree's `work/verification/release-summary.txt`.
 - The generated C# projects are built and tested against TypeModeling `v0.4.2` and EffectSystem `v0.5.0`, which the development shell pins and the README names, instead of TypeModeling `v0.4.0` and EffectSystem `v0.4.0`. The generated code is unchanged.
 
