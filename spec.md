@@ -67,6 +67,11 @@ JSONのwire profileは、未知項目のsubtreeも含めて重複する項目名
 診断の位置は未知項目を含むobjectを指し、キー名は項目の名前とする。
 未知項目の値は保持も再送もしない。
 未知のvariantは拒否する。
+`@constant`を付けたmodelは型を生成せず、継承元のmodelの名前付きの値として三言語に出す。
+その値は継承元のreaderで完成させ、継承元の制約を満たさない値は生成時に拒否する。
+propertyはliteral・enumのmember・それらのtupleに限り、tupleの要素の順を保つ。
+enumは宣言順の全memberの一覧を三言語で公開する。
+
 必須項目の欠落、明示的なnull、任意項目の欠落を区別する。
 TypeScriptの明示的なundefinedを欠落として受理しない。
 

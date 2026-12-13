@@ -9,6 +9,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `@generic` on a model template additionally exports the template as one read-only TypeScript generic type, such as `Page<T>`, that every generated instance is assignable to. C# and Rust output is unchanged.
 - `npm run audit:registry` checks, independently of any change, that every version consumers resolve is still offered: the exact crate pins of generated Rust, the npm runtime packages of generated TypeScript, and the audited NuGet closure of the C# source dependencies. Yanked, deprecated, unpublished, unlisted and missing versions fail it, as does an unreachable registry. The maintainer's workstation runs it daily, and `npm run verify:summary` runs it before release verification, so a pin withdrawn after it was chosen, as `serde` 1.0.229 was, no longer goes unnoticed until a consumer fails to resolve it.
 - `@friendlyName` names a template instance in every language, as in `@friendlyName("{name}Page", T)` giving `ItemPage` for `Page<Item>`, instead of the joined name `PageItem`.
+- `@constant` on a model that extends a base model publishes it as one named value of the base model instead of a type: an exported `const` in TypeScript, a field of the static class `ContractConstants` in C#, and an associated function of the base type in Rust. Its properties are literals, enum members or tuples of them, completed by the base model's reader.
+- Every enum lists its members in declaration order: `members` in TypeScript, `Members` in C#, and `MEMBERS` in Rust.
 
 ### Fixed
 

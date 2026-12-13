@@ -89,6 +89,7 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `@distinct`                                               | その scalar を独立した役割にする                                                                  |
 | `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する       |
+| `@constant`                                               | その model を型ではなく、継承元の model の名前付きの値として公開する                              |
 | `@friendlyName(name, ...)`                                | TypeSpec の decorator で、`@friendlyName("{name}Page", T)` のように template の実体に名前を付ける |
 | `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                            |
 | `@outcomes`                                               | その union は操作の結果の一覧である                                                               |
@@ -110,6 +111,11 @@ C# と Rust の型は nominal なので、実体だけを生成する。
 
 `@distinct` を付けた scalar は、TypeScript では brand 付きの型、C# では独自の struct、Rust では newtype の struct になるので、同じ表現を持つ二つの識別子を取り違えられない。
 その値は scalar の `create` か `decode` でしか作れず、どちらも宣言した制約を検証する。
+
+`@constant` を付けた model は継承元の model を継ぎ、各 property を literal、enum の member、それらの tuple のいずれかに固定する。
+独自の型は生成せず、TypeScript は `const GenerateContentEngineFamily: EngineFamilyDeclaration` を、C# は static class `ContractConstants` の static readonly な field を、Rust は関連関数 `EngineFamilyDeclaration::generate_content_engine_family()` を出す。
+値は継承元の model の reader で完成させるので継承元の制約を満たし、literal、enum の member、それらの tuple 以外の property は profile が拒否する。
+どの enum も宣言順の member の一覧を持ち、TypeScript は `ProfileKind.members`、C# は `ProfileKind.Members`(`ImmutableArray`)、Rust は `ProfileKind::MEMBERS` で読める。
 
 組み込みの制約、`@doc`、`@encode`、model の `@discriminator`、union の `@discriminated` は、TypeSpec の意味のまま使える。
 既定値は `@providerDefault` で書き、組み込みの `= value` による既定値は拒否される。

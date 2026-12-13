@@ -89,6 +89,7 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `@distinct`                                               | The scalar is a separate nominal role                                                                |
 | `@generic`                                                | The model template is also published as one generic type where the language has structural generics  |
+| `@constant`                                               | The model is published as one named value of the model it extends, not as a type                     |
 | `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance, as in `@friendlyName("{name}Page", T)`             |
 | `@preserveLexical`                                        | The scalar keeps its source spelling in addition to its value                                        |
 | `@outcomes`                                               | The union lists the results of an operation                                                          |
@@ -110,6 +111,11 @@ A `@generic` field must be a template parameter, a named declaration, an array o
 
 A scalar marked `@distinct` is a branded type in TypeScript, its own struct in C#, and a newtype struct in Rust, so two identities over the same representation cannot be mixed up.
 Its value is made only through the scalar's `create` or `decode`, which validate the declared constraints.
+
+A model marked `@constant` extends a base model and fixes each property to a literal, an enum member, or a tuple of them.
+It generates no type of its own: TypeScript exports `const GenerateContentEngineFamily: EngineFamilyDeclaration`, C# a static readonly field of the static class `ContractConstants`, and Rust an associated function `EngineFamilyDeclaration::generate_content_engine_family()`.
+Each value is completed by the base model's reader, so it satisfies the base model's constraints, and the profile rejects a property that is not a literal, an enum member or a tuple of them.
+Every enum also lists its members in declaration order: `ProfileKind.members` in TypeScript, `ProfileKind.Members` (an `ImmutableArray`) in C#, and `ProfileKind::MEMBERS` in Rust.
 
 The built-in constraints, `@doc`, `@encode`, `@discriminator` on models, and `@discriminated` on unions keep their TypeSpec meaning.
 Write a default with `@providerDefault`, because a built-in `= value` default is rejected.

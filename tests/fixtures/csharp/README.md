@@ -205,6 +205,11 @@ Every level must hold the default, both references must be one accepted instance
 The driver gives the acceptance a five-second wall-clock allowance and reports `completed: false` instead of waiting, because a child that is unfolded once per path does not finish.
 The last test removes the case label or switch arm of `Tagged.Plain`, one variant of a closed union, from the generated provider-default region of the types source and builds the driver again. The actual compiler must reject it with exactly one error, `CS8509`; the source is restored afterward.
 
+## Constants
+
+`csharp-constants.test.ts` generates `constants.tsp` and runs `ConstantsDriver.cs`, which encodes each `ContractConstants` field and every enum's `Members` through the public codecs and prints the wire JSON.
+The expectations in `constants-expected.ts` are written by hand and shared with the TypeScript and Rust tests, so a reversed member order or a dropped tuple element fails all three.
+
 ## Pattern boundaries
 
 `csharp-patterns.test.ts` generates one text scalar per pattern of the shared semantic vector (`src/model/patterns/semantic-vectors.fixture.ts`), of its UTF-16 edge cases and of its adversarial cases, and `PatternDriver.cs` finds each generated codec by its name.
