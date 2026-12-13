@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditNativePackages } from "./native-fixtures/restore-audit.ts";
+import { fetchRustCrates } from "./native-fixtures/rust-crates.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -12,6 +13,13 @@ try {
   } else {
     console.log(`Audited ${audited.value.packages} NuGet packages`);
     console.log(`Receipt: ${audited.value.receipt}`);
+  }
+  const crates = fetchRustCrates(process.env);
+  if (crates.isErr()) {
+    console.error(`audit-native-packages: ${crates.error}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`Resolved ${crates.value} pinned Rust crates`);
   }
 } catch (error) {
   console.error("audit-native-packages:", error);

@@ -79,7 +79,7 @@
       npm ci
       echo "$lock_digest" >node_modules/.accept-package-lock
     fi
-    native=$(git rev-parse HEAD:devenv.nix HEAD:devenv.lock HEAD:scripts/prepare-native-fixtures.ts HEAD:scripts/native-fixtures)
+    native=$(git rev-parse HEAD:devenv.nix HEAD:devenv.lock HEAD:scripts/prepare-native-fixtures.ts HEAD:scripts/native-fixtures HEAD:src/targets/rust/dependencies.ts)
     if [ "$(cat work/.accept-native 2>/dev/null)" != "$native" ]; then
       npm run prepare:native
       echo "$native" >work/.accept-native

@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `package.json` and `package-lock.json` declare the latest released version, 0.1.1, instead of 0.1.0. A consumer installing the `v0.1.1` tag still records 0.1.0, because the tag is not moved.
+- Generated Rust manifests pin `serde` 1.0.230 instead of 1.0.229, which crates.io yanked; Cargo refused to resolve generated crates under the earlier exact pin. Consumers regenerate and update their `Cargo.lock`.
 
 ### Changed
 
