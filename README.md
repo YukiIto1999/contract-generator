@@ -213,7 +213,7 @@ The generator also uses RE2JS for pattern preflight and constant validation; `@e
 
 ### C#
 
-The generated projects require [TypeModeling `v0.4.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.0) and [EffectSystem `v0.4.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.4.0).
+The generated projects require [TypeModeling `v0.4.2`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.2) and [EffectSystem `v0.5.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.5.0).
 Place the source checkouts side by side as `typemodeling-dotnet/` and `effectsystem-dotnet/`.
 Write the absolute project paths once, as the MSBuild properties `TypeModelingProjectPath` and `EffectSystemProjectPath`, in the consuming repository's `Directory.Build.props`.
 MSBuild imports the first `Directory.Build.props` that it finds when it walks up from each project's directory, so every project in that tree receives the same settings.

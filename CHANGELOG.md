@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `verify:push` and `verify:summary` accept the commit to send, HEAD, in a dedicated worktree under `.devenv/state/accept/` instead of the working tree, so uncommitted changes never enter an acceptance and editing may continue while it runs. That worktree installs npm dependencies and prepares and audits the native sources when their inputs change, keeps its own Nx cache, and shares the working tree's Rust target. `verify:summary` audits the native packages online again and writes the tag text to that worktree's `work/verification/release-summary.txt`.
+- The generated C# projects are built and tested against TypeModeling `v0.4.2` and EffectSystem `v0.5.0`, which the development shell pins and the README names, instead of TypeModeling `v0.4.0` and EffectSystem `v0.4.0`. The generated code is unchanged.
 
 ## 0.1.1 - 2026-12-09
 

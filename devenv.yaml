@@ -4,8 +4,8 @@ inputs:
   devenv:
     url: github:cachix/devenv/5f5109c83854577191634f7b86fc6e0c8fd44964?dir=src/modules
   typemodeling-dotnet:
-    url: github:YukiIto1999/typemodeling-dotnet/dfc979ff3328aadc4a750e176f818370ee1be734
+    url: github:YukiIto1999/typemodeling-dotnet/b6ac8103d50c800101fd1c9e951075b0d6659959
     flake: false
   effectsystem-dotnet:
-    url: github:YukiIto1999/effectsystem-dotnet/1510fc7dd6bced937345c527f00decea1c2bfab7
+    url: github:YukiIto1999/effectsystem-dotnet/1812daab9e1ae978ba2300b8d3a630a5bba18d9d
     flake: false
