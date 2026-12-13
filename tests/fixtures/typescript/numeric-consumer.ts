@@ -464,10 +464,11 @@ function operationChecks(
             body,
           });
           const result = await provider.handleHttp(request)(undefined, signal, Infinity);
-          assert.deepEqual(result.isErr() && [result.error.kind, result.error.violations], [
-            "invalid-input",
-            [{ path, rule: "format" }],
-          ]);
+          assert.deepEqual(
+            result.isErr() &&
+              result.error.kind === "invalid-input" && [result.error.kind, result.error.violations],
+            ["invalid-input", [{ path, rule: "format" }]],
+          );
         }
       },
     ],
