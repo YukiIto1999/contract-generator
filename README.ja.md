@@ -85,19 +85,31 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 操作は `@outcomes` を付けた名前付きの union を返し、payload の model に `@error` を付けると、その結果は宣言した拒否になる。
 成功の結果は 2xx の status に、宣言した拒否は 4xx か 5xx の status に対応付ける。
 
-| decorator                                                 | 意味                                                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `@distinct`                                               | その scalar を独立した役割にする                                                              |
-| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                        |
-| `@outcomes`                                               | その union は操作の結果の一覧である                                                           |
-| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                              |
-| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                               |
-| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く |
-| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                    |
-| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                            |
-| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                   |
-| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                       |
-| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                             |
+| decorator                                                 | 意味                                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `@distinct`                                               | その scalar を独立した役割にする                                                                  |
+| `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する       |
+| `@friendlyName(name, ...)`                                | TypeSpec の decorator で、`@friendlyName("{name}Page", T)` のように template の実体に名前を付ける |
+| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                            |
+| `@outcomes`                                               | その union は操作の結果の一覧である                                                               |
+| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                  |
+| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                   |
+| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く     |
+| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                        |
+| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                |
+| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                       |
+| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                           |
+| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                 |
+
+`Page<Item>` のような model template の実体は、それぞれ独立した名前付きの宣言と codec として生成される。
+`@friendlyName` がなければ、名前は `PageItem` のように template と引数の名前をつないだものになる。
+template に `@generic` を付けると、TypeScript は template を `Page<T>` のような読み取り専用の generic な型としても export し、どの実体もこの型に代入できるので、`Page<T>` に対して一度書いた関数がどの実体も読める。
+この generic な型は codec を持たないので、decode は実体の codec で行う。
+C# と Rust の型は nominal なので、実体だけを生成する。
+`@generic` の field は template parameter、名前付きの宣言、それらの配列、それらの一つと `null` の union のいずれかでなければならず、それ以外の field は emitter が宣言の位置で報告する。
+
+`@distinct` を付けた scalar は、TypeScript では brand 付きの型、C# では独自の struct、Rust では newtype の struct になるので、同じ表現を持つ二つの識別子を取り違えられない。
+その値は scalar の `create` か `decode` でしか作れず、どちらも宣言した制約を検証する。
 
 組み込みの制約、`@doc`、`@encode`、model の `@discriminator`、union の `@discriminated` は、TypeSpec の意味のまま使える。
 既定値は `@providerDefault` で書き、組み込みの `= value` による既定値は拒否される。

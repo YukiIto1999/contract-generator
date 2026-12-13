@@ -4,6 +4,7 @@ import {
   validateDecoratorUniqueOnNode,
   type DecoratorContext,
   type JSONSchemaType,
+  type Model,
   type ModelProperty,
   type Operation,
   type Scalar,
@@ -46,6 +47,15 @@ export const $lib = createTypeSpecLibrary({
 function $distinct(context: DecoratorContext, target: Scalar): void {
   validateDecoratorUniqueOnNode(context, target, $distinct);
   context.program.stateSet(stateKeys.distinct).add(target);
+}
+
+/**
+ * Generic shape publication of a model template
+ * @param context - Compiler decorator application
+ * @param target - Model template whose instances remain separate declarations
+ */
+function $generic(context: DecoratorContext, target: Model): void {
+  validateDecoratorUniqueOnNode(context, target, $generic);
 }
 
 /**
@@ -210,6 +220,7 @@ function $providerDefault(context: DecoratorContext, target: ModelProperty): voi
 export const $decorators = {
   ContractGenerator: {
     distinct: $distinct,
+    generic: $generic,
     outcomes: $outcomes,
     preserveLexical: $preserveLexical,
     publish: $publish,

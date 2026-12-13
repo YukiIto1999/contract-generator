@@ -4,6 +4,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `@generic` on a model template additionally exports the template as one read-only TypeScript generic type, such as `Page<T>`, that every generated instance is assignable to. C# and Rust output is unchanged.
+- `@friendlyName` names a template instance in every language, as in `@friendlyName("{name}Page", T)` giving `ItemPage` for `Page<Item>`, instead of the joined name `PageItem`.
+
 ### Fixed
 
 - `package.json` and `package-lock.json` declare the latest released version, 0.1.1, instead of 0.1.0. A consumer installing the `v0.1.1` tag still records 0.1.0, because the tag is not moved.

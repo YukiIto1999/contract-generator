@@ -1,6 +1,7 @@
 import type { ContractModel } from "../../model/contract-model.js";
 import { createContext } from "./contract-context.js";
 import { operationSource } from "./contract-operations.js";
+import { genericSource } from "./contract-declarations.js";
 import { typeSource } from "./contract-types.js";
 import { useReaderSource } from "./contract-uses.js";
 import { runtimeSource } from "./runtime-source.js";
@@ -22,6 +23,7 @@ export function renderContract(model: ContractModel): string {
     runtimeSource,
     context.constants.join("\n\n"),
     types.map((type) => type.declaration).join("\n\n"),
+    ...(model.generics ?? []).map((shape) => genericSource(context, shape)),
     types.map((type) => type.reader).join("\n\n"),
     uses.join("\n\n"),
     types.map((type) => type.writer).join("\n\n"),

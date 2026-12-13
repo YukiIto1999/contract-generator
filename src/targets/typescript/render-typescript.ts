@@ -26,6 +26,14 @@ export function renderTypeScript(
   const target: ContractModel = {
     ...model,
     types: model.types.map((type) => ({ ...type, name: publicTypeName(type.name) })),
+    ...(model.generics === undefined
+      ? {}
+      : {
+          generics: model.generics.map((shape) => ({
+            ...shape,
+            name: publicTypeName(shape.name),
+          })),
+        }),
   };
   const effectModule = options.typescriptEffectModule ?? "";
   return Ok([

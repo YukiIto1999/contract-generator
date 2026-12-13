@@ -124,7 +124,7 @@ export async function contractProject(): Promise<string> {
  * @returns Project root directory
  * @throws {@link Error} Sources that do not type-check
  */
-async function standaloneProject(
+export async function standaloneProject(
   prefix: string,
   files: readonly GeneratedFile[],
   consumers: readonly string[],

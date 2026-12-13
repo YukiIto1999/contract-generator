@@ -11,6 +11,12 @@ namespace ContractGenerator;
 extern dec distinct(target: Scalar);
 
 /**
+ * Model template additionally published as one generic type in targets with structural generics (TypeScript), while every instance stays its own named declaration
+ * @param target Model template whose fields are template parameters, named declarations, arrays of them or unions of one with null
+ */
+extern dec generic(target: Model);
+
+/**
  * Named operation result paths rather than a payload union
  * @param target Named exhaustive operation result union
  */

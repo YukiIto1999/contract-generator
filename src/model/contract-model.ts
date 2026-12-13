@@ -1,4 +1,5 @@
 import type { HttpBinding, IpcBinding } from "./binding-model.js";
+import type { GenericShape } from "./generic-model.js";
 
 /** Supported output languages */
 export type Target = "typescript" | "csharp" | "rust";
@@ -247,6 +248,8 @@ export interface ContractModel {
   readonly types: readonly ContractType[];
   /** Operations sorted by stable identity */
   readonly operations: readonly Operation[];
+  /** Templates marked `@generic`, sorted by stable identity, absent when none is marked */
+  readonly generics?: readonly GenericShape[];
 }
 
 /** User-owned language integration without runtime policy defaults */

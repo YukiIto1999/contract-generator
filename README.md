@@ -88,6 +88,8 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | Decorator                                                 | Meaning                                                                                              |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `@distinct`                                               | The scalar is a separate nominal role                                                                |
+| `@generic`                                                | The model template is also published as one generic type where the language has structural generics  |
+| `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance, as in `@friendlyName("{name}Page", T)`             |
 | `@preserveLexical`                                        | The scalar keeps its source spelling in addition to its value                                        |
 | `@outcomes`                                               | The union lists the results of an operation                                                          |
 | `@providerDefault(value)`                                 | The provider uses the value when the optional field is omitted                                       |
@@ -98,6 +100,16 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | `@@ipcBinding(op, command)`                               | The command name passed to the host transport                                                        |
 | `@@ipcResult(op, outcome, tag)`                           | The response tag that identifies one outcome                                                         |
 | `@@bindingEncoding(target, binding, encoding)`            | The wire encoding for one binding only                                                               |
+
+Every instance of a model template, such as `Page<Item>`, is generated as its own named declaration with its own codec.
+Without `@friendlyName` its name joins the template and argument names, as in `PageItem`.
+With `@generic` on the template, TypeScript also exports the template as a read-only generic type, such as `Page<T>`, that every instance is assignable to, so a function written once over `Page<T>` reads every instance.
+The generic type has no codec: decode through an instance's codec.
+C# and Rust generate the instances only, because their types are nominal.
+A `@generic` field must be a template parameter, a named declaration, an array of one, or a union of one with `null`; the emitter reports any other field at its declaration.
+
+A scalar marked `@distinct` is a branded type in TypeScript, its own struct in C#, and a newtype struct in Rust, so two identities over the same representation cannot be mixed up.
+Its value is made only through the scalar's `create` or `decode`, which validate the declared constraints.
 
 The built-in constraints, `@doc`, `@encode`, `@discriminator` on models, and `@discriminated` on unions keep their TypeSpec meaning.
 Write a default with `@providerDefault`, because a built-in `= value` default is rejected.

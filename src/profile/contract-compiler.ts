@@ -70,6 +70,9 @@ export function compileNamespace(
     name: pascalCase(state.namespaceName.split(".").at(-1) ?? state.namespaceName),
     types: [...state.types.values()].sort((left, right) => compareText(left.id, right.id)),
     operations: operations.sort((left, right) => compareText(left.id, right.id)),
+    ...(state.generics.length === 0
+      ? {}
+      : { generics: state.generics.sort((left, right) => compareText(left.id, right.id)) }),
   });
 }
 

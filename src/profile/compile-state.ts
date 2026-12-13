@@ -21,6 +21,7 @@ import type {
   Origin,
   TypeUse,
 } from "../model/contract-model.js";
+import type { GenericShape } from "../model/generic-model.js";
 import type { IssueSink } from "./issue-sink.js";
 import { stateKeys } from "./metadata.js";
 import { createExactNumber, type ExactNumber } from "./numbers.js";
@@ -76,6 +77,8 @@ export class CompileState {
   readonly inspected = new Set<Type>();
   /** Portable target names and their owning source identity */
   readonly names = new Map<string, string>();
+  /** Generic shapes of `@generic` templates */
+  readonly generics: GenericShape[] = [];
   /** Defaults validated only after every recursive node has been completed */
   readonly defaults: PendingDefault[] = [];
   /** Scalar effective restrictions retained across inheritance traversal */
