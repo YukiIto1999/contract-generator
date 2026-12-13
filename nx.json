@@ -11,6 +11,7 @@
       "{workspaceRoot}/package-lock.json",
       "{workspaceRoot}/tsconfig.json",
       "{workspaceRoot}/vite.config.ts",
+      "{workspaceRoot}/tiergate.json",
       "{workspaceRoot}/nx.json",
       "{workspaceRoot}/project.json",
       { "runtime": "node --version" },

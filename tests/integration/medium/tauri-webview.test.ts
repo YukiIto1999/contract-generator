@@ -47,4 +47,4 @@ test("connects a real Wry webview generated consumer to the Rust provider and dr
     cancelled: 1,
   });
   expect(events).toContainEqual({ event: "host-exit", passed: true });
-}, 3_600_000);
+});
