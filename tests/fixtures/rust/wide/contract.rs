@@ -52,6 +52,21 @@ impl provider::Handler for Adapter {
             _ => panic!("configured outcome is undeclared"),
         }
     }
+
+    async fn fetch_run(&self, input: types::FetchRunInput, _token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::FetchRunSuccess, HandlerFailure<types::FetchRunRejection>> {
+        record("fetchRun", types::encode_fetch_run_input(&input, Binding::Ipc));
+        Ok(types::FetchRunSuccess::Viewed)
+    }
+
+    async fn summary(&self, input: types::SummaryInput, _token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::SummarySuccess, HandlerFailure<types::SummaryRejection>> {
+        record("summary", types::encode_summary_input(&input, Binding::Ipc));
+        Ok(types::SummarySuccess::Viewed)
+    }
+
+    async fn scope_view(&self, input: types::ScopeViewInput, _token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::ScopeViewSuccess, HandlerFailure<types::ScopeViewRejection>> {
+        record("scopeView", types::encode_scope_view_input(&input, Binding::Ipc));
+        Ok(types::ScopeViewSuccess::Viewed)
+    }
 }
 
 /// Protocol observation of a lookup result

@@ -74,6 +74,7 @@ export const numericChecks = [
   "wrong-selector-header-is-a-contract-defect",
   "undeclared-body-behind-a-gateway-status-is-a-communication-failure",
   "ipc-keeps-null-and-void-results-distinct",
+  "a-literal-route-wins-over-a-placeholder-whose-domain-excludes-it",
 ] as const;
 
 /** Guarantees the source-data consumer program reports one result line for each */

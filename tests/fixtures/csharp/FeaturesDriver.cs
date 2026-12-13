@@ -748,6 +748,12 @@ internal static class FeaturesDriver
                     invalid.Failure,
                 ProviderFailure.Archive { Failure: ArchiveFailure.InvalidInput invalid } =>
                     invalid.Failure,
+                ProviderFailure.FetchRun { Failure: FetchRunFailure.InvalidInput invalid } =>
+                    invalid.Failure,
+                ProviderFailure.Summary { Failure: SummaryFailure.InvalidInput invalid } =>
+                    invalid.Failure,
+                ProviderFailure.ScopeView { Failure: ScopeViewFailure.InvalidInput invalid } =>
+                    invalid.Failure,
                 ProviderFailure.Route
                 {
                     Failure: RouteFailure.Declared or RouteFailure.Communication
@@ -783,6 +789,18 @@ internal static class FeaturesDriver
                 ProviderFailure.Archive
                 {
                     Failure: ArchiveFailure.Declared or ArchiveFailure.Communication
+                } => null,
+                ProviderFailure.FetchRun
+                {
+                    Failure: FetchRunFailure.Declared or FetchRunFailure.Communication
+                } => null,
+                ProviderFailure.Summary
+                {
+                    Failure: SummaryFailure.Declared or SummaryFailure.Communication
+                } => null,
+                ProviderFailure.ScopeView
+                {
+                    Failure: ScopeViewFailure.Declared or ScopeViewFailure.Communication
                 } => null,
                 ProviderFailure.UnknownOperation => null,
             };
@@ -1005,6 +1023,47 @@ internal sealed class FeatureHandlers : IContractHandlers
         return new EffectContext<NoRequirements, ArchiveRejection>().Succeed(
             FeaturesDriver.Required(
                 ArchiveSuccess.Archived.Create(FeaturesDriver.Required(Payload.Create("archived")))
+            )
+        );
+    }
+
+    /// <summary>Record that the placeholder run route received the request</summary>
+    /// <param name="input">Provider-accepted input</param>
+    /// <returns>Fixed viewed payload</returns>
+    public Effect<NoRequirements, FetchRunRejection, FetchRunSuccess> FetchRun(FetchRunInput input)
+    {
+        Seen = """{"operation":"fetchRun"}""";
+        return new EffectContext<NoRequirements, FetchRunRejection>().Succeed(
+            FeaturesDriver.Required(
+                FetchRunSuccess.Viewed.Create(FeaturesDriver.Required(Payload.Create("run")))
+            )
+        );
+    }
+
+    /// <summary>Record that the literal summary route received the request</summary>
+    /// <param name="input">Provider-accepted input</param>
+    /// <returns>Fixed viewed payload</returns>
+    public Effect<NoRequirements, SummaryRejection, SummarySuccess> Summary(SummaryInput input)
+    {
+        Seen = """{"operation":"summary"}""";
+        return new EffectContext<NoRequirements, SummaryRejection>().Succeed(
+            FeaturesDriver.Required(
+                SummarySuccess.Viewed.Create(FeaturesDriver.Required(Payload.Create("summary")))
+            )
+        );
+    }
+
+    /// <summary>Record that the pattern-bound scope route received the request</summary>
+    /// <param name="input">Provider-accepted input</param>
+    /// <returns>Fixed viewed payload</returns>
+    public Effect<NoRequirements, ScopeViewRejection, ScopeViewSuccess> ScopeView(
+        ScopeViewInput input
+    )
+    {
+        Seen = """{"operation":"scopeView"}""";
+        return new EffectContext<NoRequirements, ScopeViewRejection>().Succeed(
+            FeaturesDriver.Required(
+                ScopeViewSuccess.Viewed.Create(FeaturesDriver.Required(Payload.Create("scope")))
             )
         );
     }

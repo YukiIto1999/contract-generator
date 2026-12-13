@@ -224,6 +224,9 @@ function handlersOf(select: () => Selected): Handlers<unknown> {
       ),
     image: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([137, 80, 78, 71]) })),
     inline: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([1, 2, 3]) })),
+    fetchRun: () => effect(() => Ok({ case: "Viewed" as const, value: payload("run") })),
+    summary: () => effect(() => Ok({ case: "Viewed" as const, value: payload("summary") })),
+    scopeView: () => effect(() => Ok({ case: "Viewed" as const, value: payload("scope") })),
   };
 }
 
@@ -656,6 +659,45 @@ function archiveChecks(base: string): readonly Check[] {
 }
 
 /**
+ * Real HTTP dispatch of routes that share a shape and are told apart by placeholder domains
+ * @param base - Service origin of the served provider
+ * @param provider - Generated provider
+ * @returns Named checks
+ */
+function precedenceChecks(base: string, provider: NumericProvider): readonly Check[] {
+  const client = createHttpClient({ baseUrl: base, transport: createFetchTransport(fetch) });
+  const signal = new AbortController().signal;
+  const served = async (path: string) =>
+    await provider.handleHttp(new Request(`http://127.0.0.1${path}`))(undefined, signal, Infinity);
+  return [
+    [
+      "a-literal-route-wins-over-a-placeholder-whose-domain-excludes-it",
+      async () => {
+        const summary = await client.summary(accepted(C.SummaryInput.create({})))(
+          undefined,
+          signal,
+          Infinity,
+        );
+        assert.equal(summary.isOk() && summary.value.value.value, "summary");
+        const id = "2f1c4a5e-0b7d-4c1e-9a3f-6d8e2b1c0a9f";
+        const run = await client.fetchRun(accepted(C.FetchRunInput.create({ id })))(
+          undefined,
+          signal,
+          Infinity,
+        );
+        assert.equal(run.isOk() && run.value.value.value, "run");
+        const scoped = await served("/ABC/x");
+        assert.equal(scoped.isOk() && (await scoped.value.value.text()), '{"value":"scope"}');
+        for (const outside of ["/runs/other", "/abc/x"]) {
+          const rejected = await served(outside);
+          assert.equal(rejected.isErr(), true, outside);
+        }
+      },
+    ],
+  ];
+}
+
+/**
  * Every named numeric, selector and placement guarantee
  * @param write - Sink of one JSON result line per check
  * @returns Completion after every check reported and the host closed
@@ -679,6 +721,7 @@ export async function runNumericChecks(write: (line: string) => void): Promise<v
         ...numericChecks(),
         ...operationChecks(base, provider, selection, faults),
         ...archiveChecks(base),
+        ...precedenceChecks(base, provider),
       ],
       write,
     );

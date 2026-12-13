@@ -148,3 +148,26 @@ op ping(): Pinged;
 @@publish(ping, #["http"]);
 @@httpBinding(ping, "GET", "/ping");
 @@httpResult(ping, "pong", 200);
+
+@format("uuid")
+scalar RunId extends string;
+@pattern("^[A-Z]{3}$")
+scalar Scope extends string;
+
+@outcomes union RunViewed { viewed: Payload }
+op fetchRun(id: RunId): RunViewed;
+@@publish(fetchRun, #["http"]);
+@@httpBinding(fetchRun, "GET", "/runs/{id}", "-");
+@@httpParameter(fetchRun, "id", "path", "id");
+@@httpResult(fetchRun, "viewed", 200, "application/json");
+
+op summary(): RunViewed;
+@@publish(summary, #["http"]);
+@@httpBinding(summary, "GET", "/runs/summary", "-");
+@@httpResult(summary, "viewed", 200, "application/json");
+
+op scopeView(scope: Scope): RunViewed;
+@@publish(scopeView, #["http"]);
+@@httpBinding(scopeView, "GET", "/{scope}/view", "-");
+@@httpParameter(scopeView, "scope", "path", "scope");
+@@httpResult(scopeView, "viewed", 200, "application/json");

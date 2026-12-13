@@ -147,3 +147,38 @@ op batch(rows: Row[], mode: Mode, note: string | null, @providerDefault(90071992
 @@ipcResult(batch, "done", "done");
 @@ipcResult(batch, "empty", "empty");
 @@ipcResult(batch, "refused", "refused");
+
+@format("uuid")
+scalar RunId extends string;
+
+@pattern("^[A-Z]{3}$")
+scalar Scope extends string;
+
+@outcomes
+union RunViewed {
+  viewed: void,
+}
+
+@doc("Placeholder route sharing its shape with a literal route that its UUID domain excludes")
+op fetchRun(id: RunId): RunViewed;
+
+@@publish(fetchRun, #["http"]);
+@@httpBinding(fetchRun, "GET", "/runs/{id}", "-");
+@@httpParameter(fetchRun, "id", "path", "id");
+@@httpResult(fetchRun, "viewed", 204);
+
+@doc("Literal route that dispatch tries before the placeholder route of the same shape")
+op summary(): RunViewed;
+
+@@publish(summary, #["http"]);
+@@httpBinding(summary, "GET", "/runs/summary", "-");
+@@httpResult(summary, "viewed", 204);
+
+@doc("Two-placeholder route whose pattern excludes the literal first segment of the run routes")
+op scopeView(scope: Scope, view: string): RunViewed;
+
+@@publish(scopeView, #["http"]);
+@@httpBinding(scopeView, "GET", "/{scope}/{view}", "-");
+@@httpParameter(scopeView, "scope", "path", "scope");
+@@httpParameter(scopeView, "view", "path", "view");
+@@httpResult(scopeView, "viewed", 204);

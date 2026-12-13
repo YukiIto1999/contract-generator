@@ -1,3 +1,5 @@
+import { precedenceScenarios } from "./csharp-features-precedence-cases.js";
+
 /** Driver request, expected observation pair with its name */
 export type Scenario = readonly [
   name: string,
@@ -280,6 +282,7 @@ export function providerScenarios(): readonly Scenario[] {
   return [
     ...routeScenarios(),
     ...binaryAndRoutingScenarios(),
+    ...precedenceScenarios(),
     ...mergeScenarios(),
     ...defaultScenarios(),
   ];
