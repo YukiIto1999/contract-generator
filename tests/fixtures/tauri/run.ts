@@ -27,8 +27,6 @@ assert.equal(
 const createLock = mode === "prepare" && process.argv[3] === "--create-lock";
 /** Tracked complete Cargo resolution of the fixture host */
 const lock = join(fixture, "Cargo.lock");
-/** Finite safety bound for the headless application after its build */
-const smokeLimit = 60_000;
 /** Owned temporary checkout removed after success or failure */
 const root = await mkdtemp(join(tmpdir(), "contract-tauri-"));
 /** Caller-owned Cargo target, contract-test cache, or the fixture's temporary target, in that order */
@@ -51,8 +49,9 @@ const toolchain: NodeJS.ProcessEnv = {
 };
 // The managed shared CARGO_BUILD_BUILD_DIR is not inherited: this temporary copy's intermediates must stay under its target.
 delete toolchain.CARGO_BUILD_BUILD_DIR;
-/** Setup and build inside the owned checkout with a finite safety bound, as long as the acceptance ceiling,
- * because a full rebuild after a dependency change that shares the CPU with other builds takes more than 15 minutes */
+/** Setup, build and the headless application inside the owned checkout with a finite safety bound, as long as the acceptance ceiling,
+ * because a full rebuild after a dependency change that shares the CPU with other builds takes more than 15 minutes, and the webview
+ * start of an application that is correct takes more than a minute under the same load */
 const inCheckout: Execution = { cwd: root, env: toolchain, limit: 3_600_000 };
 /** Owned checkout with its fixture inputs */
 const checkout: Checkout = { repository, fixture, lock, execution: inCheckout };
@@ -143,7 +142,7 @@ async function launch(binary: string): Promise<string> {
   delete env.DISPLAY;
   delete env.DBUS_SESSION_BUS_ADDRESS;
   const display = ["xvfb-run", "--auto-servernum", "--server-args=-screen 0 1024x768x24", binary];
-  return run("dbus-run-session", ["--", ...display], { ...inCheckout, env, limit: smokeLimit });
+  return run("dbus-run-session", ["--", ...display], { ...inCheckout, env });
 }
 
 /** Offline real Wry acceptance through the actual webview and event loop
