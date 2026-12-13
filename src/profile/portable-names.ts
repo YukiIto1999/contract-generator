@@ -1,5 +1,6 @@
 import {
   getDoc,
+  getFriendlyName,
   getSummary,
   getTypeName,
   type DiagnosticTarget,
@@ -27,9 +28,11 @@ export function pascalCase(name: string): string {
  * Stable target declaration name with relative namespace qualification
  * @param state - Normalization state naming the selected namespace
  * @param type - Named compiler declaration
- * @returns Portable contract-wide declaration name
+ * @returns Portable contract-wide declaration name, taken from `@friendlyName` when the declaration has one
  */
 export function publicName(state: CompileState, type: Type): string {
+  const friendly = getFriendlyName(state.program, type);
+  if (friendly !== undefined) return pascalCase(friendly);
   const identity = getTypeName(type);
   const relative = identity.startsWith(`${state.namespaceName}.`)
     ? identity.slice(state.namespaceName.length + 1)

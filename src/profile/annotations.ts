@@ -33,6 +33,7 @@ const supportedStandardDecorators: Readonly<Record<string, true>> = {
   "@pattern": true,
   "@encode": true,
   "@encodedName": true,
+  "@friendlyName": true,
   "@discriminator": true,
   "@discriminated": true,
   "@error": true,
