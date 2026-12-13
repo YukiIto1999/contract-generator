@@ -152,15 +152,16 @@ fn form_file(json: &mut _Json, part: _FormPart) -> usize {
 /// Encoded text that is not a file object or its array
 fn form_files(form: &mut Vec<(String, bytes::Bytes)>, name: &str, text: &str, repeated: bool) -> Option<()> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else { panic!("an encoded file part is JSON") };
-    let files = if repeated { value.as_array().expect("an encoded repeated file part is an array").clone() } else { vec![value] };
+    let files = if repeated { let Some(files) = value.as_array() else { panic!("an encoded repeated file part is an array") }; files.clone() } else { vec![value] };
     for file in files {
         let field = |key: &str| file.get(key).and_then(serde_json::Value::as_str);
-        let content_type = field("contentType").expect("an encoded file part has a Content-Type");
+        let Some(content_type) = field("contentType") else { panic!("an encoded file part has a Content-Type") };
         let media = |side: &str| !side.is_empty() && side.chars().all(|c| c.is_ascii_alphanumeric() || "!#$%&'*+.^_${"`"}|~-".contains(c));
         if !content_type.split_once('/').is_some_and(|(kind, subtype)| media(kind) && media(subtype)) { return None; }
         let filename = field("filename");
         if filename.is_some_and(|filename| filename.chars().any(|c| c < ' ' || c == '\u{7f}' || c == '"' || c == '\\')) { return None; }
-        let Ok(contents) = base64_engine("base64").decode(field("contents").expect("an encoded file part has contents")) else { panic!("encoded file contents are base64") };
+        let Some(encoded) = field("contents") else { panic!("an encoded file part has contents") };
+        let Ok(contents) = base64_engine("base64").decode(encoded) else { panic!("encoded file contents are base64") };
         form.push((form_head(name, content_type, filename), bytes::Bytes::from(contents)));
     }
     Some(())
@@ -182,7 +183,13 @@ fn form_head(name: &str, content_type: &str, filename: Option<&str>) -> String {
 /// - form: part headers and bodies in order
 /// - Return: Content-Type with its boundary and the body
 fn form_body(form: Vec<(String, bytes::Bytes)>) -> (String, bytes::Bytes) {
-    let boundary = (0_u64..).map(|attempt| format!("contract-generator-{attempt}")).find(|candidate| { let delimiter = format!("--{candidate}"); form.iter().all(|(_, body)| find_bytes(body, delimiter.as_bytes()).is_none()) }).expect("a boundary absent from finitely many bodies");
+    let mut attempt = 0_u64;
+    let boundary = loop {
+        let candidate = format!("contract-generator-{attempt}");
+        let delimiter = format!("--{candidate}");
+        if form.iter().all(|(_, body)| find_bytes(body, delimiter.as_bytes()).is_none()) { break candidate; }
+        attempt += 1;
+    };
     let mut body = Vec::new();
     for (head, part) in form { body.extend_from_slice(format!("--{boundary}\r\n{head}").as_bytes()); body.extend_from_slice(&part); body.extend_from_slice(b"\r\n"); }
     body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
