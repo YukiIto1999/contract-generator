@@ -135,6 +135,7 @@ test("an enumeration of several JSON kinds is emitted rather than rejected", () 
       { name: "one", value: { kind: "number", text: "1" } },
       { name: "yes", value: { kind: "boolean", value: true } },
     ],
+    listed: ["a", "one", "yes"],
     exported: true,
     description: "",
     origin,

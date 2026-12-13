@@ -120,9 +120,11 @@ function literalUnionNode(
       value,
     };
   });
+  const names = new Map(entries.map((variant, index) => [variant, members[index]!.name]));
+  const listed = [...type.variants.values()].flatMap((variant) => names.get(variant) ?? []);
   checkMemberNames(state, members, type);
   checkLiteralDuplicates(state, members, type);
-  state.types.set(declaration.id, { ...declaration, kind: "enum", members });
+  state.types.set(declaration.id, { ...declaration, kind: "enum", members, listed });
 }
 
 /**

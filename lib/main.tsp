@@ -17,6 +17,12 @@ extern dec distinct(target: Scalar);
 extern dec generic(target: Model);
 
 /**
+ * Model published as one named value of the model it extends rather than as a type, in every target
+ * @param target Model extending its value's type whose properties are literals, enum members or tuples of them
+ */
+extern dec constant(target: Model);
+
+/**
  * Named operation result paths rather than a payload union
  * @param target Named exhaustive operation result union
  */

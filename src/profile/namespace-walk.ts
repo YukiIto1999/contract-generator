@@ -10,6 +10,7 @@ import {
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
 import type { CompileState } from "./compile-state.js";
+import { visitConstant } from "./constant-models.js";
 import { visitGenericMark } from "./generic-shapes.js";
 import { pascalCase, publicName } from "./portable-names.js";
 
@@ -34,7 +35,8 @@ export function visitNamespace(
   for (const type of declarations) {
     if (type.kind === "Model") visitGenericMark(state, type);
     if (type.kind !== "Enum" && isTemplateDeclaration(type)) continue;
-    if (type.kind === "Union" && state.isOutcomes(type)) visitOutcomes(state, type);
+    if (type.kind === "Model" && state.isConstant(type)) visitConstant(state, type);
+    else if (type.kind === "Union" && state.isOutcomes(type)) visitOutcomes(state, type);
     else state.resolvers.use(type, getTypeName(type), publicName(state, type), type);
   }
   collectOperations(namespace.operations.values(), operations);

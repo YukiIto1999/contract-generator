@@ -28,7 +28,7 @@ import { camel, indent, lines, pascal, quote, type SourcePart } from "./source-t
  * @param value - Resolved default
  * @returns Constant source expression
  */
-function constantSource(value: Constant): string {
+export function constantSource(value: Constant): string {
   const pending: (Constant | string)[] = [value];
   const chunks: string[] = [];
   while (pending.length > 0) {

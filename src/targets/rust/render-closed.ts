@@ -31,6 +31,10 @@ function declaration(type: EnumType | LiteralType): string {
     return `${head}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ${type.name} { ${type.members.map((member) => `${doc("", `Exact ${literalJson(member.value)} literal`)}\n${member.name},`).join("\n")} }
+impl ${type.name} {
+/// Every member in declaration order
+pub const MEMBERS: [Self; ${type.listed.length}] = [${type.listed.map((member) => `Self::${member}`).join(", ")}];
+}
 `;
   const [raw, token] = primitive(type.value);
   return `${head}

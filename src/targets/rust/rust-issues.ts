@@ -6,7 +6,12 @@ import type {
   TypeUse,
 } from "../../model/contract-model.js";
 import type { Report } from "./issue-report.js";
-import { checkDefaults, checkHttp, checkOperationNames } from "./operation-issues.js";
+import {
+  checkConstants,
+  checkDefaults,
+  checkHttp,
+  checkOperationNames,
+} from "./operation-issues.js";
 import { snake } from "./naming.js";
 import { rustPattern } from "./patterns.js";
 
@@ -95,6 +100,12 @@ function checkSelf(type: ContractType, report: Report): void {
   const cases = type.kind === "union" ? type.variants : type.kind === "enum" ? type.members : [];
   if (cases.some((entry) => entry.name === "Self"))
     report(type.origin, type.id, "The Rust-reserved Self case name requires another portable name");
+  if (type.kind === "enum" && type.members.some((entry) => entry.name === "MEMBERS"))
+    report(
+      type.origin,
+      type.id,
+      "The MEMBERS case name collides with the generated member list and requires another portable name",
+    );
 }
 
 /** Union cases whose payload cannot carry the discriminator Rust checks at construction
@@ -238,5 +249,6 @@ export function rustIssues(model: ContractModel, prefix: string): GenerationIssu
   }
   for (const operation of model.operations) checkHttp(operation, nodes, report);
   checkDefaults(model, report);
+  checkConstants(model, report);
   return result;
 }

@@ -1,7 +1,26 @@
-import type { ContractType } from "../../model/contract-model.js";
+import type { ContractType, EnumType } from "../../model/contract-model.js";
+import { constant } from "./constants.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
-import { lines, name } from "./naming.js";
+import { lines, name, quote } from "./naming.js";
+
+/** Every member of an enumeration in declaration order, completed by the codec's own reader
+ * @param node - Enumeration
+ * @param t - Public representation
+ * @returns Static property declaration
+ */
+function enumMembers(node: EnumType, t: string): string {
+  const values = node.listed.map((member) => {
+    const value = node.members.find((candidate) => candidate.name === member)!.value;
+    return `Wire.Constant<${t}>(${quote(constant(value))}, Read)`;
+  });
+  return lines(
+    doc(`Every member of ${node.name} in declaration order`, [], undefined, {
+      value: "Immutable members",
+    }),
+    `public static ImmutableArray<${t}> Members { get; } = ImmutableArray.Create<${t}>(${values.join(", ")});`,
+  );
+}
 
 /** Public codec class around the members that one node kind implements
  * @param c - Target context
@@ -22,6 +41,7 @@ export function codecShell(
     doc(`Validated construction and wire boundary of ${node.name}`),
     `public static class ${name(node.name + "Codec")} {`,
     create,
+    node.kind === "enum" && enumMembers(node, t),
     doc(
       "Complete JSON input acceptance",
       ["json", "binding"],

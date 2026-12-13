@@ -181,3 +181,16 @@ export function rustSourceDataFiles(
 ): readonly GeneratedFile[] {
   return rustCodecFiles(model, options, source("source-data/codec.rs"));
 }
+
+/** Generated product plus the types-only codec crate that prints the catalog contract's constants
+ * @param model - Canonical profile output
+ * @param options - Target integration options
+ * @returns Generated product files and the test-only native codec consumer
+ * @throws Error when the generator refuses the contract, which is itself a failure of the fixture
+ */
+export function rustConstantsFiles(
+  model: ContractModel,
+  options: EmissionOptions,
+): readonly GeneratedFile[] {
+  return rustCodecFiles(model, options, source("constants/codec.rs"));
+}

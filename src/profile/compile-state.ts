@@ -16,6 +16,7 @@ import type {
   Constant,
   Constraints,
   ContractType,
+  Declaration,
   Encoding,
   GenerationIssue,
   Origin,
@@ -65,6 +66,18 @@ export interface PendingDefault {
   readonly target: DiagnosticTarget;
 }
 
+/** `@constant` value awaiting validation after every recursive node has been completed */
+export interface PendingConstant {
+  /** Published identity, name and documentation of the value */
+  readonly declaration: Declaration;
+  /** Value as written by the author, keyed by source property names */
+  readonly value: Constant;
+  /** Base model use the value must satisfy */
+  readonly use: TypeUse;
+  /** `@constant` model owning the value */
+  readonly target: DiagnosticTarget;
+}
+
 /** Normalization state isolated to one compile invocation */
 export class CompileState {
   /** Failures accumulated before any output */
@@ -81,6 +94,8 @@ export class CompileState {
   readonly generics: GenericShape[] = [];
   /** Defaults validated only after every recursive node has been completed */
   readonly defaults: PendingDefault[] = [];
+  /** `@constant` values normalized and validated only after every node has been completed */
+  readonly constants: PendingConstant[] = [];
   /** Scalar effective restrictions retained across inheritance traversal */
   readonly scalarConstraints = new Map<Scalar, Constraints>();
   /** Scalar wire representations retained independently for both bindings */
@@ -164,6 +179,15 @@ export class CompileState {
    */
   isOutcomes(type: Type): boolean {
     return this.program.stateSet(stateKeys.outcomes).has(type);
+  }
+
+  /**
+   * Whether a model declares a value rather than a type
+   * @param type - Compiler type to classify
+   * @returns Explicit registration through the constant decorator
+   */
+  isConstant(type: Type): boolean {
+    return this.program.stateSet(stateKeys.constant).has(type);
   }
 
   /**

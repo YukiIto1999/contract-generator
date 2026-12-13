@@ -191,6 +191,24 @@ export interface EnumType extends Declaration {
   readonly kind: "enum";
   /** Named literal cases */
   readonly members: readonly { readonly name: string; readonly value: Literal }[];
+  /** Case names in the order the source declares them, which the published member list keeps */
+  readonly listed: readonly string[];
+}
+
+/** Named value of a published object type declared by a `@constant` model */
+export interface ContractConstant {
+  /** Stable identity of the `@constant` model */
+  readonly id: string;
+  /** Portable PascalCase constant name unique within the contract */
+  readonly name: string;
+  /** Human-facing contract documentation from the source declaration */
+  readonly description: string;
+  /** Original declaration location */
+  readonly origin: Origin;
+  /** Use of the base model, which types the value */
+  readonly type: TypeUse;
+  /** Value in normalized constant form, accepted by the type */
+  readonly value: Constant;
 }
 
 /** Single permitted primitive value */
@@ -250,6 +268,8 @@ export interface ContractModel {
   readonly operations: readonly Operation[];
   /** Templates marked `@generic`, sorted by stable identity, absent when none is marked */
   readonly generics?: readonly GenericShape[];
+  /** Values of `@constant` models, sorted by stable identity, absent when none is declared */
+  readonly constants?: readonly ContractConstant[];
 }
 
 /** User-owned language integration without runtime policy defaults */

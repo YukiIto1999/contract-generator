@@ -59,6 +59,16 @@ function $generic(context: DecoratorContext, target: Model): void {
 }
 
 /**
+ * Value declaration of the model a model extends
+ * @param context - Compiler decorator application
+ * @param target - Model whose properties fix one value of its base model
+ */
+function $constant(context: DecoratorContext, target: Model): void {
+  validateDecoratorUniqueOnNode(context, target, $constant);
+  context.program.stateSet(stateKeys.constant).add(target);
+}
+
+/**
  * Explicit operation-result union declaration
  * @param context - Compiler decorator application
  * @param target - Named union of operation outcomes
@@ -221,6 +231,7 @@ export const $decorators = {
   ContractGenerator: {
     distinct: $distinct,
     generic: $generic,
+    constant: $constant,
     outcomes: $outcomes,
     preserveLexical: $preserveLexical,
     publish: $publish,

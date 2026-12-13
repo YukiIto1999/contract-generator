@@ -86,7 +86,13 @@ function buildNode(state: CompileState, type: Type, declaration: Declaration): v
       scalarNode(state, type, declaration);
       break;
     case "Model":
-      modelNode(state, type, declaration);
+      if (state.isConstant(type))
+        state.issue(
+          "invalid-constant",
+          type,
+          "A @constant model is a value of the model it extends and cannot be used as a type",
+        );
+      else modelNode(state, type, declaration);
       break;
     case "Union":
       unionNode(state, type, declaration);
@@ -152,6 +158,7 @@ function scalarNode(state: CompileState, type: Scalar, declaration: Declaration)
  * @param declaration - Reserved graph identity
  */
 function enumNode(state: CompileState, type: Enum, declaration: Declaration): void {
+  const listed = [...type.members.values()].map((member) => pascalCase(member.name));
   const members = [...type.members.values()]
     .sort((left, right) => compareText(left.name, right.name))
     .map((member) => {
@@ -162,7 +169,7 @@ function enumNode(state: CompileState, type: Enum, declaration: Declaration): vo
   if (!members.length)
     state.issue("empty-domain", type, "An enumeration must contain at least one value");
   checkLiteralDuplicates(state, members, type);
-  state.types.set(declaration.id, { ...declaration, kind: "enum", members });
+  state.types.set(declaration.id, { ...declaration, kind: "enum", members, listed });
 }
 
 /**

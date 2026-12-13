@@ -7,9 +7,11 @@ import type {
 } from "../../model/contract-model.js";
 import { renderAcceptance } from "./acceptance.js";
 import { renderClient } from "./client-unit.js";
+import { wireConstant } from "./constants.js";
 import { CSharpContext } from "./context.js";
+import { doc } from "./docs.js";
 import { collectIssues } from "./issues.js";
-import { lines, name } from "./naming.js";
+import { lines, name, quote } from "./naming.js";
 import { renderOperationTypes } from "./outcomes.js";
 import { renderPatterns } from "./patterns.js";
 import { analysisConfig, analysisProps, effectAnalysisProps, project } from "./project-files.js";
@@ -18,6 +20,7 @@ import { renderProviderDefaults } from "./provider-defaults.js";
 import { renderProvider } from "./provider-unit.js";
 import { renderType } from "./render-type.js";
 import { runtime } from "./runtime.js";
+import { readUse } from "./use-codec.js";
 
 /** Namespaces that every generated source file imports */
 const baseUsings = [
@@ -45,6 +48,28 @@ function header(extraUsings: readonly string[] = []): string {
   );
 }
 
+/** Values of the `@constant` models, completed by the readers of the models they extend
+ * @param c - Target context
+ * @returns Static class, or nothing when the contract declares no constant
+ */
+function renderConstants(c: CSharpContext): string {
+  const constants = c.model.constants ?? [];
+  if (constants.length === 0) return "";
+  return lines(
+    doc("Values of the contract's @constant models"),
+    "public static class ContractConstants {",
+    ...constants.map((constant) => {
+      const t = c.use(constant.type);
+      const json = quote(wireConstant(c, constant.type, constant.value));
+      return lines(
+        doc(constant.description || `Contract constant of ${c.node(constant.type.id).name}`),
+        `public static readonly ${t} ${name(constant.name)} = Wire.Constant<${t}>(${json}, (element, c, path, binding, encoding) => ${readUse(c, constant.type, "element", "path")});`,
+      );
+    }),
+    "}",
+  );
+}
+
 /** Pure types unit with the runtime, every declaration and provider acceptance
  * @param c - Target context
  * @param namespace - Escaped root namespace
@@ -61,6 +86,7 @@ function typesSource(c: CSharpContext, namespace: string): string {
     renderProviderDefaults(c, needs),
     renderAcceptance(c, needs),
     renderOperationTypes(c),
+    renderConstants(c),
   );
 }
 

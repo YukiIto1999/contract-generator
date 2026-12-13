@@ -56,6 +56,7 @@ export interface BindingEncoding {
 /** Compiler state keys shared by decorators and the semantic compiler across independently loaded module instances */
 export const stateKeys = {
   distinct: Symbol.for("@yukiito1999/contract-generator.distinct"),
+  constant: Symbol.for("@yukiito1999/contract-generator.constant"),
   outcomes: Symbol.for("@yukiito1999/contract-generator.outcomes"),
   preserveLexical: Symbol.for("@yukiito1999/contract-generator.preserveLexical"),
   operations: Symbol.for("@yukiito1999/contract-generator.operations"),

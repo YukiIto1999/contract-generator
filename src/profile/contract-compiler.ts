@@ -9,6 +9,7 @@ import type { ContractModel, GenerationIssue, Operation } from "../model/contrac
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
 import { CompileState } from "./compile-state.js";
+import { completeConstants } from "./constant-models.js";
 import { normalizeFieldDefaults, validatePendingDefaults } from "./default-pipeline.js";
 import { validateDomains } from "./domains.js";
 import { sortIssuesByLocation, sortIssuesCanonically } from "./issue-ordering.js";
@@ -61,6 +62,7 @@ export function compileNamespace(
   }
   normalizeFieldDefaults(state);
   validatePendingDefaults(state);
+  const constants = completeConstants(state);
   validateDomains(state.types, operations, (origin) => state.targetAt(origin), state.issue);
   checkOperationIdentities(state, operations);
   sortIssuesCanonically(state.issues);
@@ -73,6 +75,7 @@ export function compileNamespace(
     ...(state.generics.length === 0
       ? {}
       : { generics: state.generics.sort((left, right) => compareText(left.id, right.id)) }),
+    ...(constants.length === 0 ? {} : { constants }),
   });
 }
 

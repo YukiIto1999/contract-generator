@@ -13,6 +13,7 @@ export const reservedNames: ReadonlySet<string> = new Set([
   "ClosedAttribute",
   "CommunicationFailure",
   "ContractClient",
+  "ContractConstants",
   "ContractFailure",
   "ContractProvider",
   "Convert",

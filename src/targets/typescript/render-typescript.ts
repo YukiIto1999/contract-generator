@@ -34,6 +34,14 @@ export function renderTypeScript(
             name: publicTypeName(shape.name),
           })),
         }),
+    ...(model.constants === undefined
+      ? {}
+      : {
+          constants: model.constants.map((constant) => ({
+            ...constant,
+            name: publicTypeName(constant.name),
+          })),
+        }),
   };
   const effectModule = options.typescriptEffectModule ?? "";
   return Ok([

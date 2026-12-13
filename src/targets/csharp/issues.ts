@@ -292,5 +292,12 @@ export function collectIssues(c: CSharpContext): readonly GenerationIssue[] {
     declareNode(collector, node);
   }
   for (const operation of c.model.operations) inspectOperation(c, collector, operation);
+  for (const constant of c.model.constants ?? [])
+    if (name(constant.name).slice(1) === "ContractConstants")
+      collector.add(
+        constant.origin,
+        constant.id,
+        "Generated C# constant ContractConstants would share the name of its enclosing class",
+      );
   return collector.issues;
 }
