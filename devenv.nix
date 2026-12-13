@@ -57,7 +57,8 @@
     candidate=$(git rev-parse --verify 'HEAD^{commit}')
     accept="$DEVENV_STATE/accept"
     tree="$accept/contract-generator"
-    mkdir -p "$accept"
+    # The Medium sandbox binds the shared Rust target writable only when it exists, so a fresh working tree creates it first.
+    mkdir -p "$accept" "$RUST_CONTRACT_TARGET_DIR"
     exec 9>"$accept/lock"
     ${pkgs.util-linux}/bin/flock 9
     git worktree prune
