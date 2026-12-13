@@ -85,11 +85,16 @@ export function renderHttp(ctx: RustContext, operation: Operation): string {
   const queried = binding.parameters.some((mapping) => mapping.location === "query");
   const headed = binding.parameters.some((mapping) => mapping.location === "header");
   const typed = operation.outcomes.some((outcome) => outcome.type !== undefined);
+  const multipart = binding.body.kind === "multipart";
   return `${doc(operation.description, "Deferred HTTP operation with exact result selection")}
 ${httpContract}
 pub async fn ${op}_http<T: HttpTransport>(transport: &T, input: ${input.name}, token: &CancellationToken, deadline: Option<Instant>) -> Result<Accepted<${name}Success>, OperationFailure<${name}Rejection>> {
     if token.is_cancelled() { return Err(OperationFailure::Cancelled); }
-    let ${name}HttpRequest { ${binding.parameters.length > 0 ? "placements" : "placements: _"}, ${binding.body.kind === "none" ? "body: _" : "body"} } = encode_${op}_http_request(input);
+    ${
+      multipart
+        ? `let Some(${name}HttpRequest { ${binding.parameters.length > 0 ? "placements" : "placements: _"}, body, content_type }) = encode_${op}_http_request(input) else { return Err(OperationFailure::Communication); };`
+        : `let ${name}HttpRequest { ${binding.parameters.length > 0 ? "placements" : "placements: _"}, ${binding.body.kind === "none" ? "body: _" : "body"} } = encode_${op}_http_request(input);`
+    }
     ${routed ? `let mut route = ${quote(binding.path)}.to_owned();` : `let route = ${quote(binding.path)};`}
     ${queried ? "let mut query: Vec<(&str, String)> = Vec::new();" : ""}
     let ${binding.body.kind !== "none" || headed ? "mut " : ""}headers = reqwest::header::HeaderMap::new();
@@ -98,7 +103,7 @@ pub async fn ${op}_http<T: HttpTransport>(transport: &T, input: ${input.name}, t
     if !same_origin(&url, transport.origin()) { return Err(OperationFailure::Communication); }
     ${queried ? "if !query.is_empty() { let mut pairs = url.query_pairs_mut(); for (name, value) in query { pairs.append_pair(name, &value); } }" : ""}
     let mut request = reqwest::Request::new(reqwest::Method::${binding.method}, url);
-    ${binding.body.kind === "none" ? "" : `if let Some(body) = body { headers.insert(reqwest::header::CONTENT_TYPE, reqwest::header::HeaderValue::from_static(${quote(binding.requestMediaType)})); *request.body_mut() = Some(body.into()); }`}
+    ${binding.body.kind === "none" ? "" : `if let Some(body) = body { headers.insert(reqwest::header::CONTENT_TYPE, ${multipart ? 'reqwest::header::HeaderValue::from_str(&content_type).expect("a multipart Content-Type is a header value")' : `reqwest::header::HeaderValue::from_static(${quote(binding.requestMediaType)})`}); *request.body_mut() = Some(body.into()); }`}
     *request.headers_mut() = headers;
     let response = transport.send(request, token, deadline).await.map_err(OperationFailure::from)?;
     let gateway = matches!(response.status, 502..=504);

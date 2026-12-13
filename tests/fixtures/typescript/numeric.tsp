@@ -72,6 +72,21 @@ op upload(binary: bytes): Uploaded;
 @@httpBinding(upload, "POST", "/upload", "binary");
 @@httpResult(upload, "stored", 200, "application/json");
 
+@filePart
+model Attachment {
+  contentType: string;
+  filename?: string;
+  contents: bytes;
+}
+
+@outcomes union Filed { filed: Payload }
+@httpResult("filed", 200, "application/json")
+op form(token: string, title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[]): Filed;
+@@publish(form, #["http"]);
+@@httpBinding(form, "POST", "/form", "*");
+@@httpParameter(form, "token", "header", "X-Token");
+@@httpMultipart(form);
+
 model Codec { value: string; }
 model ChooseSuccess { value: string; }
 

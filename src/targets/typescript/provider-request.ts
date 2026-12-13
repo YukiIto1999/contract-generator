@@ -73,7 +73,7 @@ export function placedMembers(input: ObjectType, http: HttpBinding): readonly st
  * @param field - Input field of the parameter
  * @returns Whether the wire value is the text itself
  */
-function isTextual(types: Types, field: Field): boolean {
+export function isTextual(types: Types, field: Field): boolean {
   const type = types.get(field.type.id)!;
   switch (type.kind) {
     case "scalar": {
@@ -146,6 +146,19 @@ function bodyReading(types: Types, input: ObjectType, http: HttpBinding): Source
         "if (bytes.isErr()) return bytes;",
         decode,
         "return Ok(parameters);",
+      ];
+    }
+    case "multipart": {
+      const readings = body.parts.map((part) => {
+        const field = fieldOf(input, part.parameter);
+        const kind =
+          part.kind === "text" ? (isTextual(types, field) ? "text" : "token") : part.kind;
+        return `${quote(field.wireName)}: [${quote(kind)}, ${part.repeated}]`;
+      });
+      return [
+        `const bytes = await requestBytes(parts, request, context, ${media});`,
+        "if (bytes.isErr()) return bytes;",
+        `return readForm(request.headers.get("content-type"), bytes.value, { ${readings.join(", ")} });`,
       ];
     }
   }

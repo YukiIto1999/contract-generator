@@ -8,6 +8,7 @@ import {
   queryHelperSource,
   transportSource,
 } from "./client-support.js";
+import { clientMultipartSource } from "./multipart-support.js";
 import {
   classificationSource,
   httpExchangeSource,
@@ -92,6 +93,7 @@ export function renderClient(model: ContractModel, effectModule: string): string
     http.length > 0 && httpHelperSource,
     placed.includes("query") && queryHelperSource,
     placed.includes("header") && headerHelperSource,
+    http.some((operation) => operation.http!.body.kind === "multipart") && clientMultipartSource,
     ipc.length > 0 && ipcHelperSource,
     ...operations.map(classificationSource),
     ...http.map((operation) => requestSource(types, operation, operation.http!)),

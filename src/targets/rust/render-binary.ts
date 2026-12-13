@@ -5,6 +5,7 @@ import {
   encodedHttpBody,
   encodedMember,
   initialHttpBody,
+  unquotedText,
 } from "./http-projection-body.js";
 import { httpProjectionPlan, type HttpProjectionPlan } from "./http-projection-plan.js";
 import { parameterValue } from "./http-parameters.js";
@@ -35,7 +36,7 @@ export function rawBodyField(
  * @returns Typed placement and body declarations
  */
 function httpRequestTypes(plan: HttpProjectionPlan): string {
-  const { name, fields } = plan;
+  const { name, fields, http } = plan;
   return `
 /// HTTP placement text without a transport-library dependency
 #[derive(Default)]
@@ -45,7 +46,13 @@ pub struct ${name}HttpRequest {
     /// Nonbody parameter text
     pub placements: ${name}HttpPlacements,
     /// Optional owned request body
-    pub body: Option<bytes::Bytes>,
+    pub body: Option<bytes::Bytes>,${
+      http.body.kind === "multipart"
+        ? `
+    /// multipart/form-data Content-Type with the boundary of the body
+    pub content_type: String,`
+        : ""
+    }
 }`;
 }
 
@@ -56,8 +63,9 @@ pub struct ${name}HttpRequest {
  */
 function httpRequestDecoder(ctx: RustContext, plan: HttpProjectionPlan): string {
   const { http, fields, op, name, input } = plan;
+  const multipart = http.body.kind === "multipart";
   const shadow =
-    http.body.kind === "parameters"
+    http.body.kind === "parameters" || multipart
       ? fields
           .map(
             (field) =>
@@ -74,13 +82,13 @@ function httpRequestDecoder(ctx: RustContext, plan: HttpProjectionPlan): string 
   return `
 /// HTTP input completion from native body bytes and text placements
 ///
-/// - body: optional complete request body
+${multipart ? "/// - content_type: received multipart/form-data Content-Type with its boundary\n" : ""}/// - body: optional complete request body
 /// - placements: received nonbody parameter text
 /// - Return: completed input with diagnostics
 /// # Errors
-/// Malformed JSON or parameter contract violations
-pub fn decode_${op}_http_request(${http.body.kind === "none" ? "_body" : "body"}: Option<bytes::Bytes>, ${fields.length > 0 ? "placements" : "_placements"}: ${name}HttpPlacements) -> Result<Accepted<${input.name}>, ValidationFailure> {
-    ${initialHttpBody(plan)}
+/// Malformed ${multipart ? "form, duplicated part, malformed part value" : "JSON"} or parameter contract violations
+pub fn decode_${op}_http_request(${multipart ? "content_type: Option<&str>, " : ""}${http.body.kind === "none" ? "_body" : "body"}: Option<bytes::Bytes>, ${fields.length > 0 ? "placements" : "_placements"}: ${name}HttpPlacements) -> Result<Accepted<${input.name}>, ValidationFailure> {
+    ${initialHttpBody(ctx, plan)}
     let mut placement_diagnostics = Vec::new();
     ${shadow}
     ${inserts}
@@ -96,13 +104,14 @@ pub fn decode_${op}_http_request(${http.body.kind === "none" ? "_body" : "body"}
  * @returns Typed request encoder
  */
 function httpRequestEncoder(ctx: RustContext, plan: HttpProjectionPlan): string {
-  const { fields, usesInput, usesEncoding, input, op, name } = plan;
+  const { fields, usesInput, usesEncoding, input, op, name, http } = plan;
+  const multipart = http.body.kind === "multipart";
   const placementEncoding = fields
     .map((field) =>
       encodedMember(
         ctx,
         field,
-        `placements.${snake(field.name)} = Some(if text.starts_with('"') { let Ok(value) = serde_json::from_str::<String>(&text) else { panic!("encoded scalar string"); }; value } else { text });`,
+        `placements.${snake(field.name)} = Some(${unquotedText});`,
       ),
     )
     .join("\n");
@@ -110,15 +119,15 @@ function httpRequestEncoder(ctx: RustContext, plan: HttpProjectionPlan): string 
 /// HTTP body projection with exact text placements
 ///
 /// - input: validated pre-default input
-/// - Return: owned body and nonbody text
+/// - Return: owned body and nonbody text${multipart ? ", absent when a file part Content-Type or filename has no part header form" : ""}
 /// # Panics
 /// An encoded placement violating its scalar wire representation
-pub fn encode_${op}_http_request(${usesInput ? "input" : "_input"}: ${input.name}) -> ${name}HttpRequest {
+pub fn encode_${op}_http_request(${usesInput ? "input" : "_input"}: ${input.name}) -> ${multipart ? `Option<${name}HttpRequest>` : `${name}HttpRequest`} {
     ${usesEncoding ? "let binding = Binding::Http;" : ""}
     let ${fields.length > 0 ? "mut " : ""}placements = ${name}HttpPlacements::default();
     ${placementEncoding}
     ${encodedHttpBody(ctx, plan)}
-    ${name}HttpRequest { placements, body }
+    ${multipart ? `Some(${name}HttpRequest { placements, body, content_type })` : `${name}HttpRequest { placements, body }`}
 }
 `;
 }

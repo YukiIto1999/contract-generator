@@ -96,6 +96,8 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 | `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                  |
 | `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                   |
 | `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く     |
+| `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                   |
+| `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ |
 | `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                        |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                |
 | `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                       |
@@ -361,6 +363,15 @@ edition の下限は、その compiler での動作を確認した値ではな�
 要求 body 自体が bytes の場合は、bytes のまま送る。
 JSON で運ぶ場合は、`model Upload { data: bytes; }` のように object の field に bytes を置く。
 body は JSON になり、その field は宣言した wire encoding に従う。
+
+`@@httpMultipart(op)` は、`"*"` の body の残りの引数を multipart/form-data で送り、引数ごとに wire 名を名前とする part を一つ置く。
+`@filePart` の model はファイルの part で、`contentType` が part の Content-Type、`filename` が Content-Disposition の filename、`contents` が中身の bytes になる。Content-Type の無い part は `text/plain` として読む。
+`@filePart` の model の配列は、要素ごとに同じ名前の part を一つずつ置き、ファイルが無いことは空の配列で表す。
+scalar・literal・enum の引数は query の値と同じ綴りの `text/plain` の part に、それ以外の引数は `application/json` の part になる。
+提供側は、どの引数も名指さない part を無視し、一つだけのはずの part の重複と壊れた form を form の位置で拒否する。
+form は他の body と同じく全体をメモリ上で読み書きし、part ごとの大きさの上限も stream も持たない。要求の大きさは host の transport が縛る。
+同じ操作の IPC binding は引数を JSON で運び、ファイルの part の `contents` は base64 になる。
+body の selector が `"*"` でないとき、`@@httpMultipart` を二度宣言したとき、part 名が引用符・backslash・制御文字を含むとき、text かファイルの part が nullable なとき、繰り返すファイルの part が optional か nullable なとき、`@filePart` の model が別の形のときは、宣言の位置で報告する。
 
 `@providerDefault` の中で入れ子にした binary64 の範囲を越える数値(`#{n: 9007199254740993}` など)は、emitter が動く前に TypeSpec 1.17 の compiler を停止させる。
 

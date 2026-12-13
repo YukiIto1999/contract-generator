@@ -1,4 +1,4 @@
-import type { HttpBinding } from "../model/binding-model.js";
+import type { HttpBinding, MultipartPart } from "../model/binding-model.js";
 import type { Field, Operation, TypeUse } from "../model/contract-model.js";
 import { requiredNode, type JsonObject, type NodeIndex } from "./reference-document.js";
 import { objectSchema, useSchema } from "./schema-projection.js";
@@ -83,6 +83,47 @@ function objectBody(operation: Operation, http: HttpBinding, types: NodeIndex): 
   };
 }
 
+/** multipart/form-data request body: file parts are binary properties and JSON parts carry their part media type
+ * @param operation - Public operation
+ * @param http - Resolved HTTP binding
+ * @param parts - Declared parts in canonical order
+ * @param types - Complete interpreted node index
+ * @returns Request body reference for the form
+ */
+function multipartBody(
+  operation: Operation,
+  http: HttpBinding,
+  parts: readonly MultipartPart[],
+  types: NodeIndex,
+): JsonObject {
+  const fields = inputFields(operation, types);
+  const members = parts.map((part) => fields.find((field) => field.name === part.parameter)!);
+  const schema = objectSchema(members, "http", types, httpDefinitions);
+  const properties = schema.properties as JsonObject;
+  const binary: JsonObject = { type: "string", format: "binary" };
+  const encoding: Record<string, JsonObject> = {};
+  for (const [index, part] of parts.entries()) {
+    const name = members[index]!.wireName;
+    if (part.kind === "file") {
+      const { description } = properties[name] as JsonObject;
+      properties[name] = {
+        ...(part.repeated ? { type: "array", items: binary } : binary),
+        ...(description === undefined ? {} : { description }),
+      };
+    }
+    else if (part.kind === "json") encoding[name] = { contentType: "application/json" };
+  }
+  return {
+    required: true,
+    content: {
+      [http.requestMediaType]: {
+        schema,
+        ...(Object.keys(encoding).length > 0 ? { encoding } : {}),
+      },
+    },
+  };
+}
+
 /** OpenAPI body projection for the declared HTTP placement
  * @param operation - Public operation
  * @param http - Resolved HTTP binding
@@ -101,5 +142,7 @@ export function requestBody(
       return parameterBody(operation, http, http.body.parameter, types);
     case "parameters":
       return objectBody(operation, http, types);
+    case "multipart":
+      return multipartBody(operation, http, http.body.parts, types);
   }
 }

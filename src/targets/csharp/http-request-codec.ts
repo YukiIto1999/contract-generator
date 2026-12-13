@@ -6,10 +6,36 @@ import { lines, name, pascal, quote } from "./naming.js";
 import { isJsonMediaType } from "./naming.js";
 import { planFields, type FieldPlan } from "./object-plan.js";
 import { readUse, writeUse } from "./use-codec.js";
-import { renderTransportMembers } from "./http-transport-codec.js";
+import { isTextParameter, renderTransportMembers } from "./http-transport-codec.js";
 
 /** How the HTTP request carries the operation input beside its placed parameters */
-export type RequestShape = "none" | "parameters" | "member" | "binary";
+export type RequestShape = "none" | "parameters" | "member" | "binary" | "multipart";
+
+/** Declared multipart/form-data part kinds by part name
+ * @param c - Target context
+ * @param operation - Operation with a multipart request body
+ * @returns C# dictionary expression mapping each wire name to text, token, json, file or files
+ */
+export function formParts(c: CSharpContext, operation: Operation): string {
+  const body = operation.http!.body;
+  if (body.kind !== "multipart") return "";
+  const input = inputOf(c, operation);
+  const entries = body.parts.map((part) => {
+    const field = input.fields.find((candidate) => candidate.name === part.parameter)!;
+    const kind =
+      part.kind === "file"
+        ? part.repeated
+          ? "files"
+          : "file"
+        : part.kind === "json"
+          ? "json"
+          : isTextParameter(c, field)
+            ? "text"
+            : "token";
+    return `[${quote(field.wireName)}] = ${quote(kind)}`;
+  });
+  return `new Dictionary<string, string>(StringComparer.Ordinal) { ${entries.join(", ")} }`;
+}
 
 /** Raw binary HTTP body interpretation
  * @param c - Target context
@@ -35,6 +61,7 @@ export function requestShape(c: CSharpContext, operation: Operation): RequestSha
   const body = operation.http?.body;
   if (body === undefined || body.kind === "none") return "none";
   if (body.kind === "parameters") return "parameters";
+  if (body.kind === "multipart") return "multipart";
   return binaryBody(c, operation) ? "binary" : "member";
 }
 
@@ -230,7 +257,7 @@ export function renderHttpRequestCodec(c: CSharpContext, operation: Operation): 
         )
       : shape === "none"
         ? ""
-        : mergedDecode(c, operation, shape === "parameters" ? "parameters" : "member");
+        : mergedDecode(c, operation, shape === "member" ? "member" : "parameters");
   return lines(
     doc(
       `HTTP request projection of ${operation.name} for the types assembly, which alone can complete the input`,

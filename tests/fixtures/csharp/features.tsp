@@ -83,6 +83,15 @@ op upload(binary: bytes): Uploaded;
 @@httpBinding(upload, "POST", "/upload", "binary");
 @@httpResult(upload, "stored", 200, "application/json");
 
+@filePart
+model Attachment { contentType: string; filename?: string; contents: bytes; }
+@outcomes union Formed { filed: Payload }
+op form(title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[]): Formed;
+@@publish(form, #["http"]);
+@@httpBinding(form, "POST", "/form", "*");
+@@httpResult(form, "filed", 200, "application/json");
+@@httpMultipart(form);
+
 model Codec { value: string; }
 
 @outcomes union ImageOutcomes { loaded: bytes }

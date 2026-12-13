@@ -96,6 +96,8 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | `@providerDefault(value)`                                 | The provider uses the value when the optional field is omitted                                       |
 | `@@publish(op, #["http", "ipc"])`                         | The operation must be generated for every listed binding                                             |
 | `@@httpBinding(op, method, path, body?)`                  | The route, with `body` as a parameter name, `"*"` for the remaining parameters, or `"-"` for no body |
+| `@@httpMultipart(op)`                                     | The `"*"` body is multipart/form-data with one part per remaining parameter                          |
+| `@filePart`                                               | The model is a file part: `contentType`, optional `filename`, and base64 `contents`                  |
 | `@@httpParameter(op, parameter, location, wireName)`      | A scalar parameter placed in `path`, `query`, or `header`                                            |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | The status, media type, and exact header values that identify one outcome                            |
 | `@@ipcBinding(op, command)`                               | The command name passed to the host transport                                                        |
@@ -315,6 +317,15 @@ The emitter reports each of these at the declaration and generates nothing.
 
 A top-level bytes request body is sent as raw bytes.
 To send bytes as JSON, put a bytes field inside an object body, such as `model Upload { data: bytes; }`; the body is JSON and the field uses its declared wire encoding.
+
+`@@httpMultipart(op)` sends the remaining parameters of a `"*"` body as multipart/form-data, one part per parameter named by its wire name.
+A `@filePart` model is a file part, with `contentType` as the part's Content-Type, `filename` as its Content-Disposition filename, and `contents` as its bytes; a part without a Content-Type is `text/plain`.
+An array of `@filePart` models is one part per element under the same name, so zero files are the empty array.
+A scalar, literal, or enum parameter is a `text/plain` part spelled like a query value, and any other parameter is an `application/json` part.
+The provider ignores a part that no parameter names, and rejects a duplicated single part or a malformed form at the form's position.
+The whole form is read and written in memory like every other body, with no per-part size limit and no streaming; the host's transport bounds the request size.
+The IPC binding of the same operation carries the parameters as JSON, with a file part's `contents` in base64.
+A multipart operation is reported when its body selector is not `"*"`, when it declares `@@httpMultipart` twice, when a part name contains a quote, backslash, or control character, when a text or file part is nullable, when a repeated file part is optional or nullable, and when a `@filePart` model has another shape.
 
 A nested number beyond the binary64 range inside `@providerDefault`, as in `#{n: 9007199254740993}`, stops the TypeSpec 1.17 compiler before the emitter runs.
 

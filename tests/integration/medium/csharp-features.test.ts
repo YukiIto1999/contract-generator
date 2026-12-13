@@ -4,6 +4,7 @@ import { featuresSource } from "./csharp-contract.js";
 import { featuresCodecCases } from "./csharp-features-cases.js";
 import {
   expectBytesRoundTrip,
+  expectFormRoundTrip,
   expectParameterMapping,
   expectSameStatusSelection,
 } from "./csharp-features-loopback.js";
@@ -93,6 +94,9 @@ nativeTest(
 nativeTest(
   "carries bytes unchanged in both directions and keeps an empty body distinct from an absent one (G8)",
   () => expectBytesRoundTrip(features.driver("FeaturesDriver")),
+);
+nativeTest("sends a multipart form that a standard reader and the generated provider recover", () =>
+  expectFormRoundTrip(features.driver("FeaturesDriver")),
 );
 
 nativeTest(

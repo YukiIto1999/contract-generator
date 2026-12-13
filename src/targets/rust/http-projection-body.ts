@@ -1,9 +1,67 @@
+import type { MultipartPart } from "../../model/binding-model.js";
 import type { Field } from "../../model/contract-model.js";
 import { hasBaseChecks } from "./checks.js";
 import { decodeUse, encodeUse } from "./codec-use.js";
 import { node, type RustContext } from "./context.js";
 import type { HttpProjectionPlan } from "./http-projection-plan.js";
+import { parameterValue } from "./http-parameters.js";
 import { key, quote, snake } from "./naming.js";
+
+/** Placement text of an encoded scalar `text`: a JSON string token loses its quotes, any other token stays as spelled */
+export const unquotedText = `if text.starts_with('"') { let Ok(value) = serde_json::from_str::<String>(&text) else { panic!("encoded scalar string"); }; value } else { text }`;
+
+/** RFC 6901 pointer of a top-level member
+ * @param name - Member wire name
+ * @returns Escaped pointer
+ */
+function memberPointer(name: string): string {
+  return `/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`;
+}
+
+/** Private document assembled from the parts of a multipart/form-data body
+ * @param ctx - Rendering context
+ * @param plan - Resolved request projection
+ * @param parts - Declared parts
+ * @returns Part reading statements filling `parameters`
+ */
+function multipartParameters(
+  ctx: RustContext,
+  plan: HttpProjectionPlan,
+  parts: readonly MultipartPart[],
+): string {
+  const fields = parts.map((part) => ({
+    part,
+    field: plan.input.fields.find((field) => field.name === part.parameter)!,
+  }));
+  const single = (wire: string, read: string) =>
+    `{ if parameters.contains_key(${quote(wire)}) { return Err(form_violation(${quote(memberPointer(wire))})); } let id = ${read}; parameters.insert(${quote(wire)}.into(), id); }`;
+  const arms = fields.map(({ part, field }) => {
+    const wire = field.wireName;
+    const path = quote(memberPointer(wire));
+    const read =
+      part.kind === "file"
+        ? part.repeated
+          ? `repeated_${snake(field.name)}.push(form_file(&mut json, part))`
+          : single(wire, "form_file(&mut json, part)")
+        : part.kind === "json"
+          ? single(wire, `form_json(&mut json, &part, ${path})?`)
+          : single(
+              wire,
+              `{ let text = form_text(&part, ${path})?; let value = ${parameterValue(ctx, field)}; json.nodes.push(value); json.nodes.len() - 1 }`,
+            );
+    return `${quote(wire)} => ${read},`;
+  });
+  const repeated = fields.filter(({ part }) => part.repeated);
+  return `${repeated.map(({ field }) => `let mut repeated_${snake(field.name)} = Vec::new();`).join(" ")}
+    let Some(received) = form_parts(content_type, &body.unwrap_or_default()) else { return Err(form_violation("")); };
+    for part in received {
+        match part.name.as_str() {
+            ${arms.join("\n")}
+            _ => { if parameters.contains_key(&part.name) { return Err(form_violation(&format!("/{}", part.name.replace('~', "~0").replace('/', "~1")))); } json.nodes.push(_JsonNode::Null); parameters.insert(part.name, json.nodes.len() - 1); }
+        }
+    }
+    ${repeated.map(({ field }) => `json.nodes.push(_JsonNode::Array(repeated_${snake(field.name)})); parameters.insert(${quote(field.wireName)}.into(), json.nodes.len() - 1);`).join(" ")}`;
+}
 
 /** Raw body field completion without a binary text roundtrip
  * @param ctx - Rendering context
@@ -45,11 +103,14 @@ export function encodedMember(ctx: RustContext, field: Field, expression: string
 }
 
 /** Private document initialization from the selected HTTP body
+ * @param ctx - Rendering context
  * @param plan - Resolved request projection
  * @returns Body parsing and parameter ownership statements
  */
-export function initialHttpBody(plan: HttpProjectionPlan): string {
+export function initialHttpBody(ctx: RustContext, plan: HttpProjectionPlan): string {
   const { http, fields, raw, bodyField, otherFields } = plan;
+  if (http.body.kind === "multipart")
+    return `let mut json = _Json { nodes: Vec::new(), root: 0 }; let mut parameters = std::collections::BTreeMap::new(); ${multipartParameters(ctx, plan, http.body.parts)}`;
   return http.body.kind === "parameters"
     ? `let mut json = match body { Some(body) if !body.is_empty() => parse_json_bytes(&body)?, _ => _Json { nodes: vec![_JsonNode::Object(std::collections::BTreeMap::new())], root: 0 } }; let _JsonNode::Object(${fields.length > 0 ? "mut " : ""}parameters) = json.take(json.root) else { return Err(json_failure()); };`
     : raw === undefined && bodyField !== undefined
@@ -76,6 +137,22 @@ export function decodedHttpBody(ctx: RustContext, plan: HttpProjectionPlan): str
  */
 export function encodedHttpBody(ctx: RustContext, plan: HttpProjectionPlan): string {
   const { http, input, fields, bodyField, raw } = plan;
+  if (http.body.kind === "multipart") {
+    const parts = http.body.parts.map((part) => {
+      const field = input.fields.find((candidate) => candidate.name === part.parameter)!;
+      const wire = quote(field.wireName);
+      return encodedMember(
+        ctx,
+        field,
+        part.kind === "file"
+          ? `form_files(&mut form, ${wire}, &text, ${part.repeated})?;`
+          : part.kind === "json"
+            ? `form.push((form_head(${wire}, "application/json", None), bytes::Bytes::from(text)));`
+            : `form.push((form_head(${wire}, "text/plain; charset=utf-8", None), bytes::Bytes::from(${unquotedText})));`,
+      );
+    });
+    return `let mut form = Vec::new(); ${parts.join("\n")} let (content_type, body) = form_body(form); let body = Some(body);`;
+  }
   if (http.body.kind === "parameters") {
     const placed = new Set(fields.map((field) => field.name));
     const bodyFields = input.fields.filter((field) => !placed.has(field.name));

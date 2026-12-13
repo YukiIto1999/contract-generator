@@ -51,6 +51,16 @@ extern dec publish(target: Operation, bindings: valueof ("http" | "ipc")[]);
 extern dec httpBinding(target: Operation, method: valueof string, path: valueof string, body?: valueof string);
 
 /**
+ * multipart/form-data request body of the remaining parameters, one part per parameter named by its wire name: a @filePart model is a file part and an array of them is one file part per element, a primitive value is a text/plain part spelled like a nonbody parameter, and any other value is an application/json part
+ * @param target Operation whose @httpBinding body selector is *
+ */
+extern dec httpMultipart(target: Operation);
+/**
+ * File part of a multipart/form-data request body: the part Content-Type is contentType, its Content-Disposition filename is filename and its body is contents
+ * @param target Model with exactly a required string contentType, an optional or required string filename and a required base64-encoded bytes contents
+ */
+extern dec filePart(target: Model);
+/**
  * Nonbody scalar parameter placement
  * @param target Operation owning the input parameter
  * @param parameter Canonical operation parameter name

@@ -93,7 +93,7 @@ function responseSource(types: Types, operation: Operation, http: HttpBinding): 
  */
 function dropSource(types: Types, operation: Operation, http: HttpBinding): string {
   const members = placedMembers(inputOf(types, operation)!, http);
-  return http.body.kind === "parameters" && members.length > 0
+  return (http.body.kind === "parameters" || http.body.kind === "multipart") && members.length > 0
     ? `const dropped = dropPlacedMembers(parameters, [${members.map((member) => quote(member)).join(", ")}]);`
     : "const dropped: readonly C.Diagnostic[] = [];";
 }

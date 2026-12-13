@@ -204,6 +204,24 @@ function handlersOf(select: () => Selected): Handlers<unknown> {
           value: payload(`${input.binary.length}:${input.binary.at(0) ?? "empty"}`),
         }),
       ),
+    form: (input) =>
+      effect(() =>
+        Ok({
+          case: "Filed" as const,
+          value: payload(
+            [
+              input.token,
+              input.title,
+              input.count,
+              input.labels.join("+"),
+              ...[input.cover, ...input.pages].map(
+                (file) =>
+                  `${file.contentType};${file.filename ?? "-"};${Array.from(file.contents.toUint8Array()).join(".")}`,
+              ),
+            ].join("|"),
+          ),
+        }),
+      ),
     image: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([137, 80, 78, 71]) })),
     inline: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([1, 2, 3]) })),
   };
@@ -361,6 +379,95 @@ function operationChecks(
             result.isOk() && result.value.value.value,
             content.length === 0 ? "0:empty" : "2:0",
           );
+        }
+      },
+    ],
+    [
+      "multipart-form-roundtrips-text-json-and-file-parts",
+      async () => {
+        const created = C.FormInput.create({
+          token: "Secret",
+          title: "a\u00e9 b",
+          count: 7,
+          labels: ["x", "y"],
+          cover: { contentType: "image/png", filename: "c.png", contents: new Uint8Array([0, 255]) },
+          pages: [
+            { contentType: "text/plain", contents: new Uint8Array() },
+            {
+              contentType: "application/octet-stream",
+              filename: "p.bin",
+              contents: new TextEncoder().encode("--contract-generator-0"),
+            },
+          ],
+        });
+        if (created.isErr()) throw new Error("Fixture form");
+        const result = await client.form(created.value.value)(undefined, signal, Infinity);
+        assert.equal(
+          result.isOk() && result.value.value.value,
+          "Secret|a\u00e9 b|7|x+y|image/png;c.png;0.255|text/plain;-;|application/octet-stream;p.bin;45.45.99.111.110.116.114.97.99.116.45.103.101.110.101.114.97.116.111.114.45.48",
+        );
+      },
+    ],
+    [
+      "multipart-form-from-a-browser-reports-unknown-parts-and-defaults-file-content-type",
+      async () => {
+        const body = [
+          "--b",
+          'Content-Disposition: form-data; name="title"',
+          "",
+          "T",
+          "--b",
+          'Content-Disposition: form-data; name="count"',
+          "",
+          "2",
+          "--b",
+          'Content-Disposition: form-data; name="labels"',
+          "Content-Type: application/json",
+          "",
+          "[]",
+          "--b",
+          'Content-Disposition: form-data; name="cover"; filename="a"',
+          "",
+          "z",
+          "--b",
+          'Content-Disposition: form-data; name="extra"',
+          "",
+          "e",
+          "--b--",
+          "",
+        ].join("\r\n");
+        const request = new Request("http://127.0.0.1/form", {
+          method: "POST",
+          headers: { "content-type": 'multipart/form-data; boundary="b"', "x-token": "K" },
+          body,
+        });
+        const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+        assert.equal(result.isOk(), true);
+        if (result.isErr()) return;
+        assert.equal(await result.value.value.text(), '{"value":"K|T|2||text/plain;a;122"}');
+        assert.deepEqual(result.value.diagnostics, [{ path: "", key: "extra" }]);
+      },
+    ],
+    [
+      "multipart-form-rejects-a-missing-boundary-and-a-duplicated-part",
+      async () => {
+        const part = (name: string, value: string): string =>
+          `--b\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+        const complete = `${part("title", "T")}${part("count", "2")}${part("labels", "[]")}${part("cover", "z")}`;
+        for (const [contentType, body, path] of [
+          ["multipart/form-data", `${complete}--b--\r\n`, ""],
+          ["multipart/form-data; boundary=b", `${part("title", "U")}${complete}--b--\r\n`, "/title"],
+        ] as const) {
+          const request = new Request("http://127.0.0.1/form", {
+            method: "POST",
+            headers: { "content-type": contentType, "x-token": "K" },
+            body,
+          });
+          const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+          assert.deepEqual(result.isErr() && [result.error.kind, result.error.violations], [
+            "invalid-input",
+            [{ path, rule: "format" }],
+          ]);
         }
       },
     ],

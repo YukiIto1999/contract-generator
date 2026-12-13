@@ -1,7 +1,7 @@
 import { acceptedType } from "./acceptance.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
-import { httpCommon, httpProviderSupport } from "./http-support.js";
+import { httpCommon, httpFormProviderSupport, httpProviderSupport } from "./http-support.js";
 import { lines, name, pascal, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
 import { renderHttpProvider } from "./provider-http.js";
@@ -109,6 +109,8 @@ export function renderProvider(c: CSharpContext): string {
     providerFailure(c),
     httpCommon,
     httpProviderSupport,
+    c.model.operations.some((operation) => operation.http?.body.kind === "multipart") &&
+      httpFormProviderSupport,
     doc("Generated provider acceptance and dispatch"),
     "public static class ContractProvider {",
     ...c.model.operations.map((operation) =>

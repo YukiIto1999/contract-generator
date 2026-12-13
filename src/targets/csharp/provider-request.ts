@@ -2,7 +2,7 @@ import type { HttpParameter } from "../../model/binding-model.js";
 import type { Operation } from "../../model/contract-model.js";
 import { inputOf } from "./acceptance.js";
 import type { CSharpContext } from "./context.js";
-import { requestShape, type RequestShape } from "./http-request-codec.js";
+import { formParts, requestShape, type RequestShape } from "./http-request-codec.js";
 import { essenceOf, lines, pascal, pointerLiteral, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
 
@@ -41,12 +41,19 @@ function placedParameter(c: CSharpContext, operation: Operation, parameter: Http
 }
 
 /** Body bytes, text and media-type checks before the placed parameters are read
+ * @param c - Target context
  * @param operation - Operation
  * @param shape - Body shape
- * @returns Statements that bind `rawBytes` and, for text bodies, `text`
+ * @returns Statements that bind `rawBytes` and, for text and form bodies, `text`
  */
-function bodyChecks(operation: Operation, shape: RequestShape): string {
+function bodyChecks(c: CSharpContext, operation: Operation, shape: RequestShape): string {
   const http = operation.http!;
+  if (shape === "multipart")
+    return lines(
+      "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
+      `if (HttpWire.Essence(request.Content?.Headers.ContentType?.ToString()) != "multipart/form-data") ${rejection('""', "type")}`,
+      `if (HttpWire.FormDocument(rawBytes, request.Content?.Headers.ContentType?.ToString(), ${formParts(c, operation)}, out var text) is string formPath) ${rejection("formPath", "format")}`,
+    );
   return lines(
     "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
     shape !== "binary" && `if (!HttpWire.Utf8(rawBytes, out var text)) ${rejection('""', "json")}`,
@@ -68,7 +75,7 @@ function decodeStatement(c: CSharpContext, operation: Operation, shape: RequestS
     const field = input.fields.find((field) => field.name === parameter.parameter)!;
     return `p${pascal(field.name)}`;
   });
-  if (shape === "parameters") arguments_.push("text");
+  if (shape === "parameters" || shape === "multipart") arguments_.push("text");
   if (shape === "member") arguments_.push("request.Content is null ? null : text");
   if (shape === "binary")
     arguments_.push("ImmutableArray.CreateRange(rawBytes)", "request.Content is not null");
@@ -85,7 +92,7 @@ export function acceptRequest(c: CSharpContext, operation: Operation): string {
   const shape = requestShape(c, operation);
   return lines(
     "cancellationToken.ThrowIfCancellationRequested();",
-    bodyChecks(operation, shape),
+    bodyChecks(c, operation, shape),
     `if (request.RequestUri is null || !HttpWire.Route(${quote(http.path)}, request.RequestUri.AbsolutePath, out var pathValues)) ${rejection('""', "format")}`,
     ...http.parameters.map((parameter) => placedParameter(c, operation, parameter)),
     decodeStatement(c, operation, shape),

@@ -4,6 +4,7 @@ import { inputName } from "./client-operations.js";
 import { directOperationSource, ipcDispatchCases, ipcOperationSource } from "./provider-direct.js";
 import { httpDispatchStatements, httpOperationSource } from "./provider-http.js";
 import { providerCoreSource, providerHttpSource } from "./provider-support.js";
+import { providerMultipartSource } from "./multipart-support.js";
 import { operationStem } from "./operation-names.js";
 import { docText, indent, lines, quote, tsdoc } from "./source-text.js";
 
@@ -180,6 +181,8 @@ export function renderProvider(model: ContractModel, effectModule: string): stri
     handlersSource(operations),
     providerCoreSource,
     http.length > 0 && providerHttpSource,
+    http.some((operation) => operation.http!.body.kind === "multipart") &&
+      providerMultipartSource,
     ...http.map((operation) => httpOperationSource(types, operation, operation.http!)),
     ...ipc.map(ipcOperationSource),
     ...operations.map((operation) => directOperationSource(operation, inputName(types, operation))),

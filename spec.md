@@ -149,6 +149,8 @@ HTTPはmethod・path・要求の配置と、結果ごとのstatus・media type�
 本文の不在、JSON null、空object、空bytesを区別する。
 本文を持たない結果は、本文もmedia typeも持たない応答だけに対応させる。
 bytesのpayloadは、media typeがJSONのときbindingのencodingによるJSON文字列で運び、それ以外のときbytesのまま運ぶ。
+`@@httpMultipart`を付けた操作は、残りの引数をmultipart/form-dataのpartとして運ぶ。partは引数のwire名を名前とし、`@filePart`のmodelはContent-Type・filename・bytesを持つファイルのpart、その配列は同じ名前の繰り返しのpart、scalar・literal・enumはtext/plainのpart、それ以外はapplication/jsonのpartになる。
+提供側は名指されないpartを無視し、一つだけのpartの重複と壊れたformを拒否する。formは全体をメモリ上で扱い、大きさの上限はhostのtransportが持つ。
 nullableな引数はbodyにだけ置け、path・query・headerへの配置は拒否する。
 path・query・headerへ配置した引数と同じ名前のbodyの項目は、未知の項目として扱い、配置した値を上書きしない。
 routeは、空でも`.`・`..`(百分率符号化した綴りを含む)でもないsegmentからなり、placeholderはsegmentの全体を占める。

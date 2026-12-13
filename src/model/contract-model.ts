@@ -152,6 +152,8 @@ export interface ObjectType extends Declaration {
   readonly kind: "object";
   /** Stable canonical field order */
   readonly fields: readonly Field[];
+  /** Declared multipart file part shape */
+  readonly filePart?: true;
 }
 
 /** Array shape with owned immutable elements */

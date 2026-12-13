@@ -503,6 +503,34 @@ internal static class FeaturesDriver
                     )
             );
         }
+        else if (operation == "form")
+        {
+            var input = Required(
+                FormInputCodec.Decode(request.GetProperty("input").GetRawText(), "http")
+            );
+            WriteExit(
+                writer,
+                await consumer.Run(
+                    ContractClient.FormHttp(input),
+                    deadline,
+                    _ => new FormFailure.Communication(new("deadline")),
+                    CancellationToken.None
+                ),
+                success =>
+                {
+                    writer.WriteString("case", "Filed");
+                    writer.WriteString("value", ((FormSuccess.Filed)success).Value.Value);
+                },
+                failure =>
+                    WriteFailure(
+                        writer,
+                        failure is FormFailure.Communication communication
+                            ? communication.Failure.Reason
+                            : null,
+                        failure is FormFailure.InvalidInput invalid ? invalid.Failure : null
+                    )
+            );
+        }
         else if (operation == "image")
         {
             WriteExit(
@@ -706,6 +734,8 @@ internal static class FeaturesDriver
                     invalid.Failure,
                 ProviderFailure.Upload { Failure: UploadFailure.InvalidInput invalid } =>
                     invalid.Failure,
+                ProviderFailure.Form { Failure: FormFailure.InvalidInput invalid } =>
+                    invalid.Failure,
                 ProviderFailure.Choose { Failure: ChooseFailure.InvalidInput invalid } =>
                     invalid.Failure,
                 ProviderFailure.Image { Failure: ImageFailure.InvalidInput invalid } =>
@@ -725,6 +755,10 @@ internal static class FeaturesDriver
                 ProviderFailure.Upload
                 {
                     Failure: UploadFailure.Declared or UploadFailure.Communication
+                } => null,
+                ProviderFailure.Form
+                {
+                    Failure: FormFailure.Declared or FormFailure.Communication
                 } => null,
                 ProviderFailure.Choose
                 {
@@ -889,6 +923,21 @@ internal sealed class FeatureHandlers : IContractHandlers
         return new EffectContext<NoRequirements, UploadRejection>().Succeed(
             FeaturesDriver.Required(
                 UploadSuccess.Stored.Create(FeaturesDriver.Required(Payload.Create("stored")))
+            )
+        );
+    }
+
+    /// <summary>Echo of the accepted form parts in their JSON form</summary>
+    /// <param name="input">Generated accepted input</param>
+    /// <returns>Fixed filed payload</returns>
+    public Effect<NoRequirements, FormRejection, FormSuccess> Form(FormInput input)
+    {
+        Seen = FormInputCodec.Encode(input).IsFailed(out _, out var json)
+            ? throw new InvalidOperationException("Unencodable accepted form")
+            : json;
+        return new EffectContext<NoRequirements, FormRejection>().Succeed(
+            FeaturesDriver.Required(
+                FormSuccess.Filed.Create(FeaturesDriver.Required(Payload.Create("filed")))
             )
         );
     }

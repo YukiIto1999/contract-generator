@@ -26,6 +26,8 @@ export interface OperationMetadata {
     readonly path: string;
     readonly body?: string;
   }>[];
+  /** multipart/form-data body declarations including duplicate declarations */
+  readonly multipart: Applied<true>[];
   /** Explicit nonbody field placements */
   readonly parameters: Applied<{
     readonly parameter: string;
@@ -59,6 +61,7 @@ export const stateKeys = {
   constant: Symbol.for("@yukiito1999/contract-generator.constant"),
   outcomes: Symbol.for("@yukiito1999/contract-generator.outcomes"),
   preserveLexical: Symbol.for("@yukiito1999/contract-generator.preserveLexical"),
+  filePart: Symbol.for("@yukiito1999/contract-generator.filePart"),
   operations: Symbol.for("@yukiito1999/contract-generator.operations"),
   encodings: Symbol.for("@yukiito1999/contract-generator.encodings"),
 } as const;
@@ -76,6 +79,7 @@ export function operationMetadata(program: Program, operation: Operation): Opera
     metadata = {
       publications: [],
       http: [],
+      multipart: [],
       parameters: [],
       httpResults: [],
       ipc: [],

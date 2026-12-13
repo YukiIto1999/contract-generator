@@ -83,6 +83,58 @@ function routeScenarios(): readonly Scenario[] {
   ];
 }
 
+/** Provider requests of the multipart form operation
+ * @returns Scenarios for multipart/form-data reading
+ */
+function formScenarios(): readonly Scenario[] {
+  const part = (name: string, value: string, headers = ""): string =>
+    `--b\r\nContent-Disposition: form-data; name="${name}"${headers}\r\n\r\n${value}\r\n`;
+  const complete =
+    part("title", "T") +
+    part("count", "7") +
+    part("labels", '["x","y"]', "\r\nContent-Type: application/json") +
+    part("cover", "\u0000\u00ff", '; filename="c.png"\r\nContent-Type: image/png') +
+    part("pages", "--x", '; filename="p.txt"') +
+    part("pages", "q", "");
+  const form = (contentType: string, body: string): Record<string, unknown> =>
+    plain("POST", "/form", { contentType, body: Buffer.from(body, "latin1").toString("base64") });
+  return [
+    [
+      "a browser form carries text, JSON and file parts",
+      form("multipart/form-data; boundary=b", `${complete}--b--\r\n`),
+      {
+        exit: "responded",
+        status: 200,
+        handlerSaw: {
+          title: "T",
+          count: 7,
+          labels: ["x", "y"],
+          cover: { contentType: "image/png", filename: "c.png", contents: "AP8=" },
+          pages: [
+            { contentType: "text/plain", filename: "p.txt", contents: "LS14" },
+            { contentType: "text/plain", contents: "cQ==" },
+          ],
+        },
+      },
+    ],
+    [
+      "a form without a boundary is malformed",
+      form("multipart/form-data", `${complete}--b--\r\n`),
+      { exit: "input", violations: [{ path: "", rule: "format" }] },
+    ],
+    [
+      "a duplicated single part is malformed at its name",
+      form("multipart/form-data; boundary=b", `${part("title", "U")}${complete}--b--\r\n`),
+      { exit: "input", violations: [{ path: "/title", rule: "format" }] },
+    ],
+    [
+      "a form body under a JSON media type is rejected",
+      form("application/json", "{}"),
+      { exit: "input", violations: [{ path: "", rule: "type" }] },
+    ],
+  ];
+}
+
 /** Provider requests that raw byte bodies and unknown routes must complete
  * @returns Scenarios for the upload, image and routing behavior
  */
@@ -110,6 +162,7 @@ function binaryAndRoutingScenarios(): readonly Scenario[] {
       upload({ ...json, body: encode("[]") }),
       { exit: "input", violations: [{ path: "", rule: "type" }] },
     ],
+    ...formScenarios(),
     [
       "the image result carries its declared media type",
       plain("GET", "/image"),

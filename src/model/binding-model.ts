@@ -12,11 +12,22 @@ export interface HttpParameter {
   readonly origin: Origin;
 }
 
+/** One multipart/form-data part carrying a remaining input */
+export interface MultipartPart {
+  /** Canonical operation input field, whose wire name is the part name */
+  readonly parameter: string;
+  /** File part of a file part object, text/plain part of a primitive value or application/json part of any other value */
+  readonly kind: "file" | "text" | "json";
+  /** Array carried as one file part per element */
+  readonly repeated: boolean;
+}
+
 /** Request body ownership without implicit parameter copying */
 export type HttpBody =
   | { readonly kind: "none" }
   | { readonly kind: "parameters" }
-  | { readonly kind: "parameter"; readonly parameter: string };
+  | { readonly kind: "parameter"; readonly parameter: string }
+  | { readonly kind: "multipart"; readonly parts: readonly MultipartPart[] };
 
 /** Unique response selector for one public outcome */
 export interface HttpResult {

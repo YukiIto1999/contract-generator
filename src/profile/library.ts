@@ -123,6 +123,28 @@ function $httpBinding(
 }
 
 /**
+ * multipart/form-data request body declaration retained for whole-operation validation
+ * @param context - Compiler decorator application
+ * @param target - Operation whose remaining parameters become parts
+ */
+function $httpMultipart(context: DecoratorContext, target: Operation): void {
+  operationMetadata(context.program, target).multipart.push({
+    value: true,
+    target: context.decoratorTarget,
+  });
+}
+
+/**
+ * File part shape declaration
+ * @param context - Compiler decorator application
+ * @param target - Model carried as one multipart file part
+ */
+function $filePart(context: DecoratorContext, target: Model): void {
+  validateDecoratorUniqueOnNode(context, target, $filePart);
+  context.program.stateSet(stateKeys.filePart).add(target);
+}
+
+/**
  * Explicit nonbody request placement
  * @param context - Compiler decorator application
  * @param target - Operation receiving the mapping
@@ -236,6 +258,8 @@ export const $decorators = {
     preserveLexical: $preserveLexical,
     publish: $publish,
     httpBinding: $httpBinding,
+    httpMultipart: $httpMultipart,
+    filePart: $filePart,
     httpParameter: $httpParameter,
     httpResult: $httpResult,
     ipcBinding: $ipcBinding,

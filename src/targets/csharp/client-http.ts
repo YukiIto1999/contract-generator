@@ -5,7 +5,7 @@ import { inputOf } from "./acceptance.js";
 import { binaryOutcome, communicationReturn, decodeOutcome, mismatch } from "./client-outcome.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
-import { binaryBody, requestShape, type RequestShape } from "./http-request-codec.js";
+import { binaryBody, formParts, requestShape, type RequestShape } from "./http-request-codec.js";
 import { essenceOf, isJsonMediaType, lines, name, pascal, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
 import { requireValue } from "./result-helpers.js";
@@ -70,6 +70,13 @@ function requestBody(c: CSharpContext, operation: Operation, shape: RequestShape
       return "";
     case "binary":
       return binaryContent(c, operation, input);
+    case "multipart":
+      return lines(
+        "if (projection.Body is string body) {",
+        `if (HttpWire.FormContent(body, ${formParts(c, operation)}) is not HttpContent form) ${communicationReturn(operation, "request-wire-form")}`,
+        "request.Content = form;",
+        "}",
+      );
     case "member":
     case "parameters":
       return lines(

@@ -31,7 +31,7 @@ const textualScalars: Readonly<Record<string, true>> = {
  * @param field - Parameter field
  * @returns String token marker
  */
-function isTextParameter(c: CSharpContext, field: Field): boolean {
+export function isTextParameter(c: CSharpContext, field: Field): boolean {
   const node = c.node(field.type.id);
   switch (node.kind) {
     case "scalar":
@@ -86,7 +86,7 @@ function projectBody(
     const member = inputOf(c, operation).fields.find((field) => field.name === body.parameter)!;
     return `if (root.TryGetProperty(${quote(member.wireName)}, out var member)) body = member.GetRawText();`;
   }
-  if (shape !== "parameters") return "";
+  if (shape !== "parameters" && shape !== "multipart") return "";
   return lines(
     "using var stream = new MemoryStream();",
     "using (var writer = new Utf8JsonWriter(stream, Wire.WriterOptions)) {",

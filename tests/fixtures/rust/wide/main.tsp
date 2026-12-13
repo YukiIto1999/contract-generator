@@ -107,6 +107,27 @@ op store(key: RecordKey, data: bytes): StoreOutcome;
 @@ipcResult(store, "stored", "stored");
 @@ipcResult(store, "conflict", "conflict");
 
+@filePart
+model Attachment {
+  contentType: string;
+  filename?: string;
+  contents: bytes;
+}
+
+@outcomes
+union FormOutcome {
+  filed: void,
+}
+
+@doc("multipart/form-data body with text, JSON and file parts beside a path placement")
+op form(key: RecordKey, title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[]): FormOutcome;
+
+@@publish(form, #["http"]);
+@@httpBinding(form, "POST", "/forms/{key}", "*");
+@@httpParameter(form, "key", "path", "key");
+@@httpResult(form, "filed", 204);
+@@httpMultipart(form);
+
 @outcomes
 union BatchOutcome {
   done: Page,
