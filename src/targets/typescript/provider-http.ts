@@ -1,6 +1,7 @@
 import type { HttpBinding } from "../../model/binding-model.js";
 import type { ContractType, Operation, Outcome } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
+import { compareRoutes } from "../../model/route-precedence.js";
 import { operationStem } from "./operation-names.js";
 import { carriesRawBytes, inputOf } from "./operation-plan.js";
 import {
@@ -180,11 +181,11 @@ export function httpOperationSource(types: Types, operation: Operation, http: Ht
 /**
  * Route dispatch statements of the HTTP operations
  * @param operations - Operations published over HTTP in stable order
- * @returns One guarded delegation per operation
+ * @returns One guarded delegation per operation, literal route segments before placeholders
  */
 export function httpDispatchStatements(operations: readonly Operation[]): readonly string[] {
   return [...operations]
-    .sort((a, b) => compareText(a.id, b.id))
+    .sort((a, b) => compareRoutes(a.http!.path, b.http!.path) || compareText(a.id, b.id))
     .flatMap((operation) => {
       const http = operation.http!;
       const names = routeInputs(http).map(([, name]) => name);

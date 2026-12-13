@@ -126,6 +126,11 @@ C# と Rust の型は nominal なので、実体だけを生成する。
 経路は、空でなく、`.` でも `..` でもない segment からなる絶対 path にする。
 `.` と `..` は、百分率符号化した綴りも拒否する。
 空の segment は、末尾の slash に限って許し、placeholder は segment の全体を占める。
+同じ method で同じ path に当たりうる二つの経路は、`ambiguous-http-route` として拒否する。
+一方が literal で他方が placeholder になる最初の segment で、placeholder の scalar が百分率復号した literal を受け付けないと証明できるときは、別の経路として扱う。
+証明に使うのは、string なら UUID の `@format`、`@pattern`、長さの制約で、整数の型なら literal が ASCII の数字を含まないことである。
+したがって、`id` が UUID の `GET /runs/{id}` と `GET /runs/summary` は共存でき、制約の無い `string` の placeholder はどの literal とも衝突する。
+生成した provider は、二つの経路が最初に異なる segment で literal を placeholder より先に試すので、literal の経路が自分の path を受け持つ。
 生成した client は、設定した origin の外へ要求を送らない。
 同じ origin へのものも含め、redirect は追わない。
 3xx は未宣言の応答として契約の defect にする。

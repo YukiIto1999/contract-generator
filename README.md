@@ -126,6 +126,10 @@ Write a header selector key that is not a plain identifier in backticks, as in `
 A route is an absolute path of nonempty segments that are neither `.` nor `..`.
 A percent-encoded spelling of either dot segment is rejected too.
 An empty segment is allowed only as a trailing slash, and a placeholder fills a whole segment.
+Two routes of one method that can match the same path are rejected as `ambiguous-http-route`.
+They are distinct when, at the first segment where one has a literal and the other a placeholder, the placeholder's scalar provably rejects the percent-decoded literal: a string through its UUID `@format`, `@pattern`, or length, or an integer type because the literal has no ASCII digit.
+So `GET /runs/{id}` with a UUID `id` and `GET /runs/summary` coexist, while an unconstrained `string` placeholder still collides with any literal.
+Generated providers try a literal segment before a placeholder at the first position where two routes differ, so the literal route serves its own path.
 A generated client never sends a request outside the configured origin.
 Redirects are never followed, including redirects to the same origin; a 3xx response is undeclared and becomes a contract defect. The bundled transports enforce this policy, and custom transports must preserve it.
 A path value that is empty, `.`, or `..`, or a header value with a control character other than a horizontal tab, has no wire form, so the call returns a communication failure before anything is sent.

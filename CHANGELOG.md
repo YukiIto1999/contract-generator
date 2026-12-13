@@ -12,6 +12,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `@friendlyName` names a template instance in every language, as in `@friendlyName("{name}Page", T)` giving `ItemPage` for `Page<Item>`, instead of the joined name `PageItem`.
 - `@constant` on a model that extends a base model publishes it as one named value of the base model instead of a type: an exported `const` in TypeScript, a field of the static class `ContractConstants` in C#, and an associated function of the base type in Rust. Its properties are literals, enum members or tuples of them, completed by the base model's reader.
 - Every enum lists its members in declaration order: `members` in TypeScript, `Members` in C#, and `MEMBERS` in Rust.
+- A placeholder route and a literal route of the same shape, such as `GET /runs/{id}` with a UUID `id` and `GET /runs/summary`, are accepted when the placeholder's UUID format, pattern, length or integer type provably rejects the literal. They were rejected as `ambiguous-http-route` regardless of the placeholder's type. An unconstrained string placeholder still collides with any literal. Generated providers in every language now try a literal segment before a placeholder at the first position where two routes differ, instead of following the operation name order, so the literal route serves its own path.
 
 ### Fixed
 

@@ -1,4 +1,5 @@
 import type { Operation } from "../../model/contract-model.js";
+import { compareRoutes } from "../../model/route-precedence.js";
 import type { RustContext } from "./context.js";
 import { doc, snake, stem } from "./naming.js";
 import { renderDirect } from "./provider-direct.js";
@@ -29,10 +30,14 @@ fn ${snake(operation.name)}(&self, input: ${acceptedType(ctx, operation)}, token
 
 /** Native HTTP route dispatch across every operation published over HTTP
  * @param ctx - Rendering context
- * @returns Rust dispatch function, or an empty string when no operation is published over HTTP
+ * @returns Rust dispatch function trying literal route segments before placeholders, or an empty string when no operation is published over HTTP
  */
 function httpDispatch(ctx: RustContext): string {
-  const branches = ctx.model.operations.map((operation) => httpBranch(operation)).join("\n");
+  const branches = ctx.model.operations
+    .filter((operation) => operation.http)
+    .sort((left, right) => compareRoutes(left.http!.path, right.http!.path))
+    .map((operation) => httpBranch(operation))
+    .join("\n");
   if (branches.trim() === "") return "";
   return `/// Native HTTP route dispatch to the operation published for the request method and path
 ///

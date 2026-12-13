@@ -1,3 +1,4 @@
+import { compareRoutes } from "../../model/route-precedence.js";
 import { acceptedType } from "./acceptance.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
@@ -79,7 +80,7 @@ function dispatchIpc(c: CSharpContext): string {
 
 /** Route dispatch of the HTTP-published operations
  * @param c - Target context
- * @returns Dispatch method
+ * @returns Dispatch method trying literal route segments before placeholders
  */
 function dispatchHttp(c: CSharpContext): string {
   return lines(
@@ -91,6 +92,7 @@ function dispatchHttp(c: CSharpContext): string {
     "public static Effect<IContractHandlers, ProviderFailure, HttpResponseMessage> DispatchHttp(HttpRequestMessage request) {",
     ...c.model.operations
       .filter((operation) => operation.http)
+      .sort((left, right) => compareRoutes(left.http!.path, right.http!.path))
       .map(
         (operation) =>
           `if (request.Method.Method == ${quote(operation.http!.method)} && request.RequestUri is not null && HttpWire.Route(${quote(operation.http!.path)}, request.RequestUri.AbsolutePath, out _)) return ${name(pascal(operation.name) + "Http")}(request).MapFailure(f => (ProviderFailure)new ProviderFailure.${name(pascal(operation.name))}(f));`,
