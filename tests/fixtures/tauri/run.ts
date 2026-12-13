@@ -51,8 +51,9 @@ const toolchain: NodeJS.ProcessEnv = {
 };
 // The managed shared CARGO_BUILD_BUILD_DIR is not inherited: this temporary copy's intermediates must stay under its target.
 delete toolchain.CARGO_BUILD_BUILD_DIR;
-/** Setup and build inside the owned checkout with a finite safety bound */
-const inCheckout: Execution = { cwd: root, env: toolchain, limit: 900_000 };
+/** Setup and build inside the owned checkout with a finite safety bound, as long as the acceptance ceiling,
+ * because a full rebuild after a dependency change that shares the CPU with other builds takes more than 15 minutes */
+const inCheckout: Execution = { cwd: root, env: toolchain, limit: 3_600_000 };
 /** Owned checkout with its fixture inputs */
 const checkout: Checkout = { repository, fixture, lock, execution: inCheckout };
 
