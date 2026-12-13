@@ -18,6 +18,17 @@ Cargo は yank された版や存在しない版への完全一致の固定を�
 その固定は利用者の生成した crate も解決できないので、最新のリリースへ移す。
 `npm run audit:native` は、写しを作り直さずに監査と Rust の依存の解決だけを実行して記録を更新する。
 
+この準備と監査は入力が変わったときにしか走らないため、固定した版が後から registry で取り下げられても、それだけでは誰も気付かない。
+`npm run audit:registry` は、入力の変更と無関係に、利用者が解決する固定の版がまだ registry にあるかを確かめる。
+対象は、生成した `Cargo.toml` が完全一致で固定する crate、生成した TypeScript が import し、README が利用者に `package.json` の版で入れさせる npm の package（`src/targets/typescript/runtime-packages.ts`）、`work/native-package-audit.json` に記録した TypeModeling と EffectSystem の NuGet の閉包である。
+crates.io の yank、npm の deprecate と unpublish、NuGet の unlist と deprecated、registry に無い版を取り下げとみなし、版と移す先を挙げて失敗する。
+registry へ接続できない、または答えを読めない版は、取り下げられていないとはみなさず、未確認として失敗する。
+NuGet の閉包は最後の監査の記録から読むため、記録が無ければ未確認になる。
+終了 status は、取り下げた版があれば 1、取り下げは無いが未確認の版があれば 75（`EX_TEMPFAIL`）であり、定時の実行は 75 だけを時間を置いてやり直す。
+受入はこの照合を含めない。受入は送る commit の内容を判定し、registry の状態はその内容ではなく、照合を受入に入れると接続できない間は送れなくなるためである。
+代わりに、開発機の dotfiles の定時の user timer が main checkout でこの照合を毎日実行し、失敗は `dotfiles-doctor` の FAIL として残る。
+リリースでは `verify:summary` が受入の前にこの照合を実行する。
+
 ## ブランチ
 
 統合ブランチは `develop`、リリースブランチは `main` である。
@@ -241,7 +252,7 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記し、`npm version X.Y.Z --no-git-tag-version` で `package.json` と `package-lock.json` の `version` を同じ版にする。
 2. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
 3. `main` を該当コミットへ進める。
-4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の worktree での package の再監査、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
+4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の worktree での package の再監査、固定した版の取り下げの照合、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
 `npm run verify:summary` は、Nx の `verify-summary` target を実行する。

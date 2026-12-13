@@ -72,7 +72,7 @@
 
   # The acceptance inside the acceptance worktree: installs the npm dependencies and prepares the native sources with their package audit
   # when their inputs differ from the previous run there, then runs the package script $1 with the Rust target $2.
-  # The release summary audits the packages online again, as a release requires.
+  # The release summary audits the packages online again and checks that no pinned version was withdrawn from its registry, as a release requires.
   scripts.verify-candidate-run.exec = ''
     set -euo pipefail
     lock_digest=$(sha256sum package-lock.json)
@@ -86,6 +86,9 @@
       echo "$native" >work/.accept-native
     elif [ "$1" = verify:summary:run ]; then
       npm run audit:native
+    fi
+    if [ "$1" = verify:summary:run ]; then
+      npm run audit:registry
     fi
     export RUST_CONTRACT_TARGET_DIR="$2"
     exec npm run "$1"

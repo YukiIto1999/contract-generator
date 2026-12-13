@@ -442,6 +442,10 @@ C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回
 必要な tool がなければ skip ではなく失敗する。
 C# の依存準備では、オンラインで package の依存を監査し、隔離した受入で照合する hash を記録する。
 受入専用の worktree は準備の入力が変わったときに準備と監査をやり直し、この記録は監査時点の情報であるため、release の検証では `npm run verify:summary` が監査をやり直す。
+`npm run audit:registry` は、変更の有無と無関係に、利用者が解決する版がまだ registry にあるかをオンラインで確かめる。
+対象は、生成した `Cargo.toml` が完全一致で固定する crate、上記の版で入れる生成した TypeScript の実行時の npm package、最後の監査が記録した C# の source 依存の NuGet の閉包である。
+yank、deprecate、unpublish、unlist された版、registry に無い版で失敗し、registry へ接続できないときも失敗する。
+受入はこの照合を含めず、保守者の開発機が毎日実行し、`npm run verify:summary` が release の検証の前に実行する。
 `npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。
 この入口は受入ではなく、cache の鍵が入力を漏らしている疑いがあるときに使う。
 同じ一式を重複して実行する `verify:full` の別名は置かない。
