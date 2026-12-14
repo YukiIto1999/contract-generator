@@ -16,7 +16,10 @@ afterAll(cleanup);
 test(
   "publishes each @constant model as its declared value and each enumeration's members in declaration order",
   async () => {
-    const generated = renderTypeScript(await modelFrom(constantsSource, constantsNamespace), options);
+    const generated = renderTypeScript(
+      await modelFrom(constantsSource, constantsNamespace),
+      options,
+    );
     if (generated.isErr()) throw new Error(JSON.stringify(generated.error));
     const root = await standaloneProject(
       ".typescript-constants-",

@@ -29,7 +29,12 @@ beforeAll(async () => {
     rustConstantsFiles(model, rustOptions(constantsNamespace, prefix)),
   );
   fetchDependencies(built, ["rust/Cargo.toml", "rust/fixture-codec/Cargo.toml"]);
-  cleanCargo(built, "build", ["--manifest-path", "rust/Cargo.toml", "--package", `${prefix}-types`]);
+  cleanCargo(built, "build", [
+    "--manifest-path",
+    "rust/Cargo.toml",
+    "--package",
+    `${prefix}-types`,
+  ]);
   cleanCargo(built, "build", ["--manifest-path", "rust/fixture-codec/Cargo.toml", "--all-targets"]);
 });
 afterAll(async () => {

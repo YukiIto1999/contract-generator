@@ -17,10 +17,7 @@ import {
  * @param value - Value to encode
  * @returns Parsed JSON document
  */
-function wire<T>(
-  codec: { encode(value: T): { unwrap(): string } },
-  value: T,
-): unknown {
+function wire<T>(codec: { encode(value: T): { unwrap(): string } }, value: T): unknown {
   return JSON.parse(codec.encode(value).unwrap());
 }
 
