@@ -2,7 +2,8 @@ import { renderHttpClient } from "./client-http.js";
 import { renderIpcClient } from "./client-ipc.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
-import { httpClientSupport, httpCommon, httpFormClientSupport } from "./http-support.js";
+import { httpFormClientSupport } from "./http-form-support.js";
+import { httpClientSupport, httpCommon } from "./http-support.js";
 import { renderHttpTransport } from "./http-transport.js";
 import { lines } from "./naming.js";
 

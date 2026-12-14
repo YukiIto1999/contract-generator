@@ -1,7 +1,8 @@
 import { acceptedType } from "./acceptance.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
-import { httpCommon, httpFormProviderSupport, httpProviderSupport } from "./http-support.js";
+import { httpFormProviderSupport } from "./http-form-support.js";
+import { httpCommon, httpProviderSupport } from "./http-support.js";
 import { lines, name, pascal, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
 import { renderHttpProvider } from "./provider-http.js";

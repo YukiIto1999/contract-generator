@@ -146,28 +146,19 @@ native("rejects a multipart form without a boundary or with a duplicated part", 
   const part = (name: string, value: string, extra = "") =>
     `--b\r\nContent-Disposition: form-data; name="${name}"${extra}\r\n\r\n${value}\r\n`;
   const title = part("title", "T");
-  const complete =
-    title +
-    part("count", "7") +
-    part("labels", '["x"]') +
-    part("cover", "c", '; filename="c.png"\r\nContent-Type: image/png') +
-    part("pages", "p", '; filename="p.txt"');
-  const accepted = await fetch(`${primary.origin}/forms/k`, {
-    method: "POST",
-    headers: { "content-type": "multipart/form-data; boundary=b" },
-    body: `${complete}--b--\r\n`,
-  });
-  expect(accepted.status).toBe(204);
-  for (const [contentType, body] of [
-    ["multipart/form-data", `${complete}--b--\r\n`],
-    ["multipart/form-data; boundary=b", `${complete}${title}--b--\r\n`],
+  const file = '; filename="f"';
+  const complete = `${title}${part("count", "7")}${part("labels", "[]")}${part("cover", "c", file)}${part("pages", "p", file)}`;
+  for (const [contentType, body, status] of [
+    ["multipart/form-data; boundary=b", `${complete}--b--\r\n`, 204],
+    ["multipart/form-data", `${complete}--b--\r\n`, 400],
+    ["multipart/form-data; boundary=b", `${complete}${title}--b--\r\n`, 400],
   ] as const) {
-    const refused = await fetch(`${primary.origin}/forms/k`, {
+    const answered = await fetch(`${primary.origin}/forms/k`, {
       method: "POST",
       headers: { "content-type": contentType },
       body,
     });
-    expect(refused.status, contentType).toBe(400);
+    expect(answered.status, `${contentType} ${body.length}`).toBe(status);
   }
 });
 

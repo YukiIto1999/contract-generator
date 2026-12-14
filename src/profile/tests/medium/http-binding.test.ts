@@ -131,7 +131,11 @@ test("a bytes body parameter is a raw octet-stream request and any other body is
  * @param file - @filePart model members
  * @returns Complete contract source
  */
-function multipartSource(parameters: string, selector = "*", file = "contentType: string; filename?: string; contents: bytes;"): string {
+function multipartSource(
+  parameters: string,
+  selector = "*",
+  file = "contentType: string; filename?: string; contents: bytes;",
+): string {
   return `namespace Public;
     @filePart model File { ${file} }
     model Meta { note: string; }
@@ -162,7 +166,11 @@ test("a multipart body has one text, JSON or file part per remaining parameter",
 });
 
 test.each([
-  ["a body selector other than *", multipartSource("title: string", "title"), "multipart-body-selector"],
+  [
+    "a body selector other than *",
+    multipartSource("title: string", "title"),
+    "multipart-body-selector",
+  ],
   ["a nullable text part", multipartSource("title: string | null"), "nullable-text-part"],
   ["a nullable file part", multipartSource("cover: File | null"), "nullable-file-part"],
   ["an optional repeated file part", multipartSource("pages?: File[]"), "ambiguous-repeated-part"],
@@ -171,7 +179,11 @@ test.each([
     multipartSource("cover: File", "*", "contentType: string; name: string;"),
     "invalid-file-part",
   ],
-  ["a part name needing escapes", multipartSource('@encodedName("application/json", "a\\"b") title: string'), "invalid-part-name"],
+  [
+    "a part name needing escapes",
+    multipartSource('@encodedName("application/json", "a\\"b") title: string'),
+    "invalid-part-name",
+  ],
 ])("multipart rejects %s", async (_name, source, expected) => {
   expect(await codesFrom(source)).toContain(expected);
 });

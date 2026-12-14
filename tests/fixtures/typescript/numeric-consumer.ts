@@ -390,7 +390,11 @@ function operationChecks(
           title: "a\u00e9 b",
           count: 7,
           labels: ["x", "y"],
-          cover: { contentType: "image/png", filename: "c.png", contents: new Uint8Array([0, 255]) },
+          cover: {
+            contentType: "image/png",
+            filename: "c.png",
+            contents: new Uint8Array([0, 255]),
+          },
           pages: [
             { contentType: "text/plain", contents: new Uint8Array() },
             {
@@ -456,7 +460,11 @@ function operationChecks(
         const complete = `${part("title", "T")}${part("count", "2")}${part("labels", "[]")}${part("cover", "z")}`;
         for (const [contentType, body, path] of [
           ["multipart/form-data", `${complete}--b--\r\n`, ""],
-          ["multipart/form-data; boundary=b", `${part("title", "U")}${complete}--b--\r\n`, "/title"],
+          [
+            "multipart/form-data; boundary=b",
+            `${part("title", "U")}${complete}--b--\r\n`,
+            "/title",
+          ],
         ] as const) {
           const request = new Request("http://127.0.0.1/form", {
             method: "POST",

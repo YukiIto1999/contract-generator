@@ -110,8 +110,7 @@ function multipartBody(
         ...(part.repeated ? { type: "array", items: binary } : binary),
         ...(description === undefined ? {} : { description }),
       };
-    }
-    else if (part.kind === "json") encoding[name] = { contentType: "application/json" };
+    } else if (part.kind === "json") encoding[name] = { contentType: "application/json" };
   }
   return {
     required: true,

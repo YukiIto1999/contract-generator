@@ -103,7 +103,7 @@ pub async fn ${op}_http<T: HttpTransport>(transport: &T, input: ${input.name}, t
     if !same_origin(&url, transport.origin()) { return Err(OperationFailure::Communication); }
     ${queried ? "if !query.is_empty() { let mut pairs = url.query_pairs_mut(); for (name, value) in query { pairs.append_pair(name, &value); } }" : ""}
     let mut request = reqwest::Request::new(reqwest::Method::${binding.method}, url);
-    ${binding.body.kind === "none" ? "" : `if let Some(body) = body { headers.insert(reqwest::header::CONTENT_TYPE, ${multipart ? 'reqwest::header::HeaderValue::from_str(&content_type).expect("a multipart Content-Type is a header value")' : `reqwest::header::HeaderValue::from_static(${quote(binding.requestMediaType)})`}); *request.body_mut() = Some(body.into()); }`}
+    ${binding.body.kind === "none" ? "" : `if let Some(body) = body { ${multipart ? 'let Ok(content_type) = reqwest::header::HeaderValue::from_str(&content_type) else { panic!("a multipart Content-Type is a header value") }; ' : ""}headers.insert(reqwest::header::CONTENT_TYPE, ${multipart ? "content_type" : `reqwest::header::HeaderValue::from_static(${quote(binding.requestMediaType)})`}); *request.body_mut() = Some(body.into()); }`}
     *request.headers_mut() = headers;
     let response = transport.send(request, token, deadline).await.map_err(OperationFailure::from)?;
     let gateway = matches!(response.status, 502..=504);

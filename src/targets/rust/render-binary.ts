@@ -108,11 +108,7 @@ function httpRequestEncoder(ctx: RustContext, plan: HttpProjectionPlan): string 
   const multipart = http.body.kind === "multipart";
   const placementEncoding = fields
     .map((field) =>
-      encodedMember(
-        ctx,
-        field,
-        `placements.${snake(field.name)} = Some(${unquotedText});`,
-      ),
+      encodedMember(ctx, field, `placements.${snake(field.name)} = Some(${unquotedText});`),
     )
     .join("\n");
   return `

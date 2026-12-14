@@ -181,8 +181,7 @@ export function renderProvider(model: ContractModel, effectModule: string): stri
     handlersSource(operations),
     providerCoreSource,
     http.length > 0 && providerHttpSource,
-    http.some((operation) => operation.http!.body.kind === "multipart") &&
-      providerMultipartSource,
+    http.some((operation) => operation.http!.body.kind === "multipart") && providerMultipartSource,
     ...http.map((operation) => httpOperationSource(types, operation, operation.http!)),
     ...ipc.map(ipcOperationSource),
     ...operations.map((operation) => directOperationSource(operation, inputName(types, operation))),
