@@ -1,4 +1,5 @@
 import type { HttpBinding, IpcBinding } from "./binding-model.js";
+import type { ContractConstant } from "./constant-model.js";
 import type { GenericShape } from "./generic-model.js";
 
 /** Supported output languages */
@@ -193,22 +194,6 @@ export interface EnumType extends Declaration {
   readonly members: readonly { readonly name: string; readonly value: Literal }[];
   /** Case names in the order the source declares them, which the published member list keeps */
   readonly listed: readonly string[];
-}
-
-/** Named value of a published object type declared by a `@constant` model */
-export interface ContractConstant {
-  /** Stable identity of the `@constant` model */
-  readonly id: string;
-  /** Portable PascalCase constant name unique within the contract */
-  readonly name: string;
-  /** Human-facing contract documentation from the source declaration */
-  readonly description: string;
-  /** Original declaration location */
-  readonly origin: Origin;
-  /** Use of the base model, which types the value */
-  readonly type: TypeUse;
-  /** Value in normalized constant form, accepted by the type */
-  readonly value: Constant;
 }
 
 /** Single permitted primitive value */

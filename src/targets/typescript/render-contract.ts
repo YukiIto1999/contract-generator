@@ -1,4 +1,5 @@
-import type { ContractConstant, ContractModel } from "../../model/contract-model.js";
+import type { ContractConstant } from "../../model/constant-model.js";
+import type { ContractModel } from "../../model/contract-model.js";
 import { constantSource } from "./contract-composites.js";
 import { createContext, type ContractContext } from "./contract-context.js";
 import { operationSource } from "./contract-operations.js";

@@ -6,7 +6,8 @@ import {
   type Type,
 } from "@typespec/compiler";
 import { SyntaxKind, type Node } from "@typespec/compiler/ast";
-import type { Constant, ContractConstant } from "../model/contract-model.js";
+import type { ContractConstant } from "../model/constant-model.js";
+import type { Constant } from "../model/contract-model.js";
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
 import type { CompileState } from "./compile-state.js";

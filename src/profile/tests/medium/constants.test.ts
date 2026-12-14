@@ -7,6 +7,28 @@ enum Family { second: "second_family", first: "first_family" }
 model Declaration { family: Family; kinds: Kind[]; @maxItems(2) limits: int32[]; label?: string; }
 `;
 
+/** Normalized value of FirstFamily, with its tuples in source order */
+const firstFamily = {
+  kind: "object",
+  properties: {
+    family: { kind: "string", value: "first_family" },
+    kinds: {
+      kind: "array",
+      items: [
+        { kind: "string", value: "cloud_llm" },
+        { kind: "string", value: "local_llm" },
+      ],
+    },
+    limits: {
+      kind: "array",
+      items: [
+        { kind: "number", text: "1000" },
+        { kind: "number", text: "2" },
+      ],
+    },
+  },
+};
+
 test("a @constant model is a value of its base model rather than a type", async () => {
   const model = await modelFrom(
     `${catalog}
@@ -23,26 +45,7 @@ test("a @constant model is a value of its base model rather than a type", async 
       description: "The first family",
       origin: expect.objectContaining({ file: "main.tsp", line: 8 }),
       type: expect.objectContaining({ id: "Public.Declaration", nullable: false }),
-      value: {
-        kind: "object",
-        properties: {
-          family: { kind: "string", value: "first_family" },
-          kinds: {
-            kind: "array",
-            items: [
-              { kind: "string", value: "cloud_llm" },
-              { kind: "string", value: "local_llm" },
-            ],
-          },
-          limits: {
-            kind: "array",
-            items: [
-              { kind: "number", text: "1000" },
-              { kind: "number", text: "2" },
-            ],
-          },
-        },
-      },
+      value: firstFamily,
     },
     expect.objectContaining({
       name: "SecondFamily",
