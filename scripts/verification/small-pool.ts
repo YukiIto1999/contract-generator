@@ -57,12 +57,15 @@ class SmallPoolWorker implements PoolWorker {
   private child: ChildProcess | undefined;
   /** Pool options supplied by Vitest for this worker */
   private readonly options: PoolOptions;
+  /** Runner snapshot, built here because Vitest bounds `start` by a fixed wall-clock timer that a long synchronous build under load overruns */
+  private readonly snapshot: string;
 
   /** Worker bound to one Vitest pool request
    * @param options - Distribution path, environment and arguments of the worker
    */
   constructor(options: PoolOptions) {
     this.options = options;
+    this.snapshot = serializedSnapshot(options.distPath);
   }
 
   /** Started worker process
@@ -107,7 +110,6 @@ class SmallPoolWorker implements PoolWorker {
 
   /** Worker start with the runner snapshot delivered before any test module loads */
   async start(): Promise<void> {
-    const snapshot = serializedSnapshot(this.options.distPath);
     const child = fork(virtualEntry, [], {
       env: this.options.env,
       execArgv: [...memoryWorkerArguments(), ...this.options.execArgv],
@@ -117,7 +119,7 @@ class SmallPoolWorker implements PoolWorker {
     this.child = child;
     // Broken-pipe rethrow rejected because Vitest already fails the run on the resulting worker exit
     child.stdin?.on("error", () => undefined);
-    child.stdin?.end(snapshot);
+    child.stdin?.end(this.snapshot);
   }
 
   /** Worker termination awaiting process exit, which also follows a failed start */
