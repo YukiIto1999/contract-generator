@@ -343,9 +343,30 @@ A `@filePart` model is a file part, with `contentType` as the part's Content-Typ
 An array of `@filePart` models is one part per element under the same name, so zero files are the empty array.
 A scalar, literal, or enum parameter is a `text/plain` part spelled like a query value, and any other parameter is an `application/json` part.
 The provider ignores a part that no parameter names, and rejects a duplicated single part or a malformed form at the form's position.
-The whole form is read and written in memory like every other body, with no per-part size limit and no streaming; the host's transport bounds the request size.
+`@@httpMultipart(op, #{ pages: 20000000, note: 64000 })` limits the body of each named part to that many bytes; for a repeated part the limit applies to each element, and `@maxItems` on the array limits their number.
+The generated provider in every language rejects a larger part as invalid input with the rule `maxBytes` at the part's position, such as `/note` or `/pages/1`, before the handler runs.
+The whole form is still read and written in memory like every other request body; the host's transport bounds the request size.
 The IPC binding of the same operation carries the parameters as JSON, with a file part's `contents` in base64.
 A multipart operation is reported when its body selector is not `"*"`, when it declares `@@httpMultipart` twice, when a part name contains a quote, backslash, or control character, when a text or file part is nullable, when a repeated file part is optional or nullable, and when a `@filePart` model has another shape.
+A part limit is reported when it names no part (`unknown-part-limit`) or is not a positive integer (`invalid-part-limit`).
+
+An outcome whose whole payload is `ContractGenerator.StreamedFile` is a binary file streamed as the response body instead of being held in memory:
+
+```typespec
+@outcomes union Downloaded { file: StreamedFile, missing: void }
+op download(id: string): Downloaded;
+@@publish(download, #["http"]);
+@@httpBinding(download, "GET", "/records/{id}/download");
+@@httpParameter(download, "id", "path", "id");
+@@httpResult(download, "file", 200, "application/*");
+@@httpResult(download, "missing", 204);
+```
+
+The handler returns the file's Content-Type, an optional filename and its contents as a stream: `{ contentType, filename?, contents: ReadableStream<Uint8Array> }` in TypeScript and `StreamedFile(ContentType, FileName, Contents)` with a `Stream` in C#.
+The provider sends the contents as they are read, with Content-Disposition `attachment` carrying the filename as `filename*` in UTF-8, preceded by a quoted `filename` when the name is printable ASCII without a quote or backslash.
+The client returns the file as soon as the headers arrive, without reading the body; the caller reads `contents` once, and the filename is recovered from `filename*` before `filename`.
+The result's media type may be a range such as `image/*` or `*/*`, and a Content-Type outside it is a contract defect on both sides.
+`StreamedFile` is reported elsewhere than as the whole payload of an outcome (`misplaced-streamed-file`), on an operation with an IPC binding (`unsupported-ipc-file`), with a Content-Type or Content-Disposition selector (`file-header-selector`), and by the Rust target, which has no stream representation for it; a media range on a non-file result is reported as `media-range-result`.
 
 A nested number beyond the binary64 range inside `@providerDefault`, as in `#{n: 9007199254740993}`, stops the TypeSpec 1.17 compiler before the emitter runs.
 
