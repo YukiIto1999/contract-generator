@@ -85,24 +85,24 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 操作は `@outcomes` を付けた名前付きの union を返し、payload の model に `@error` を付けると、その結果は宣言した拒否になる。
 成功の結果は 2xx の status に、宣言した拒否は 4xx か 5xx の status に対応付ける。
 
-| decorator                                                 | 意味                                                                                              |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `@distinct`                                               | その scalar を独立した役割にする                                                                  |
-| `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する       |
-| `@constant`                                               | その model を型ではなく、継承元の model の名前付きの値として公開する                              |
-| `@friendlyName(name, ...)`                                | TypeSpec の decorator で、`@friendlyName("{name}Page", T)` のように template の実体に名前を付ける |
-| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                            |
-| `@outcomes`                                               | その union は操作の結果の一覧である                                                               |
-| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                  |
-| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                   |
-| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く     |
-| `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                   |
+| decorator                                                 | 意味                                                                                               |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `@distinct`                                               | その scalar を独立した役割にする                                                                   |
+| `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する        |
+| `@constant`                                               | その model を型ではなく、継承元の model の名前付きの値として公開する                               |
+| `@friendlyName(name, ...)`                                | TypeSpec の decorator で、`@friendlyName("{name}Page", T)` のように template の実体に名前を付ける  |
+| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                             |
+| `@outcomes`                                               | その union は操作の結果の一覧である                                                                |
+| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                   |
+| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                    |
+| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く      |
+| `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                    |
 | `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ |
-| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                        |
-| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                |
-| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                       |
-| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                           |
-| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                 |
+| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                         |
+| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                 |
+| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                        |
+| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                            |
+| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                  |
 
 `Page<Item>` のような model template の実体は、それぞれ独立した名前付きの宣言と codec として生成される。
 `@friendlyName` がなければ、名前は `PageItem` のように template と引数の名前をつないだものになる。
