@@ -34,7 +34,7 @@ export function formParts(c: CSharpContext, operation: Operation): string {
             : "token";
     return `[${quote(field.wireName)}] = ${quote(kind)}`;
   });
-  return `new Dictionary<string, string>(StringComparer.Ordinal) { ${entries.join(", ")} }`;
+  return `new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ${entries.join(", ")} }`;
 }
 
 /** Raw binary HTTP body interpretation
@@ -95,8 +95,8 @@ function mergedDecode(
     body.kind === "parameter" ? input.fields.find((f) => f.name === body.parameter)! : undefined;
   const merge =
     shape === "parameters"
-      ? "Wire.MergeObject(parameters, body, Placed, c)"
-      : `Wire.MergeMember(parameters, ${quote(member!.wireName)}, body, c)`;
+      ? "ContractRuntime::Wire.MergeObject(parameters, body, Placed, c)"
+      : `ContractRuntime::Wire.MergeMember(parameters, ${quote(member!.wireName)}, body, c)`;
   return lines(
     doc(
       "Wire names of the members that the path, the query and the headers supply",
@@ -120,10 +120,10 @@ function mergedDecode(
       ],
       "Accepted input, or positioned violations; a body member that repeats a placed parameter is dropped and reported as an unknown member",
     ),
-    `public static Result<Accepted<${t}>, ContractFailure> Decode(string parameters, ${shape === "parameters" ? "string" : "string?"} body) {`,
-    "var c = new ReadContext();",
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Decode(string parameters, ${shape === "parameters" ? "string" : "string?"} body) {`,
+    "var c = new ContractRuntime::ReadContext();",
     `var merged = ${merge};`,
-    `return merged is null ? c.Finish(default(${t})!) : Wire.Decode(merged, ${c.codec(input.id)}.Read, "http", c);`,
+    `return merged is null ? c.Finish(default(${t})!) : ContractRuntime::Wire.Decode(merged, ${c.codec(input.id)}.Read, "http", c);`,
     "}",
   );
 }
@@ -155,10 +155,10 @@ function binaryEncode(
       [["value", "Operation input"]],
       "HTTP parameter JSON or positioned violations",
     ),
-    `public static Result<string, ContractFailure> EncodeParameters(${t} value) {`,
+    `public static global::TypeModeling.Domain.Result<string, ContractRuntime::ContractFailure> EncodeParameters(${t} value) {`,
     `var checkedValue = ${c.codec(input.id)}.Validate(value);`,
     `if (checkedValue.IsFailed(out var failed, out _)) return failed;`,
-    "return Result.Succeeded(Wire.Encode(value, (writer, value, binding, encoding) => {",
+    "return global::TypeModeling.Domain.Result.Succeeded(ContractRuntime::Wire.Encode(value, (writer, value, binding, encoding) => {",
     "writer.WriteStartObject();",
     ...members,
     `writer.WriteEndObject();`,
@@ -176,8 +176,10 @@ function binaryEncode(
  */
 function binaryMember(c: CSharpContext, owner: string, plan: FieldPlan, body: Field): string {
   const { field, index } = plan;
-  const pointer = `Wire.At(path, ${quote(field.wireName)})`;
-  const present = field.optional ? `Presence<${c.use(field.type)}>.Present(decoded)` : "decoded";
+  const pointer = `ContractRuntime::Wire.At(path, ${quote(field.wireName)})`;
+  const present = field.optional
+    ? `ContractRuntime::Presence<${c.use(field.type)}>.Present(decoded)`
+    : "decoded";
   const verify = plan.check.call("decoded", pointer, true, owner);
   const read =
     field === body
@@ -220,17 +222,17 @@ function binaryDecode(
       ],
       "Single completed input graph or positioned violations",
     ),
-    `public static Result<Accepted<${t}>, ContractFailure> Decode(string parameters, ImmutableArray<byte> body, bool hasBody) {`,
-    `return Wire.Decode<${t}>(parameters, (element, c, path, binding, encoding) => {`,
-    `if (element.ValueKind != JsonValueKind.Object) { c.Add(path, "type"); return default!; }`,
-    "var seen = new HashSet<string>(StringComparer.Ordinal);",
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Decode(string parameters, global::System.Collections.Immutable.ImmutableArray<byte> body, bool hasBody) {`,
+    `return ContractRuntime::Wire.Decode<${t}>(parameters, (element, c, path, binding, encoding) => {`,
+    `if (element.ValueKind != global::System.Text.Json.JsonValueKind.Object) { c.Add(path, "type"); return default!; }`,
+    "var seen = new global::System.Collections.Generic.HashSet<string>(global::System.StringComparer.Ordinal);",
     "foreach (var property in element.EnumerateObject()) {",
-    "if (!Wire.TryName(property, c, path, out var propertyName)) continue;",
+    "if (!ContractRuntime::Wire.TryName(property, c, path, out var propertyName)) continue;",
     "switch (propertyName) {",
     ...parameters.map((plan) => `case ${quote(plan.field.wireName)}:`),
     parameters.length > 0 &&
-      `if (!seen.Add(propertyName)) c.Add(Wire.At(path, propertyName), "format"); break;`,
-    `case ${quote(body.wireName)}: c.Add(Wire.At(path, propertyName), "format"); break;`,
+      `if (!seen.Add(propertyName)) c.Add(ContractRuntime::Wire.At(path, propertyName), "format"); break;`,
+    `case ${quote(body.wireName)}: c.Add(ContractRuntime::Wire.At(path, propertyName), "format"); break;`,
     "default: c.Unknown(path, propertyName); break;",
     "} }",
     ...plans.map((plan) => binaryMember(c, c.codec(input.id), plan, body)),

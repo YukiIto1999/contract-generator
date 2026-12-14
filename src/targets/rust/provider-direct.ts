@@ -1,5 +1,5 @@
 import type { Operation } from "../../model/contract-model.js";
-import { node, type RustContext } from "./context.js";
+import { node, typesCrate, type RustContext } from "./context.js";
 import { doc, snake, stem } from "./naming.js";
 
 /** Handler output assertions for the outcomes of one result path
@@ -46,7 +46,7 @@ export function renderDirect(ctx: RustContext, operation: Operation): string {
 /// Declared rejection or cooperative cancellation
 /// # Panics
 /// Contract adapter output violating its declared payload
-pub async fn ${op}_direct<H: Handler>(handler: &H, input: ${node(ctx, operation.input).name}, token: &CancellationToken, deadline: Option<Instant>) -> Result<Accepted<${name}Success>, OperationFailure<${name}Rejection>> {
+pub async fn ${op}_direct<H: Handler>(handler: &H, input: ${typesCrate(ctx)}::${node(ctx, operation.input).name}, token: &CancellationToken, deadline: Option<Instant>) -> Result<Accepted<${name}Success>, OperationFailure<${name}Rejection>> {
     if token.is_cancelled() { return Err(OperationFailure::Cancelled); }
     match handler.${op}(accept_${op}(input), token, deadline).await {
         Ok(value) => {

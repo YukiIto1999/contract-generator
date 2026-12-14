@@ -15,7 +15,7 @@ import { requireValue } from "./result-helpers.js";
  * @returns Statement over `request`
  */
 function contentType(mediaType: string): string {
-  return `request.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(${quote(mediaType)});`;
+  return `request.Content.Headers.ContentType = global::System.Net.Http.Headers.MediaTypeHeaderValue.Parse(${quote(mediaType)});`;
 }
 
 /** Placement of one parameter that travels outside the body
@@ -27,9 +27,9 @@ function contentType(mediaType: string): string {
 function parameterStatement(parameter: HttpParameter, index: number, refusal: string): string {
   const text = `text${index}`;
   const place = {
-    path: `if (!HttpWire.PathSegment(${text}, out var segment${index})) ${refusal} path = path.Replace(${quote("{" + parameter.wireName + "}")}, segment${index}, StringComparison.Ordinal);`,
-    query: `query.Add(${quote(parameter.wireName + "=")} + Uri.EscapeDataString(${text}));`,
-    header: `if (!HttpWire.HeaderText(${text})) ${refusal} if (!request.Headers.TryAddWithoutValidation(${quote(parameter.wireName)}, ${text})) throw new InvalidOperationException("Invalid request header mapping");`,
+    path: `if (!HttpWire.PathSegment(${text}, out var segment${index})) ${refusal} path = path.Replace(${quote("{" + parameter.wireName + "}")}, segment${index}, global::System.StringComparison.Ordinal);`,
+    query: `query.Add(${quote(parameter.wireName + "=")} + global::System.Uri.EscapeDataString(${text}));`,
+    header: `if (!HttpWire.HeaderText(${text})) ${refusal} if (!request.Headers.TryAddWithoutValidation(${quote(parameter.wireName)}, ${text})) throw new global::System.InvalidOperationException("Invalid request header mapping");`,
   }[parameter.location];
   return lines(`if (projection.Parameter${index} is string ${text}) {`, place, "}");
 }
@@ -48,8 +48,8 @@ function binaryContent(c: CSharpContext, operation: Operation, input: ObjectType
   const bytes = node.kind === "scalar" && node.role !== null ? `${value}.Value` : value;
   return lines(
     field.optional && `if (${property}.IsPresent) {`,
-    `if (${c.codec(field.type.id)}.Validate(${value}).IsFailed(out _, out _)) throw new InvalidOperationException("Invalid byte body before wire output");`,
-    `request.Content = new ReadOnlyMemoryContent(${bytes}.AsMemory());`,
+    `if (${c.codec(field.type.id)}.Validate(${value}).IsFailed(out _, out _)) throw new global::System.InvalidOperationException("Invalid byte body before wire output");`,
+    `request.Content = new global::System.Net.Http.ReadOnlyMemoryContent(${bytes}.AsMemory());`,
     contentType(operation.http!.requestMediaType),
     field.optional && "}",
   );
@@ -73,7 +73,7 @@ function requestBody(c: CSharpContext, operation: Operation, shape: RequestShape
     case "multipart":
       return lines(
         "if (projection.Body is string body) {",
-        `if (HttpWire.FormContent(body, ${formParts(c, operation)}) is not HttpContent form) ${communicationReturn(operation, "request-wire-form")}`,
+        `if (HttpWire.FormContent(body, ${formParts(c, operation)}) is not global::System.Net.Http.HttpContent form) ${communicationReturn(operation, "request-wire-form")}`,
         "request.Content = form;",
         "}",
       );
@@ -81,7 +81,7 @@ function requestBody(c: CSharpContext, operation: Operation, shape: RequestShape
     case "parameters":
       return lines(
         "if (projection.Body is string body) {",
-        "request.Content = new StringContent(body, Encoding.UTF8);",
+        "request.Content = new global::System.Net.Http.StringContent(body, global::System.Text.Encoding.UTF8);",
         contentType(mediaType),
         "}",
       );
@@ -160,10 +160,10 @@ function requestStatements(c: CSharpContext, operation: Operation, shape: Reques
   const refusal = communicationReturn(operation, "request-wire-form");
   return lines(
     requireValue(`${opName(operation, "HttpRequestCodec")}.Project(input)`, "projection"),
-    `string path = ${quote(http.path)}; var query = new List<string>();`,
-    `using var request = new HttpRequestMessage(); request.Method = new HttpMethod(${quote(http.method)});`,
+    `string path = ${quote(http.path)}; var query = new global::System.Collections.Generic.List<string>();`,
+    `using var request = new global::System.Net.Http.HttpRequestMessage(); request.Method = new global::System.Net.Http.HttpMethod(${quote(http.method)});`,
     ...http.parameters.map((parameter, index) => parameterStatement(parameter, index, refusal)),
-    `var target = new Uri(requirements.ServiceOrigin, path + (query.Count == 0 ? "" : "?" + string.Join("&", query)));`,
+    `var target = new global::System.Uri(requirements.ServiceOrigin, path + (query.Count == 0 ? "" : "?" + string.Join("&", query)));`,
     `if (!HttpWire.SameOrigin(requirements.ServiceOrigin, target)) ${refusal}`,
     "request.RequestUri = target;",
     "request.Options.Set(DeadlineOption, deadline);",
@@ -179,13 +179,18 @@ function requestStatements(c: CSharpContext, operation: Operation, shape: Reques
 export function renderHttpClient(c: CSharpContext, operation: Operation): string {
   const success = opName(operation, "Success");
   const failure = opName(operation, "Failure");
-  const result = `Result<${success}, ${failure}>`;
+  const result = `global::TypeModeling.Domain.Result<${success}, ${failure}>`;
   return lines(
     doc("Native HTTP operation effect", ["input"], "Selected success or typed failure", {
-      throws: [["InvalidOperationException", "A request or response that breaks the contract"]],
+      throws: [
+        [
+          "global::System.InvalidOperationException",
+          "A request or response that breaks the contract",
+        ],
+      ],
     }),
-    `public static Effect<IClientRequirements, ${failure}, ${success}> ${name(pascal(operation.name) + "Http")}(${c.type(operation.input)} input) {`,
-    `var fx = new EffectContext<IClientRequirements, ${failure}>();`,
+    `public static global::EffectSystem.Domain.Effect<IClientRequirements, ${failure}, ${success}> ${name(pascal(operation.name) + "Http")}(${c.type(operation.input)} input) {`,
+    `var fx = new global::EffectSystem.Domain.EffectContext<IClientRequirements, ${failure}>();`,
     `return fx.Try<${result}>(async (requirements, deadline, cancellationToken) => {`,
     requestStatements(c, operation, requestShape(c, operation)),
     "cancellationToken.ThrowIfCancellationRequested();",
@@ -194,10 +199,10 @@ export function renderHttpClient(c: CSharpContext, operation: Operation): string
     "int status = (int)response.StatusCode;",
     "bool gateway = status is 502 or 503 or 504;",
     resultBlocks(c, operation),
-    `if (gateway) return Result.Failed<${failure}>(new ${failure}.Communication(new("gateway-selector-mismatch")));`,
-    `throw new InvalidOperationException("Undeclared HTTP response selector");`,
-    `} catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested) { throw new HttpRequestException("Unattributed native HTTP cancellation", exception); }`,
-    `}, exception => exception is HttpRequestException or IOException ? new ${failure}.Communication(new("http-communication")) : throw exception)${flatten(operation)};`,
+    `if (gateway) return global::TypeModeling.Domain.Result.Failed<${failure}>(new ${failure}.Communication(new("gateway-selector-mismatch")));`,
+    `throw new global::System.InvalidOperationException("Undeclared HTTP response selector");`,
+    `} catch (global::System.OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested) { throw new global::System.Net.Http.HttpRequestException("Unattributed native HTTP cancellation", exception); }`,
+    `}, exception => exception is global::System.Net.Http.HttpRequestException or global::System.IO.IOException ? new ${failure}.Communication(new("http-communication")) : throw exception)${flatten(operation)};`,
     "}",
   );
 }

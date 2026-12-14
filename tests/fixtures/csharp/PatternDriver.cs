@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Patterns;
+using Patterns.Runtime;
 using TypeModeling.Domain;
 
 /// <summary>JSON-lines observations of the generated public boundaries of the pattern contract, found by their declared name</summary>

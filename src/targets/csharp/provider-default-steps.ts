@@ -84,7 +84,7 @@ function scheduleMember(
   const { field, index } = plan;
   const local = `f${index}`;
   const source = field.optional ? `${local}.Value` : local;
-  const present = `Presence<${c.use(field.type)}>.Present`;
+  const present = `ContractRuntime::Presence<${c.use(field.type)}>.Present`;
   const scheduled = needs.has(field.type.id)
     ? scheduleUse(
         c,
@@ -132,7 +132,7 @@ export function applyArray(c: CSharpContext, node: ArrayType): string {
   const t = c.type(node.id);
   const element = c.use(node.element);
   return lines(
-    `ImmutableArray<${element}>.Builder? builder = null;`,
+    `global::System.Collections.Immutable.ImmutableArray<${element}>.Builder? builder = null;`,
     "var index = 0;",
     "void Next() {",
     `if (index == value.Length) { Settle<${t}>(known, value, builder is null ? value : ${t}.Complete(builder.MoveToImmutable()), builder is not null, complete); return; }`,
@@ -146,7 +146,7 @@ export function applyArray(c: CSharpContext, node: ArrayType): string {
         "(applied, changed) => {",
         "if (changed) {",
         "if (builder is null) {",
-        `builder = ImmutableArray.CreateBuilder<${element}>(value.Length);`,
+        `builder = global::System.Collections.Immutable.ImmutableArray.CreateBuilder<${element}>(value.Length);`,
         "foreach (var original in value) builder.Add(original);",
         "}",
         "builder[position] = applied;",
@@ -201,7 +201,7 @@ export function variantStep(c: CSharpContext, node: UnionType, variant: Variant)
       ],
       "Completed variant step",
     ),
-    `private static global::TypeModeling.Domain.Unit ${variantMethod(node, variant)}(${record} variant, Traversal work, ${knownType(c, node.id)} known, Action<${t}, bool> complete) {`,
+    `private static global::TypeModeling.Domain.Unit ${variantMethod(node, variant)}(${record} variant, Traversal work, ${knownType(c, node.id)} known, global::System.Action<${t}, bool> complete) {`,
     scheduleUse(
       c,
       variant.type,

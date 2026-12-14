@@ -8,7 +8,7 @@ import { parameterValue } from "./http-parameters.js";
 import { key, quote, snake } from "./naming.js";
 
 /** Placement text of an encoded scalar `text`: a JSON string token loses its quotes, any other token stays as spelled */
-export const unquotedText = `if text.starts_with('"') { let Ok(value) = serde_json::from_str::<String>(&text) else { panic!("encoded scalar string"); }; value } else { text }`;
+export const unquotedText = `if text.starts_with('"') { let Ok(value) = serde_json::from_str::<::std::string::String>(&text) else { panic!("encoded scalar string"); }; value } else { text }`;
 
 /** RFC 6901 pointer of a top-level member
  * @param name - Member wire name
@@ -52,7 +52,7 @@ function multipartParameters(
     return `${quote(wire)} => ${read},`;
   });
   const repeated = fields.filter(({ part }) => part.repeated);
-  return `${repeated.map(({ field }) => `let mut repeated_${snake(field.name)} = Vec::new();`).join(" ")}
+  return `${repeated.map(({ field }) => `let mut repeated_${snake(field.name)} = ::std::vec::Vec::new();`).join(" ")}
     let Some(received) = form_parts(content_type, &body.unwrap_or_default()) else { return Err(form_violation("")); };
     for part in received {
         match part.name.as_str() {
@@ -110,12 +110,12 @@ export function encodedMember(ctx: RustContext, field: Field, expression: string
 export function initialHttpBody(ctx: RustContext, plan: HttpProjectionPlan): string {
   const { http, fields, raw, bodyField, otherFields } = plan;
   if (http.body.kind === "multipart")
-    return `let mut json = _Json { nodes: Vec::new(), root: 0 }; let mut parameters = std::collections::BTreeMap::new(); ${multipartParameters(ctx, plan, http.body.parts)}`;
+    return `let mut json = _Json { nodes: ::std::vec::Vec::new(), root: 0 }; let mut parameters = std::collections::BTreeMap::new(); ${multipartParameters(ctx, plan, http.body.parts)}`;
   return http.body.kind === "parameters"
     ? `let mut json = match body { Some(body) if !body.is_empty() => parse_json_bytes(&body)?, _ => _Json { nodes: vec![_JsonNode::Object(std::collections::BTreeMap::new())], root: 0 } }; let _JsonNode::Object(${fields.length > 0 ? "mut " : ""}parameters) = json.take(json.root) else { return Err(json_failure()); };`
     : raw === undefined && bodyField !== undefined
-      ? `let mut json = match body { Some(body) if !body.is_empty() => parse_json_bytes(&body)?, _ => _Json { nodes: Vec::new(), root: 0 } }; let mut parameters = std::collections::BTreeMap::new(); if !json.nodes.is_empty() { parameters.insert(${quote(bodyField.wireName)}.into(), json.root); }`
-      : `${raw === undefined || otherFields.length > 0 ? "let mut json = _Json { nodes: Vec::new(), root: 0 };" : ""} let ${fields.length > 0 || (raw !== undefined && otherFields.length > 0) ? "mut " : ""}parameters = std::collections::BTreeMap::new();`;
+      ? `let mut json = match body { Some(body) if !body.is_empty() => parse_json_bytes(&body)?, _ => _Json { nodes: ::std::vec::Vec::new(), root: 0 } }; let mut parameters = std::collections::BTreeMap::new(); if !json.nodes.is_empty() { parameters.insert(${quote(bodyField.wireName)}.into(), json.root); }`
+      : `${raw === undefined || otherFields.length > 0 ? "let mut json = _Json { nodes: ::std::vec::Vec::new(), root: 0 };" : ""} let ${fields.length > 0 || (raw !== undefined && otherFields.length > 0) ? "mut " : ""}parameters = std::collections::BTreeMap::new();`;
 }
 
 /** Input completion across the private document and raw body seam
@@ -126,8 +126,8 @@ export function initialHttpBody(ctx: RustContext, plan: HttpProjectionPlan): str
 export function decodedHttpBody(ctx: RustContext, plan: HttpProjectionPlan): string {
   const { input, raw, otherFields } = plan;
   return raw === undefined
-    ? `let root = json.nodes.len(); json.nodes.push(_JsonNode::Object(parameters)); let value = _decode_${key(input)}(&mut json, root, Binding::Http, None, 0, &mut state);`
-    : `let value = { let state = &mut state; ${otherFields.length > 0 ? "let json = &mut json; let binding = Binding::Http;" : ""} ${input.fields.map((field) => (field === raw ? rawMember(ctx, field) : decodedMember(ctx, field))).join("\n")} unknown(parameters, 0, state); _complete_${key(input)}(0, state${input.fields.map((field) => `, field_${snake(field.name)}`).join("")}) };`;
+    ? `let root = json.nodes.len(); json.nodes.push(_JsonNode::Object(parameters)); let value = _decode_${key(input)}(&mut json, root, runtime::Binding::Http, None, 0, &mut state);`
+    : `let value = { let state = &mut state; ${otherFields.length > 0 ? "let json = &mut json; let binding = runtime::Binding::Http;" : ""} ${input.fields.map((field) => (field === raw ? rawMember(ctx, field) : decodedMember(ctx, field))).join("\n")} unknown(parameters, 0, state); _complete_${key(input)}(0, state${input.fields.map((field) => `, field_${snake(field.name)}`).join("")}) };`;
 }
 
 /** Owned HTTP body encoding with raw byte preservation
@@ -151,12 +151,12 @@ export function encodedHttpBody(ctx: RustContext, plan: HttpProjectionPlan): str
             : `form.push((form_head(${wire}, "text/plain; charset=utf-8", None), bytes::Bytes::from(${unquotedText})));`,
       );
     });
-    return `let mut form = Vec::new(); ${parts.join("\n")} let (content_type, body) = form_body(form); let body = Some(body);`;
+    return `let mut form = ::std::vec::Vec::new(); ${parts.join("\n")} let (content_type, body) = form_body(form); let body = Some(body);`;
   }
   if (http.body.kind === "parameters") {
     const placed = new Set(fields.map((field) => field.name));
     const bodyFields = input.fields.filter((field) => !placed.has(field.name));
-    return `let mut body = String::from("{"); ${bodyFields.map((field) => encodedMember(ctx, field, `if body.len() > 1 { body.push(','); } body.push_str(${quote(`${JSON.stringify(field.wireName)}:`)}); body.push_str(&text);`)).join("\n")} body.push('}'); let body = Some(bytes::Bytes::from(body));`;
+    return `let mut body = ::std::string::String::from("{"); ${bodyFields.map((field) => encodedMember(ctx, field, `if body.len() > 1 { body.push(','); } body.push_str(${quote(`${JSON.stringify(field.wireName)}:`)}); body.push_str(&text);`)).join("\n")} body.push('}'); let body = Some(bytes::Bytes::from(body));`;
   }
   if (bodyField !== undefined && raw === undefined) {
     return bodyField.optional

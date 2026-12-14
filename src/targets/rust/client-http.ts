@@ -2,7 +2,7 @@ import type { HttpBinding, HttpResult } from "../../model/binding-model.js";
 import type { Operation } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
 import { complete } from "./client-complete.js";
-import { node, type RustContext } from "./context.js";
+import { node, typesCrate, type RustContext } from "./context.js";
 import { doc, quote, snake, stem } from "./naming.js";
 import { essenceOf, rawBytes } from "./media.js";
 
@@ -88,7 +88,7 @@ export function renderHttp(ctx: RustContext, operation: Operation): string {
   const multipart = binding.body.kind === "multipart";
   return `${doc(operation.description, "Deferred HTTP operation with exact result selection")}
 ${httpContract}
-pub async fn ${op}_http<T: HttpTransport>(transport: &T, input: ${input.name}, token: &CancellationToken, deadline: Option<Instant>) -> Result<Accepted<${name}Success>, OperationFailure<${name}Rejection>> {
+pub async fn ${op}_http<T: HttpTransport>(transport: &T, input: ${typesCrate(ctx)}::${input.name}, token: &CancellationToken, deadline: Option<Instant>) -> Result<Accepted<${name}Success>, OperationFailure<${name}Rejection>> {
     if token.is_cancelled() { return Err(OperationFailure::Cancelled); }
     ${
       multipart

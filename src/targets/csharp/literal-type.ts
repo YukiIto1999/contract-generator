@@ -13,7 +13,7 @@ function matches(literal: Literal): string {
     case "null":
       return "value is null";
     case "number":
-      return `value.IsInitialized && Wire.Compare(value.Text, ${quote(literal.text)}) == 0`;
+      return `value.IsInitialized && ContractRuntime::Wire.Compare(value.Text, ${quote(literal.text)}) == 0`;
     case "string":
       return `value == ${quote(literal.value)}`;
     case "boolean":
@@ -29,21 +29,21 @@ function readValue(values: readonly Literal[]): string {
   switch (values[0]!.kind) {
     case "number":
       return lines(
-        `if (element.ValueKind != JsonValueKind.Number) { c.Add(path, "literal"); return default; }`,
-        "var value = ExactDecimal.Complete(element.GetRawText());",
+        `if (element.ValueKind != global::System.Text.Json.JsonValueKind.Number) { c.Add(path, "literal"); return default; }`,
+        "var value = ContractRuntime::ExactDecimal.Complete(element.GetRawText());",
       );
     case "boolean":
       return lines(
-        `if (element.ValueKind is not JsonValueKind.True and not JsonValueKind.False) { c.Add(path, "literal"); return default; }`,
+        `if (element.ValueKind is not global::System.Text.Json.JsonValueKind.True and not global::System.Text.Json.JsonValueKind.False) { c.Add(path, "literal"); return default; }`,
         "var value = element.GetBoolean();",
       );
     case "string":
     case "null": {
       const nullable = values.some((literal) => literal.kind === "null");
       return lines(
-        `if (element.ValueKind == JsonValueKind.Null) { ${nullable ? "return default!;" : 'c.Add(path, "null"); return default!;'} }`,
-        `if (element.ValueKind != JsonValueKind.String) { c.Add(path, "literal"); return default!; }`,
-        "if (!Wire.TryString(element, c, path, out var value)) return default!;",
+        `if (element.ValueKind == global::System.Text.Json.JsonValueKind.Null) { ${nullable ? "return default!;" : 'c.Add(path, "null"); return default!;'} }`,
+        `if (element.ValueKind != global::System.Text.Json.JsonValueKind.String) { c.Add(path, "literal"); return default!; }`,
+        "if (!ContractRuntime::Wire.TryString(element, c, path, out var value)) return default!;",
       );
     }
   }
@@ -75,22 +75,22 @@ export function renderClosed(c: CSharpContext, node: LiteralType | EnumType): st
   const values = node.kind === "literal" ? [node.value] : node.members.map((m) => m.value);
   const members = lines(
     doc("Closed literal guard", ["value", "c", "path"]),
-    `internal static void Check(${t} value, ReadContext c, Wire.Path path) { if (!(${values.map(matches).join(" || ")})) c.Add(path, "literal"); }`,
+    `internal static void Check(${t} value, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path) { if (!(${values.map(matches).join(" || ")})) c.Add(path, "literal"); }`,
     doc(
       "Closed literal JSON acceptance",
       ["element", "c", "path", "binding", "encoding"],
       "Literal candidate that the caller discards when a violation was recorded",
     ),
-    `internal static ${t} Read(JsonElement element, ReadContext c, Wire.Path path, string binding, string? encoding) {`,
+    `internal static ${t} Read(global::System.Text.Json.JsonElement element, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path, string binding, string? encoding) {`,
     readValue(values),
     "Check(value, c, path); return value;",
     "}",
     doc("Literal JSON output", ["writer", "value", "binding", "encoding"]),
-    `internal static void Write(Utf8JsonWriter writer, ${t} value, string binding, string? encoding) { ${writeValue(values[0]!.kind)} }`,
+    `internal static void Write(global::System.Text.Json.Utf8JsonWriter writer, ${t} value, string binding, string? encoding) { ${writeValue(values[0]!.kind)} }`,
   );
   const create = lines(
     doc("Closed literal construction", ["value"], "Literal or positioned violation"),
-    `public static Result<Accepted<${t}>, ContractFailure> Create(${t} value) { var c = new ReadContext(); Check(value, c, ""); return c.Finish(value); }`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Create(${t} value) { var c = new ContractRuntime::ReadContext(); Check(value, c, ""); return c.Finish(value); }`,
   );
   return codecShell(c, node, members, create);
 }

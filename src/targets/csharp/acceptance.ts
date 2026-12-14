@@ -87,7 +87,7 @@ function acceptedResult(
   needs: ReadonlySet<string>,
 ): string {
   const input = inputOf(c, operation);
-  const applied = `ProviderDefaults.${applyMethod(c, input.id)}(input)`;
+  const applied = `ContractRuntime::ProviderDefaults.${applyMethod(c, input.id)}(input)`;
   if (!needs.has(input.id)) return `return c.Finish(input);`;
   if (!hasTopLevelDefault(input)) return `return c.Finish(${applied});`;
   const members = input.fields.map((field) => {
@@ -121,8 +121,8 @@ function acceptanceClass(
       [["input", "Local or decoded input"]],
       "Effective input or positioned violations",
     ),
-    `public static Result<Accepted<${effective}>, ContractFailure> Accept(${c.type(input.id)} input) {`,
-    `var c = new ReadContext(); ${c.codec(input.id)}.Check(input, c, "");`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${effective}>, ContractRuntime::ContractFailure> Accept(${c.type(input.id)} input) {`,
+    `var c = new ContractRuntime::ReadContext(); ${c.codec(input.id)}.Check(input, c, "");`,
     `if (!c.IsValid) return c.Finish<${effective}>(default!);`,
     acceptedResult(c, operation, needs),
     "}",

@@ -65,7 +65,10 @@ export function collectionParameters(
   for (const field of node.fields) {
     const array = c.node(field.type.id);
     if (!field.optional && !field.type.nullable && array.kind === "array")
-      entries.push([field.name, `IEnumerable<${c.use(array.element)}>`]);
+      entries.push([
+        field.name,
+        `global::System.Collections.Generic.IEnumerable<${c.use(array.element)}>`,
+      ]);
   }
   return new Map(entries);
 }

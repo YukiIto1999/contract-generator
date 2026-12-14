@@ -22,21 +22,21 @@ const numberKinds: Readonly<Partial<Record<ScalarKind, true>>> = {
 
 /** Rust storage of each scalar meaning without lexical retention */
 const nativeStorage: Readonly<Record<ScalarKind, string>> = {
-  string: "String",
+  string: "::std::string::String",
   boolean: "bool",
   int32: "i32",
   int64: "i64",
   uint64: "u64",
-  integer: "ExactNumber",
-  decimal: "ExactNumber",
+  integer: "runtime::ExactNumber",
+  decimal: "runtime::ExactNumber",
   float32: "f32",
   float64: "f64",
   bytes: "bytes::Bytes",
-  offsetDateTime: "String",
-  utcDateTime: "String",
-  plainDate: "String",
-  plainTime: "String",
-  duration: "String",
+  offsetDateTime: "::std::string::String",
+  utcDateTime: "::std::string::String",
+  plainDate: "::std::string::String",
+  plainTime: "::std::string::String",
+  duration: "::std::string::String",
 };
 
 /** Storage as an exact JSON number token rather than a native primitive
@@ -57,7 +57,7 @@ export function exactNumeric(type: ScalarType): boolean {
  */
 export function storage(type: ContractType): string {
   if (type.kind !== "scalar") return type.name;
-  return exactNumeric(type) ? "ExactNumber" : nativeStorage[type.scalar];
+  return exactNumeric(type) ? "runtime::ExactNumber" : nativeStorage[type.scalar];
 }
 
 /** Nullable canonical handle representation independent of field presence
@@ -67,7 +67,7 @@ export function storage(type: ContractType): string {
  */
 export function useType(ctx: RustContext, use: TypeUse): string {
   const name = node(ctx, use.id).name;
-  return use.nullable ? `Option<${name}>` : name;
+  return use.nullable ? `::std::option::Option<${name}>` : name;
 }
 
 /** Field representation retaining omission independently from null
@@ -78,7 +78,9 @@ export function useType(ctx: RustContext, use: TypeUse): string {
  */
 export function fieldType(ctx: RustContext, field: Field, effective = false): string {
   const type = useType(ctx, field.type);
-  return field.optional && !(effective && defaulted(field)) ? `Option<${type}>` : type;
+  return field.optional && !(effective && defaulted(field))
+    ? `::std::option::Option<${type}>`
+    : type;
 }
 
 /** Exact JSON literal text without numeric conversion

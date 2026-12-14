@@ -9,12 +9,9 @@ import type {
 import { CSharpContext } from "./context.js";
 import { inputOf } from "./acceptance.js";
 import { binaryBody, requestShape } from "./http-request-codec.js";
-import { Collector } from "./issue-collector.js";
+import { Collector, mixedCaseNames } from "./issue-collector.js";
 import { isJsonMediaType, name, pascal } from "./naming.js";
 import { patternReason } from "./patterns.js";
-
-/** Mixed-enumeration case identifiers that nest inside the generated hierarchy */
-const mixedCaseNames: readonly string[] = ["Text", "Number", "Flag", "Null"];
 
 /** Exact binding representation support
  * @param scalar - Resolved scalar meaning
@@ -129,10 +126,22 @@ function declareNode(collector: Collector, node: ContractType): void {
   collector.declare(node.name + "Codec", node.origin, node.id);
   if (node.kind === "union")
     for (const variant of node.variants)
-      collector.nested(variant.name, node.name, variant.origin, `${node.id}.${variant.name}`);
+      collector.nested(
+        variant.name,
+        node.name,
+        variant.origin,
+        `${node.id}.${variant.name}`,
+        `give the variant another identifier with @friendlyName, which keeps its wire tag ${JSON.stringify(variant.tag)}`,
+      );
   if (closed)
     for (const entry of mixedCaseNames)
-      collector.nested(entry, node.name, node.origin, `${node.id}.${entry}`);
+      collector.nested(
+        entry,
+        node.name,
+        node.origin,
+        `${node.id}.${entry}`,
+        "rename the enumeration",
+      );
 }
 
 /** Generated outcome codec members that would be ambiguous
@@ -208,6 +217,7 @@ function inspectOperation(c: CSharpContext, collector: Collector, operation: Ope
       operationName + (outcome.rejection ? "Rejection" : "Success"),
       outcome.origin,
       `${operation.id}.${outcome.name}`,
+      "rename the outcome variant",
     );
   inspectOutcomes(c, collector, operation);
   if (requestShape(c, operation) !== "none")

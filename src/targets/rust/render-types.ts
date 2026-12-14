@@ -69,9 +69,14 @@ export function renderTypes(ctx: RustContext): string {
 }
 
 /** Complete types crate source retaining only reachable codec support
+ *
+ * The codec vocabulary lives in the `runtime` module and reaches the crate root through a glob
+ * re-export, so a contract declaration of the same name shadows it at the root while generated
+ * code keeps addressing the vocabulary as `runtime::Name`.
  * @param declarations - Every generated declaration of the unit
  * @returns Deterministic Rust source without unused helpers
  */
 export function assembleTypes(declarations: string): string {
-  return typesPreamble + reachable(declarations, typesSupport) + declarations;
+  const [crateDoc, vocabulary] = typesPreamble.split(/(?<=^[^\n]*\n)/);
+  return `${crateDoc}/// Codec vocabulary shared by every generated declaration\n#[macro_use]\npub mod runtime {\n${vocabulary}${reachable(declarations, typesSupport)}}\npub use runtime::*;\n${declarations}`;
 }

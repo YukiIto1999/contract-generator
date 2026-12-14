@@ -15,7 +15,7 @@ export function renderObject(ctx: RustContext, type: ObjectType): string {
   const params = type.fields.map((field) => `field_${snake(field.name)}: ${fieldType(ctx, field)}`);
   const supplied = type.fields.map((field) => `, Some(field_${snake(field.name)})`).join("");
   const completeParams = type.fields
-    .map((field) => `, field_${snake(field.name)}: Option<${fieldType(ctx, field)}>`)
+    .map((field) => `, field_${snake(field.name)}: ::std::option::Option<${fieldType(ctx, field)}>`)
     .join("");
   const members = type.fields.map((field) => `${snake(field.name)}: field_${snake(field.name)}?`);
   const checks = type.fields
@@ -31,8 +31,8 @@ impl ${type.name} {
 ${type.fields.map((field) => `${docItem(`field_${snake(field.name)}`, field.description || `owned ${field.wireName} presence`)}\n`).join("")}/// - Return: complete accepted object
 /// # Errors
 /// Immediate field presence or use-site violations
-${params.length > 7 ? `${permission}\n` : ""}pub fn try_new(${params.join(", ")}) -> Result<Accepted<Self>, ValidationFailure> {
-    let mut state = State::default();
+${params.length > 7 ? `${permission}\n` : ""}pub fn try_new(${params.join(", ")}) -> ::std::result::Result<runtime::Accepted<Self>, runtime::ValidationFailure> {
+    let mut state = _State::default();
     let value = _complete_${key(type)}(0, &mut state${supplied});
     state.finish(value)
 }
@@ -43,7 +43,7 @@ ${params.length > 7 ? `${permission}\n` : ""}pub fn try_new(${params.join(", ")}
 /// - state: validation accumulator
 /// - members: supplied values or failed member decodes
 /// - Return: complete candidate or missing member failure
-${type.fields.length + 2 > 7 ? `${permission}\n` : ""}fn _complete_${key(type)}(${checks ? "path" : "_path"}: _Path, ${checks ? "state" : "_state"}: &mut State${completeParams}) -> Option<${type.name}> {
+${type.fields.length + 2 > 7 ? `${permission}\n` : ""}fn _complete_${key(type)}(${checks ? "path" : "_path"}: _Path, ${checks ? "state" : "_state"}: &mut _State${completeParams}) -> ::std::option::Option<${type.name}> {
     ${checks}
     Some(${objectValue(type, members)})
 }

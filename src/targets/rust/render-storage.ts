@@ -50,7 +50,7 @@ function renderObjectDeclaration(
 #[derive(Clone)]
 pub struct ${name}(
 /// Private immutable member ownership
-${shared ? `Option<std::sync::Arc<${data}>>` : data}
+${shared ? `::std::option::Option<std::sync::Arc<${data}>>` : data}
 );
 /// Private immediate member storage
 #[derive(Clone)]

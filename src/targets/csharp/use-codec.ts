@@ -11,7 +11,7 @@ import type { CSharpContext } from "./context.js";
 export function readUse(c: CSharpContext, use: TypeUse, element: string, path: string): string {
   const read = `${c.codec(use.id)}.Read(${element}, c, ${path}, binding, ${c.encoding(use)})`;
   return use.nullable
-    ? `(${element}.ValueKind == JsonValueKind.Null ? (${c.use(use)})null : ${read})`
+    ? `(${element}.ValueKind == global::System.Text.Json.JsonValueKind.Null ? (${c.use(use)})null : ${read})`
     : read;
 }
 
@@ -47,7 +47,7 @@ export function readIntoUse(
     ? `${c.codec(use.id)}.ReadInto(${element}, c, ${path}, binding, ${c.encoding(use)}, pending, decoded => (${complete}).Invoke(decoded));`
     : `pending.Push(() => (${complete}).Invoke(${readUse(c, { ...use, nullable: false }, element, path)}));`;
   return use.nullable
-    ? `if (${element}.ValueKind == JsonValueKind.Null) pending.Push(() => (${complete}).Invoke((${c.use(use)})null)); else { ${read} }`
+    ? `if (${element}.ValueKind == global::System.Text.Json.JsonValueKind.Null) pending.Push(() => (${complete}).Invoke((${c.use(use)})null)); else { ${read} }`
     : read;
 }
 

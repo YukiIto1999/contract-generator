@@ -57,7 +57,7 @@ function payloadDecoder(
 /// - Return: complete declared payload with diagnostics
 /// # Errors
 /// Payload contract violations
-pub fn decode_${snake(operation.name)}_${snake(outcome.name)}(value: &str, binding: Binding) -> Result<Accepted<${useType(ctx, use)}>, ValidationFailure> {
+pub fn decode_${snake(operation.name)}_${snake(outcome.name)}(value: &str, binding: runtime::Binding) -> ::std::result::Result<runtime::Accepted<${useType(ctx, use)}>, runtime::ValidationFailure> {
     let mut json = parse_json(value)?;
     let root = json.root;
     _decode_${snake(operation.name)}_${snake(outcome.name)}_payload(&mut json, root, binding)
@@ -68,8 +68,8 @@ pub fn decode_${snake(operation.name)}_${snake(outcome.name)}(value: &str, bindi
 /// - value: payload node
 /// - binding: selected wire interpretation
 /// - Return: completed payload
-fn _decode_${snake(operation.name)}_${snake(outcome.name)}_payload(json: &mut _Json, value: usize, binding: Binding) -> Result<Accepted<${useType(ctx, use)}>, ValidationFailure> {
-    let mut state = State::default();
+fn _decode_${snake(operation.name)}_${snake(outcome.name)}_payload(json: &mut _Json, value: usize, binding: runtime::Binding) -> ::std::result::Result<runtime::Accepted<${useType(ctx, use)}>, runtime::ValidationFailure> {
+    let mut state = _State::default();
     let decoded = { let state = &mut state; ${decodeUse(ctx, use, "value", "0")} };
     ${checks === "" ? "" : `if let Some(decoded) = &decoded { let state = &mut state; ${checks} }`}
     state.finish(decoded)
@@ -109,7 +109,7 @@ pub fn assert_${op}_${out}(${checks === "" ? "_value" : "value"}: &${useType(ctx
 /// - Return: exact selected wire payload
 /// # Panics
 /// A payload violating its primitive or use-site restrictions
-pub fn encode_${op}_${out}(value: &${useType(ctx, use)}, binding: Binding) -> String {
+pub fn encode_${op}_${out}(value: &${useType(ctx, use)}, binding: runtime::Binding) -> ::std::string::String {
     assert_${op}_${out}(value);
     ${encodeUse(ctx, use, "value")}
 }`;
@@ -145,7 +145,7 @@ function rawFunctions(
 /// - Return: accepted payload
 /// # Errors
 /// Binary payload constraints
-pub fn decode_${op}_${out}_bytes(value: bytes::Bytes) -> Result<Accepted<${useType(ctx, use)}>, ValidationFailure> {
+pub fn decode_${op}_${out}_bytes(value: bytes::Bytes) -> ::std::result::Result<runtime::Accepted<${useType(ctx, use)}>, runtime::ValidationFailure> {
     ${role === undefined ? "" : `let value = ${role}(value);`}
     ${finished(checks, "Some(value)")}
 }
@@ -199,7 +199,7 @@ function ipcEncoder(operation: Operation): string {
     const body =
       outcome.type === undefined
         ? `${quote(`${prefix}}`)}.to_owned()`
-        : `{ let mut text = ${quote(`${prefix},"body":`)}.to_owned(); text.push_str(&encode_${op}_${snake(outcome.name)}(&value, Binding::Ipc)); text.push('}'); text }`;
+        : `{ let mut text = ${quote(`${prefix},"body":`)}.to_owned(); text.push_str(&encode_${op}_${snake(outcome.name)}(&value, runtime::Binding::Ipc)); text.push('}'); text }`;
     return `${outcome.rejection ? "Err" : "Ok"}(${variant}${outcome.type === undefined ? "" : "(value)"}) => ${body},`;
   });
   return `
@@ -209,7 +209,7 @@ function ipcEncoder(operation: Operation): string {
 /// - Return: complete owned UTF-8 JSON envelope
 /// # Panics
 /// An adapter payload violating its declared restrictions
-pub fn encode_${op}_ipc_result(result: Result<${name}Success, ${name}Rejection>) -> String {
+pub fn encode_${op}_ipc_result(result: ::std::result::Result<${name}Success, ${name}Rejection>) -> ::std::string::String {
     match result { ${encode.join("\n")} }
 }`;
 }
@@ -229,8 +229,8 @@ function ipcDecoder(operation: Operation): string {
     const body =
       outcome.type === undefined
         ? 'assert!(body.is_none(), "a void IPC result must omit its body");'
-        : `let Some(body) = body else { panic!("a payload IPC result requires a body even for null"); }; let Ok(mut accepted) = _decode_${op}_${snake(outcome.name)}_payload(&mut json, body, Binding::Ipc) else { panic!("response payload violates the selected declared result"); }; accepted.diagnostics.extend(diagnostics); let diagnostics = accepted.diagnostics;`;
-    return `${quote(mapping.tag)} => { ${body} ${outcome.rejection ? "Err" : "Ok"}(Accepted { value: ${variant}${outcome.type === undefined ? "" : "(accepted.value)"}, diagnostics }) },`;
+        : `let Some(body) = body else { panic!("a payload IPC result requires a body even for null"); }; let Ok(mut accepted) = _decode_${op}_${snake(outcome.name)}_payload(&mut json, body, runtime::Binding::Ipc) else { panic!("response payload violates the selected declared result"); }; accepted.diagnostics.extend(diagnostics); let diagnostics = accepted.diagnostics;`;
+    return `${quote(mapping.tag)} => { ${body} ${outcome.rejection ? "Err" : "Ok"}(runtime::Accepted { value: ${variant}${outcome.type === undefined ? "" : "(accepted.value)"}, diagnostics }) },`;
   });
   return `
 /// Complete IPC result envelope decoding
@@ -241,13 +241,13 @@ function ipcDecoder(operation: Operation): string {
 /// Declared operation rejection
 /// # Panics
 /// Invalid result envelope or payload
-pub fn decode_${op}_ipc_result(text: &str) -> Result<Accepted<${name}Success>, Accepted<${name}Rejection>> {
+pub fn decode_${op}_ipc_result(text: &str) -> ::std::result::Result<runtime::Accepted<${name}Success>, runtime::Accepted<${name}Rejection>> {
     let Ok(mut json) = parse_json(text) else { panic!("an IPC result must be JSON"); };
     let _JsonNode::Object(mut envelope) = json.take(json.root) else { panic!("an IPC result envelope must be an object"); };
     let Some(tag) = envelope.remove("tag") else { panic!("an IPC result tag must be present"); };
     let _JsonNode::String(tag) = json.take(tag) else { panic!("an IPC result tag must be a string"); };
     let body = envelope.remove("body");
-    let diagnostics: Vec<Diagnostic> = envelope.into_keys().map(|key| Diagnostic { path: String::new(), key }).collect();
+    let diagnostics: ::std::vec::Vec<runtime::Diagnostic> = envelope.into_keys().map(|key| runtime::Diagnostic { path: ::std::string::String::new(), key }).collect();
     match tag.as_str() { ${decode.join("\n")} _ => panic!("an IPC result tag is not declared") }
 }
 `;

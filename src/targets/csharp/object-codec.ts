@@ -36,14 +36,14 @@ function createMembers(c: CSharpContext, node: ObjectType, plans: readonly Field
   const names = plans.map((p) => `f${p.index}`).join(", ");
   return lines(
     doc("Constrained object construction", fieldDocs(node), "Object or positioned violations"),
-    `public static Result<Accepted<${t}>, ContractFailure> Create(${parameterList(c, node)}) => CreateCore(${node.fields.map((f) => name(f.name)).join(", ")});`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Create(${parameterList(c, node)}) => CreateCore(${node.fields.map((f) => name(f.name)).join(", ")});`,
     doc(
       "Single immutable graph validation",
       positionalDocs(plans),
       "Immutable object or positioned violations",
     ),
-    `private static Result<Accepted<${t}>, ContractFailure> CreateCore(${parameters}) {`,
-    "var c = new ReadContext();",
+    `private static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> CreateCore(${parameters}) {`,
+    "var c = new ContractRuntime::ReadContext();",
     ...plans.map((plan) => memberCheck(plan, `f${plan.index}`, false)),
     `return c.Finish(c.IsValid ? ${t}.Complete(${names}) : default!);`,
     "}",
@@ -76,14 +76,14 @@ function ownedMembers(c: CSharpContext, node: ObjectType, plans: readonly FieldP
       fieldDocs(node),
       "Immutable object or positioned violations",
     ),
-    `public static Result<Accepted<${t}>, ContractFailure> Create(${parameterList(c, node, replace)}) => CreateOwnedCore(${node.fields.map((f) => name(f.name)).join(", ")});`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Create(${parameterList(c, node, replace)}) => CreateOwnedCore(${node.fields.map((f) => name(f.name)).join(", ")});`,
     doc(
       "Single validation after mutable storage ownership",
       positionalDocs(plans),
       "Immutable object or positioned violations",
     ),
-    `private static Result<Accepted<${t}>, ContractFailure> CreateOwnedCore(${parameters.join(", ")}) {`,
-    "var c = new ReadContext();",
+    `private static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> CreateOwnedCore(${parameters.join(", ")}) {`,
+    "var c = new ContractRuntime::ReadContext();",
     ...plans
       .filter(owns)
       .map(
@@ -103,14 +103,16 @@ function ownedMembers(c: CSharpContext, node: ObjectType, plans: readonly FieldP
  */
 function readCase(c: CSharpContext, plan: FieldPlan): string {
   const { field, index } = plan;
-  const pointer = `Wire.At(path, ${quote(field.wireName)})`;
-  const present = field.optional ? `Presence<${c.use(field.type)}>.Present(decoded)` : "decoded";
+  const pointer = `ContractRuntime::Wire.At(path, ${quote(field.wireName)})`;
+  const present = field.optional
+    ? `ContractRuntime::Presence<${c.use(field.type)}>.Present(decoded)`
+    : "decoded";
   const verify = plan.check.call("decoded", "childPath", true);
   return lines(
     `case ${quote(field.wireName)}: {`,
     !field.optional && `seen${index} = true;`,
     `var childPath = ${pointer}; int before = c.ViolationCount;`,
-    `Action<${c.use(field.type)}> acceptChild = decoded => {`,
+    `global::System.Action<${c.use(field.type)}> acceptChild = decoded => {`,
     verify && `if (c.ViolationCount == before) { ${verify} }`,
     `f${index} = ${present}; pending.Push(Next);`,
     "};",
@@ -138,15 +140,15 @@ function readMember(c: CSharpContext, node: ObjectType, plans: readonly FieldPla
       ["pending", "Traversal work stack"],
       ["complete", "Completed candidate receiver"],
     ]),
-    `internal static void ReadInto(JsonElement element, ReadContext c, Wire.Path path, string binding, string? encoding, global::System.Collections.Generic.Stack<Action> pending, Action<${t}> complete) => pending.Push(() => {`,
-    `if (element.ValueKind != JsonValueKind.Object) { c.Add(path, element.ValueKind == JsonValueKind.Null ? "null" : "type"); complete(default!); return; }`,
+    `internal static void ReadInto(global::System.Text.Json.JsonElement element, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path, string binding, string? encoding, global::System.Collections.Generic.Stack<global::System.Action> pending, global::System.Action<${t}> complete) => pending.Push(() => {`,
+    `if (element.ValueKind != global::System.Text.Json.JsonValueKind.Object) { c.Add(path, element.ValueKind == global::System.Text.Json.JsonValueKind.Null ? "null" : "type"); complete(default!); return; }`,
     "int beforeObject = c.ViolationCount;",
     ...plans.map((p) => `${c.field(p.field)} f${p.index} = default!;`),
     ...plans.filter((p) => !p.field.optional).map((p) => `bool seen${p.index} = false;`),
     "var properties = element.EnumerateObject();",
     "void Next() {",
     "while (properties.MoveNext()) { var property = properties.Current;",
-    "if (!Wire.TryName(property, c, path, out var propertyName)) continue;",
+    "if (!ContractRuntime::Wire.TryName(property, c, path, out var propertyName)) continue;",
     "switch (propertyName) {",
     ...plans.map((plan) => readCase(c, plan)),
     "default: c.Unknown(path, propertyName); break;",
@@ -154,7 +156,8 @@ function readMember(c: CSharpContext, node: ObjectType, plans: readonly FieldPla
     ...plans
       .filter((p) => !p.field.optional)
       .map(
-        (p) => `if (!seen${p.index}) c.Add(Wire.At(path, ${quote(p.field.wireName)}), "required");`,
+        (p) =>
+          `if (!seen${p.index}) c.Add(ContractRuntime::Wire.At(path, ${quote(p.field.wireName)}), "required");`,
       ),
     `complete(c.ViolationCount == beforeObject ? ${t}.Complete(${plans.map((p) => `f${p.index}`).join(", ")}) : default!);`,
     "}",
@@ -191,7 +194,7 @@ function writeMember(c: CSharpContext, node: ObjectType, plans: readonly FieldPl
       "encoding",
       ["pending", "Traversal work stack"],
     ]),
-    `internal static void WriteInto(Utf8JsonWriter writer, ${c.type(node.id)} value, string binding, string? encoding, global::System.Collections.Generic.Stack<Action> pending) => pending.Push(() => {`,
+    `internal static void WriteInto(global::System.Text.Json.Utf8JsonWriter writer, ${c.type(node.id)} value, string binding, string? encoding, global::System.Collections.Generic.Stack<global::System.Action> pending) => pending.Push(() => {`,
     "writer.WriteStartObject(); int field = 0;",
     "void Next() { switch (field++) {",
     ...plans.map((plan, index) => `case ${index}: { ${writeCase(c, node, plan)} return; }`),
@@ -217,7 +220,7 @@ export function objectCodec(
   const members = lines(
     ...plans.map((plan) => plan.check.declaration),
     doc("Immutable object guard", ["value", "c", "path"]),
-    `internal static void Check(${t} value, ReadContext c, Wire.Path path) { if (value is null) c.Add(path, "null"); }`,
+    `internal static void Check(${t} value, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path) { if (value is null) c.Add(path, "null"); }`,
     readMember(c, node, plans),
     writeMember(c, node, plans),
   );

@@ -121,7 +121,7 @@ function numericChecks(): readonly Check[] {
     [
       "declarations-named-like-infrastructure-are-escaped-and-reachable",
       () => {
-        assert.equal(C.$Codec.create({ value: "escaped contract name" }).isOk(), true);
+        assert.equal(C.Codec.create({ value: "escaped contract name" }).isOk(), true);
         assert.equal(C.$ChooseSuccess.create({ value: "escaped operation suffix" }).isOk(), true);
       },
     ],

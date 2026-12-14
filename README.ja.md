@@ -85,24 +85,24 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 操作は `@outcomes` を付けた名前付きの union を返し、payload の model に `@error` を付けると、その結果は宣言した拒否になる。
 成功の結果は 2xx の status に、宣言した拒否は 4xx か 5xx の status に対応付ける。
 
-| decorator                                                 | 意味                                                                                               |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `@distinct`                                               | その scalar を独立した役割にする                                                                   |
-| `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する        |
-| `@constant`                                               | その model を型ではなく、継承元の model の名前付きの値として公開する                               |
-| `@friendlyName(name, ...)`                                | TypeSpec の decorator で、`@friendlyName("{name}Page", T)` のように template の実体に名前を付ける  |
-| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                             |
-| `@outcomes`                                               | その union は操作の結果の一覧である                                                                |
-| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                   |
-| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                    |
-| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く      |
-| `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                    |
-| `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ |
-| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                         |
-| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                 |
-| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                        |
-| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                            |
-| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                  |
+| decorator                                                 | 意味                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `@distinct`                                               | その scalar を独立した役割にする                                                                        |
+| `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する             |
+| `@constant`                                               | その model を型ではなく、継承元の model の名前付きの値として公開する                                    |
+| `@friendlyName(name, ...)`                                | TypeSpec の decorator で、template の実体や union の variant の case に、wire の tag と別の名前を付ける |
+| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                                  |
+| `@outcomes`                                               | その union は操作の結果の一覧である                                                                     |
+| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                        |
+| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                         |
+| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く           |
+| `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                         |
+| `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ      |
+| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                              |
+| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                      |
+| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                             |
+| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                                 |
+| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                       |
 
 `Page<Item>` のような model template の実体は、それぞれ独立した名前付きの宣言と codec として生成される。
 `@friendlyName` がなければ、名前は `PageItem` のように template と引数の名前をつないだものになる。
@@ -110,6 +110,14 @@ template に `@generic` を付けると、TypeScript は template を `Page<T>` 
 この generic な型は codec を持たないので、decode は実体の codec で行う。
 C# と Rust の型は nominal なので、実体だけを生成する。
 `@generic` の field は template parameter、名前付きの宣言、それらの配列、それらの一つと `null` の union のいずれかでなければならず、それ以外の field は emitter が宣言の位置で報告する。
+
+discriminated union の variant の case は tag から名付けられる。
+たとえば `MatchPolicy` の `value` variant は、case `Value`、Rust の `MatchPolicyCase::Value`、TypeScript の型 `MatchPolicyValueVariant` になる。
+variant に `@friendlyName("Literal")` を付けると、wire の tag は `value` のまま、どの言語でも case の名前が `Literal` になる。
+case の名前が生成した member とぶつかると emitter が variant の位置で報告するので、そのときに使う。
+
+`Violation`、`Accepted`、`Result`、`State`、`Handler` のように生成した支援コードが使う名前でも、契約の宣言は契約の名前のまま公開される。
+そのとき支援コードがどこへ移るかと、予約として残る少数の名前は、後の言語ごとの節に書く。
 
 `@distinct` を付けた scalar は、TypeScript では brand 付きの型、C# では独自の struct、Rust では newtype の struct になるので、同じ表現を持つ二つの識別子を取り違えられない。
 その値は scalar の `create` か `decode` でしか作れず、どちらも宣言した制約を検証する。
@@ -247,6 +255,10 @@ pattern のない module は RE2JS を import しない。
 生成器も pattern の事前検査と定数の検証に RE2JS を使う。
 `@eslint-community/regexpp` 4.12.3 は生成器だけが使う parser の依存であり、生成コードは import しない。
 
+`Violation` や `Accepted` のように `contract.ts` の支援コードと同じ名前の契約の宣言は、その名前のまま export される。
+代わりに支援コードの宣言が `$Violation`、`$Accepted<T>` のように `$` を前に付けた名前で export される。
+`Error`、`Map`、`String` のように生成コードが使う JavaScript の global と同じ名前の宣言と、`AcceptedInput`、`Success`、`Rejection` で終わる名前の宣言は、宣言の方に `$` が付く。
+
 ### C#
 
 生成する project は、[TypeModeling `v0.4.2`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.2) と [EffectSystem `v0.5.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.5.0) の source を参照する。
@@ -320,6 +332,9 @@ codec の内部に型を置くため、契約の最上位名に新しい除外�
 構造体の default 値は無効であり、factory が呼び出し側の collection をコピーして要素を検証する。
 object、配列、union、provider default の走査には private な作業 stack を使い、契約上の深さ制限を設けない。
 既定値を適用した後も子の共有を保ち、値が等しくても別の子は統合せず、変更のない子は再利用する。
+支援コードの型 `Accepted<T>`、`Violation`、`UnknownProperty`、`ContractFailure`、`Presence<T>`、`ExactDecimal`、`CommunicationFailure` は、`<Namespace>.Provider` と `<Namespace>.Client` に並ぶ namespace `<Namespace>.Runtime` にあり、`using <Namespace>.Runtime;` で取り込む。
+生成する project は `ImplicitUsings` を無効にし、framework と支援コードの名前をすべて修飾するので、契約の宣言は `Runtime`、`Provider`、`Client` 以外のどの名前も使える。
+union の case が `Value`、`Create`、`Equals` などその record の member や、union 自身と同じ名前になると、emitter が variant の位置で報告するので、`@friendlyName` で別の名前を付ける。
 object と provider の受理済み model は、再帰的な等価性や `with` による複製を持つ record ではなく、get-only property を持つ sealed class であり、等価性は参照で決まる。
 配列の値は、不変な内部 storage の同一性で比較する。
 union と outcome の record は網羅できる case を保つが、複合 payload の比較・hash・文字列化では object graph を再帰的にたどらない。
@@ -342,6 +357,10 @@ Tauri command は汎用の JSON DOM ではなく文字列を受け取り、frame
 生成した Rust README は、宣言の graph から求めた `recursion_limit` を consumer の各 crate root に指定する。
 この compiler の許容量は実行時の JSON の深さとは別であり、依存先から継承されない。
 生成型を所有する独立した binary や結合 test の root にも指定する。
+types crate は codec の語彙 `Accepted`、`Binding`、`Diagnostic`、`ExactNumber`、`ValidationFailure`、`Violation` を `runtime` module に置き、crate root で `pub use runtime::*` として再公開する。
+同じ名前の契約の宣言はこの glob による再公開より優先されるので、`<prefix>_types::Violation` は契約の宣言、`<prefix>_types::runtime::Violation` は codec の型を指す。
+生成コードは標準 library を `::std` の path で参照するので、契約の宣言は `runtime`、`Self`、`Some`、`None`、`Ok`、`Err` 以外のどの名前も使える。
+provider と client の crate は従来どおり transport crate を再公開し、`Instant` や `CommunicationFailure` のように transport の型と同じ名前の契約の宣言には `<prefix>_types` から届く。
 manifest は architecture-standard の lint を持ち、Rust 1.94.0 以降の互換性のある compiler を要求する。
 サポートの下限は固定した native 受入環境に合わせている。
 edition の下限は、その compiler での動作を確認した値ではないため、サポートの下限にしない。

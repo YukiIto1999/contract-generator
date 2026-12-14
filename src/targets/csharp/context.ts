@@ -117,7 +117,7 @@ export class CSharpContext {
    */
   storage(scalar: ScalarType): string {
     if (this.preservesLexical(scalar) && lexicalNumeric[scalar.scalar] === true)
-      return "ExactDecimal";
+      return "ContractRuntime::ExactDecimal";
     switch (scalar.scalar) {
       case "boolean":
         return "bool";
@@ -129,13 +129,13 @@ export class CSharpContext {
         return "ulong";
       case "integer":
       case "decimal":
-        return "ExactDecimal";
+        return "ContractRuntime::ExactDecimal";
       case "float32":
         return "float";
       case "float64":
         return "double";
       case "bytes":
-        return "ImmutableArray<byte>";
+        return "global::System.Collections.Immutable.ImmutableArray<byte>";
       case "string":
       case "offsetDateTime":
       case "utcDateTime":
@@ -169,7 +169,7 @@ export class CSharpContext {
       case "boolean":
         return "bool";
       case "number":
-        return "ExactDecimal";
+        return "ContractRuntime::ExactDecimal";
       case "string":
       case "null":
         return "string";
@@ -245,7 +245,9 @@ export class CSharpContext {
    */
   field(field: Field, effective = false): string {
     const t = this.use(field.type);
-    return field.optional && !(effective && field.default !== undefined) ? `Presence<${t}>` : t;
+    return field.optional && !(effective && field.default !== undefined)
+      ? `ContractRuntime::Presence<${t}>`
+      : t;
   }
 
   /** Codec declaration identifier

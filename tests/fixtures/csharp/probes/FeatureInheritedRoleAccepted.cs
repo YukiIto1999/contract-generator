@@ -1,4 +1,5 @@
 using Features;
+using Features.Runtime;
 using TypeModeling.Domain;
 
 /// <summary>A narrowed scalar keeps the ancestor's nominal role</summary>

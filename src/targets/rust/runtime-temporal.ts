@@ -8,7 +8,7 @@ export const temporalSupport: readonly Support[] = [
 ///
 /// - text: four-digit Gregorian date
 /// - Return: date validity
-fn valid_date(text: &str) -> bool {
+pub(crate) fn valid_date(text: &str) -> bool {
     if text.len() != 10 || !text.is_ascii() { return false; }
     let Ok(year) = text[0..4].parse::<u32>() else { return false; };
     let Ok(month) = text[5..7].parse::<usize>() else { return false; };
@@ -27,7 +27,7 @@ fn valid_date(text: &str) -> bool {
 /// - month: one-based month
 /// - day: one-based day
 /// - Return: Unix-relative day index
-fn civil_days(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn civil_days(year: i64, month: i64, day: i64) -> i64 {
     let year = year - i64::from(month <= 2);
     let era = year.div_euclid(400);
     let within = year - era * 400;
@@ -42,7 +42,7 @@ fn civil_days(year: i64, month: i64, day: i64) -> i64 {
 ///
 /// - text: lexically valid offset date-time
 /// - Return: ordinary second or valid leap-second placement
-fn valid_leap_second(text: &str) -> bool {
+pub(crate) fn valid_leap_second(text: &str) -> bool {
     let field = |range: std::ops::Range<usize>| text[range].parse::<i64>().unwrap_or(-1);
     if field(17..19) != 60 { return true; }
     let suffix = &text[text.len() - 6..];
@@ -61,7 +61,7 @@ fn valid_leap_second(text: &str) -> bool {
 ///
 /// - text: source spelling
 /// - Return: whether the text is a nonempty date-time duration or a week count
-fn valid_duration(text: &str) -> bool {
+pub(crate) fn valid_duration(text: &str) -> bool {
     let week = pattern!(r"^P[0-9]+W$").is_match(text);
     let designators = pattern!(r"^-?P(?:[0-9]+Y)?(?:[0-9]+M)?(?:[0-9]+D)?(?:T(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+(?:\.[0-9]+)?S)?)?$").is_match(text);
     week || (designators && !text.ends_with(['P', 'T']))
@@ -75,7 +75,7 @@ fn valid_duration(text: &str) -> bool {
 /// - text: source spelling
 /// - kind: normalized temporal scalar
 /// - Return: full-profile lexical validity
-fn temporal(text: &str, kind: &str) -> bool {
+pub(crate) fn temporal(text: &str, kind: &str) -> bool {
     match kind {
         "plainDate" => valid_date(text),
         "plainTime" => pattern!(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?$").is_match(text),

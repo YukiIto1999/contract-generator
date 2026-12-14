@@ -7,7 +7,7 @@ import { integerDomain } from "./scalar-checks.js";
  * @returns Statements that record the kind violation and abandon the candidate
  */
 function reject(): string {
-  return `c.Add(path, element.ValueKind == JsonValueKind.Null ? "null" : "type"); return default!;`;
+  return `c.Add(path, element.ValueKind == global::System.Text.Json.JsonValueKind.Null ? "null" : "type"); return default!;`;
 }
 
 /** Reader of a text-represented scalar
@@ -15,8 +15,8 @@ function reject(): string {
  */
 function readText(): string {
   return lines(
-    `if (element.ValueKind != JsonValueKind.String) { ${reject()} }`,
-    "if (!Wire.TryString(element, c, path, out var value)) return default!;",
+    `if (element.ValueKind != global::System.Text.Json.JsonValueKind.String) { ${reject()} }`,
+    "if (!ContractRuntime::Wire.TryString(element, c, path, out var value)) return default!;",
   );
 }
 
@@ -27,12 +27,12 @@ function readBoolean(): string {
   return lines(
     "bool value;",
     `if (encoding == "string") {`,
-    `if (element.ValueKind != JsonValueKind.String) { ${reject()} }`,
-    "if (!Wire.TryString(element, c, path, out var text)) return default!;",
+    `if (element.ValueKind != global::System.Text.Json.JsonValueKind.String) { ${reject()} }`,
+    "if (!ContractRuntime::Wire.TryString(element, c, path, out var text)) return default!;",
     `if (text is not "true" and not "false") { c.Add(path, "format"); return default!; }`,
     `value = text == "true";`,
     "} else {",
-    `if (element.ValueKind is not JsonValueKind.True and not JsonValueKind.False) { ${reject()} }`,
+    `if (element.ValueKind is not global::System.Text.Json.JsonValueKind.True and not global::System.Text.Json.JsonValueKind.False) { ${reject()} }`,
     "value = element.GetBoolean();",
     "}",
   );
@@ -43,9 +43,9 @@ function readBoolean(): string {
  */
 function readBytes(): string {
   return lines(
-    `if (element.ValueKind != JsonValueKind.String) { ${reject()} }`,
-    "if (!Wire.TryString(element, c, path, out var encodedBytes)) return default;",
-    `if (!Wire.Bytes(encodedBytes, encoding == "base64url", out var value)) { c.Add(path, "format"); return default; }`,
+    `if (element.ValueKind != global::System.Text.Json.JsonValueKind.String) { ${reject()} }`,
+    "if (!ContractRuntime::Wire.TryString(element, c, path, out var encodedBytes)) return default;",
+    `if (!ContractRuntime::Wire.Bytes(encodedBytes, encoding == "base64url", out var value)) { c.Add(path, "format"); return default; }`,
   );
 }
 
@@ -54,9 +54,9 @@ function readBytes(): string {
  */
 function readNumberToken(): string {
   return lines(
-    `if (encoding == "string" ? element.ValueKind != JsonValueKind.String : element.ValueKind != JsonValueKind.Number) { ${reject()} }`,
+    `if (encoding == "string" ? element.ValueKind != global::System.Text.Json.JsonValueKind.String : element.ValueKind != global::System.Text.Json.JsonValueKind.Number) { ${reject()} }`,
     "string text;",
-    "if (element.ValueKind == JsonValueKind.String) { if (!Wire.TryString(element, c, path, out text)) return default!; } else text = element.GetRawText();",
+    "if (element.ValueKind == global::System.Text.Json.JsonValueKind.String) { if (!ContractRuntime::Wire.TryString(element, c, path, out text)) return default!; } else text = element.GetRawText();",
   );
 }
 
@@ -68,10 +68,10 @@ function readNumberToken(): string {
 function readStandardInteger(storage: string, domain: readonly [string, string]): string {
   return lines(
     readNumberToken(),
-    `if (!Wire.NumberPattern.IsMatch(text) || !Wire.IsInteger(text)) { c.Add(path, "format"); return default!; }`,
-    `if (Wire.Compare(text, ${quote(domain[0])}) < 0) { c.Add(path, "minimum"); return default!; }`,
-    `if (Wire.Compare(text, ${quote(domain[1])}) > 0) { c.Add(path, "maximum"); return default!; }`,
-    `if (!Wire.TryInteger(text, out var integer)) { c.Add(path, "format"); return default!; }`,
+    `if (!ContractRuntime::Wire.NumberPattern.IsMatch(text) || !ContractRuntime::Wire.IsInteger(text)) { c.Add(path, "format"); return default!; }`,
+    `if (ContractRuntime::Wire.Compare(text, ${quote(domain[0])}) < 0) { c.Add(path, "minimum"); return default!; }`,
+    `if (ContractRuntime::Wire.Compare(text, ${quote(domain[1])}) > 0) { c.Add(path, "maximum"); return default!; }`,
+    `if (!ContractRuntime::Wire.TryInteger(text, out var integer)) { c.Add(path, "format"); return default!; }`,
     `${storage} value = (${storage})integer;`,
   );
 }
@@ -81,14 +81,14 @@ function readStandardInteger(storage: string, domain: readonly [string, string])
  * @returns Statements that bind `value`
  */
 function readNumber(storage: string): string {
-  const exact = storage === "ExactDecimal";
+  const exact = storage === "ContractRuntime::ExactDecimal";
   const parse = exact
-    ? "Wire.NumberPattern.IsMatch(text)"
-    : `${storage}.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)`;
+    ? "ContractRuntime::Wire.NumberPattern.IsMatch(text)"
+    : `${storage}.TryParse(text, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var parsed)`;
   return lines(
     readNumberToken(),
     `if (!(${parse})) { c.Add(path, "format"); return default!; }`,
-    `${storage} value = ${exact ? "ExactDecimal.Complete(text)" : "parsed"};`,
+    `${storage} value = ${exact ? "ContractRuntime::ExactDecimal.Complete(text)" : "parsed"};`,
   );
 }
 
@@ -103,7 +103,7 @@ export function scalarRead(c: CSharpContext, node: ScalarType): string {
   if (node.scalar === "boolean") return readBoolean();
   if (node.scalar === "bytes") return readBytes();
   const domain = integerDomain(node.scalar);
-  if (domain !== undefined && storage !== "ExactDecimal")
+  if (domain !== undefined && storage !== "ContractRuntime::ExactDecimal")
     return readStandardInteger(storage, domain);
   return readNumber(storage);
 }

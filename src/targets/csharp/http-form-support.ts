@@ -9,18 +9,18 @@ internal static partial class HttpWire
     /// <param name="parts">Declared part kind by part name: text, token, json, file or files</param>
     /// <param name="document">JSON object of the parts; an undeclared part becomes a null member</param>
     /// <returns>Pointer of a duplicated or malformed part, the empty pointer for a malformed form, or null when the form is read</returns>
-    internal static string? FormDocument(byte[] body, string? contentType, IReadOnlyDictionary<string, string> parts, out string document)
+    internal static string? FormDocument(byte[] body, string? contentType, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts, out string document)
     {
         document = "";
         string? boundary = FormBoundary(contentType);
         if (boundary is null) return "";
-        byte[] delimiter = Encoding.ASCII.GetBytes("\r\n--" + boundary);
-        ReadOnlySpan<byte> span = body;
+        byte[] delimiter = global::System.Text.Encoding.ASCII.GetBytes("\r\n--" + boundary);
+        global::System.ReadOnlySpan<byte> span = body;
         if (!span.StartsWith(delimiter.AsSpan(2))) return "";
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var files = new Dictionary<string, List<(string Type, string? Filename, byte[] Contents)>>(StringComparer.Ordinal);
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        var seen = new global::System.Collections.Generic.HashSet<string>(global::System.StringComparer.Ordinal);
+        var files = new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<(string Type, string? Filename, byte[] Contents)>>(global::System.StringComparer.Ordinal);
+        using var stream = new global::System.IO.MemoryStream();
+        using (var writer = new global::System.Text.Json.Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
             int at = delimiter.Length - 2;
@@ -55,7 +55,7 @@ internal static partial class HttpWire
                         default: writer.WriteNullValue(); break;
                     }
                 }
-                catch (Exception exception) when (exception is JsonException or ArgumentException) { return pointer; }
+                catch (global::System.Exception exception) when (exception is global::System.Text.Json.JsonException or global::System.ArgumentException) { return pointer; }
             }
             foreach (var (member, list) in files)
             {
@@ -66,7 +66,7 @@ internal static partial class HttpWire
             }
             writer.WriteEndObject();
         }
-        document = Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
+        document = global::System.Text.Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
         return null;
     }
     /// <summary>Private file object of one file part</summary>
@@ -74,7 +74,7 @@ internal static partial class HttpWire
     /// <param name="type">Part Content-Type, text/plain when the part declares none</param>
     /// <param name="filename">Content-Disposition filename, or null when absent</param>
     /// <param name="contents">Part body</param>
-    private static void WriteFile(Utf8JsonWriter writer, string type, string? filename, ReadOnlySpan<byte> contents)
+    private static void WriteFile(global::System.Text.Json.Utf8JsonWriter writer, string type, string? filename, global::System.ReadOnlySpan<byte> contents)
     {
         writer.WriteStartObject();
         writer.WriteString("contentType", type);
@@ -91,7 +91,7 @@ internal static partial class HttpWire
         foreach (var parameter in contentType.Split(';').Skip(1))
         {
             int equals = parameter.IndexOf('=');
-            if (equals < 0 || !parameter[..equals].Trim().Equals("boundary", StringComparison.OrdinalIgnoreCase)) continue;
+            if (equals < 0 || !parameter[..equals].Trim().Equals("boundary", global::System.StringComparison.OrdinalIgnoreCase)) continue;
             string raw = parameter[(equals + 1)..].Trim();
             string value = raw.Length >= 2 && raw[0] == '"' && raw[^1] == '"' ? raw[1..^1] : raw;
             return value.Length is > 0 and <= 70 && !value.EndsWith(' ') && value.All(c => char.IsAsciiLetterOrDigit(c) || "'()+_,-./:=? ".Contains(c)) ? value : null;
@@ -113,13 +113,13 @@ internal static partial class HttpWire
             int colon = line.IndexOf(':');
             if (colon <= 0) return false;
             string key = line[..colon].Trim(), value = line[(colon + 1)..].Trim();
-            if (key.Equals("content-disposition", StringComparison.OrdinalIgnoreCase)) { if (disposition is not null) return false; disposition = value; }
-            else if (key.Equals("content-type", StringComparison.OrdinalIgnoreCase)) { if (type is not null) return false; type = value; }
+            if (key.Equals("content-disposition", global::System.StringComparison.OrdinalIgnoreCase)) { if (disposition is not null) return false; disposition = value; }
+            else if (key.Equals("content-type", global::System.StringComparison.OrdinalIgnoreCase)) { if (type is not null) return false; type = value; }
         }
         if (disposition is null) return false;
         int semicolon = disposition.IndexOf(';');
-        if (semicolon < 0 || !disposition[..semicolon].Trim().Equals("form-data", StringComparison.OrdinalIgnoreCase)) return false;
-        var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (semicolon < 0 || !disposition[..semicolon].Trim().Equals("form-data", global::System.StringComparison.OrdinalIgnoreCase)) return false;
+        var parameters = new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal);
         string rest = disposition[(semicolon + 1)..];
         while (rest.Trim().Length != 0)
         {
@@ -165,10 +165,10 @@ internal static partial class HttpWire
     /// <param name="body">JSON object whose members are the parts</param>
     /// <param name="parts">Declared part kind by part name: text, token, json, file or files</param>
     /// <returns>Form content, or null when a file Content-Type or filename has no part header form</returns>
-    internal static HttpContent? FormContent(string body, IReadOnlyDictionary<string, string> parts)
+    internal static global::System.Net.Http.HttpContent? FormContent(string body, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts)
     {
-        using var document = JsonDocument.Parse(body);
-        var form = new MultipartContent("form-data") { HeaderEncodingSelector = (_, _) => Encoding.UTF8 };
+        using var document = global::System.Text.Json.JsonDocument.Parse(body);
+        var form = new global::System.Net.Http.MultipartContent("form-data") { HeaderEncodingSelector = (_, _) => global::System.Text.Encoding.UTF8 };
         foreach (var member in document.RootElement.EnumerateObject())
         {
             string kind = parts[member.Name];
@@ -180,7 +180,7 @@ internal static partial class HttpWire
                     string type = file.GetProperty("contentType").GetString()!;
                     string? filename = file.TryGetProperty("filename", out var given) ? given.GetString() : null;
                     if (!FormMediaType(type) || filename is not null && filename.Any(c => c < ' ' || c == '\u007f' || c == '"' || c == '\\')) { form.Dispose(); return null; }
-                    var content = new ByteArrayContent(file.GetProperty("contents").GetBytesFromBase64());
+                    var content = new global::System.Net.Http.ByteArrayContent(file.GetProperty("contents").GetBytesFromBase64());
                     content.Headers.TryAddWithoutValidation("Content-Disposition", filename is null ? disposition : disposition + "; filename=\"" + filename + "\"");
                     content.Headers.TryAddWithoutValidation("Content-Type", type);
                     form.Add(content);
@@ -188,8 +188,8 @@ internal static partial class HttpWire
                 continue;
             }
             var part = kind == "json"
-                ? new StringContent(member.Value.GetRawText(), Encoding.UTF8, "application/json")
-                : new StringContent(member.Value.ValueKind == JsonValueKind.String ? member.Value.GetString()! : member.Value.GetRawText(), Encoding.UTF8);
+                ? new global::System.Net.Http.StringContent(member.Value.GetRawText(), global::System.Text.Encoding.UTF8, "application/json")
+                : new global::System.Net.Http.StringContent(member.Value.ValueKind == global::System.Text.Json.JsonValueKind.String ? member.Value.GetString()! : member.Value.GetRawText(), global::System.Text.Encoding.UTF8);
             part.Headers.TryAddWithoutValidation("Content-Disposition", disposition);
             form.Add(part);
         }

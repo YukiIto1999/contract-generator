@@ -16,15 +16,20 @@ export function renderIpcClient(c: CSharpContext, operation: Operation): string 
   const success = opName(operation, "Success");
   return lines(
     doc("Injected IPC operation effect", ["input"], "Selected success or typed failure", {
-      throws: [["InvalidOperationException", "A response envelope that breaks the contract"]],
+      throws: [
+        [
+          "global::System.InvalidOperationException",
+          "A response envelope that breaks the contract",
+        ],
+      ],
     }),
-    `public static Effect<IClientRequirements, ${failure}, ${success}> ${name(pascal(operation.name) + "Ipc")}(${c.type(operation.input)} input) {`,
-    `var fx = new EffectContext<IClientRequirements, ${failure}>();`,
-    "return fx.Try<Result<string, CommunicationFailure>>(async (requirements, deadline, cancellationToken) => {",
+    `public static global::EffectSystem.Domain.Effect<IClientRequirements, ${failure}, ${success}> ${name(pascal(operation.name) + "Ipc")}(${c.type(operation.input)} input) {`,
+    `var fx = new global::EffectSystem.Domain.EffectContext<IClientRequirements, ${failure}>();`,
+    "return fx.Try<global::TypeModeling.Domain.Result<string, ContractRuntime::CommunicationFailure>>(async (requirements, deadline, cancellationToken) => {",
     requireValue(`${c.codec(operation.input)}.Encode(input, "ipc")`, "parameters"),
     `return await requirements.Ipc.Invoke(${quote(operation.ipc!.command)}, parameters, deadline, cancellationToken).ConfigureAwait(false);`,
     `}, exception => throw exception).Bind(result => result.IsFailed(out var failed, out var json) ? fx.Fail<string>(new ${failure}.Communication(failed.Failure)) : fx.Succeed(json))`,
-    `.Bind(json => fx.Sync<Result<${success}, ${failure}>>(() => ${opName(operation, "OutcomeCodecs")}.DecodeIpcEnvelope(json))${flatten(operation)});`,
+    `.Bind(json => fx.Sync<global::TypeModeling.Domain.Result<${success}, ${failure}>>(() => ${opName(operation, "OutcomeCodecs")}.DecodeIpcEnvelope(json))${flatten(operation)});`,
     "}",
   );
 }

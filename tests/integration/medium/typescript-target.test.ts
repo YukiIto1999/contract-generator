@@ -1,12 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vite-plus/test";
-import { consumerChecks, numericChecks, sourceDataChecks } from "./typescript-checks.js";
+import {
+  consumerChecks,
+  namesChecks,
+  numericChecks,
+  sourceDataChecks,
+} from "./typescript-checks.js";
 import {
   cleanup,
   contractProject,
   documentationLines,
   evaluateModule,
+  namesProject,
   numericProject,
   reportedChecks,
   sourceDataProject,
@@ -33,6 +39,8 @@ let contract: Promise<string> | undefined;
 let consumer: Promise<ReadonlyMap<string, CheckLine>> | undefined;
 /** Result lines of the numeric consumer program */
 let numeric: Promise<ReadonlyMap<string, CheckLine>> | undefined;
+/** Result lines of the names consumer program */
+let names: Promise<ReadonlyMap<string, CheckLine>> | undefined;
 /** Type-checked source-data project, built once by the first test that needs it */
 let sourceData: Promise<string> | undefined;
 /** Result lines of the source-data consumer program */
@@ -63,6 +71,16 @@ function consumerLines(): Promise<ReadonlyMap<string, CheckLine>> {
 function numericLines(): Promise<ReadonlyMap<string, CheckLine>> {
   return (numeric ??= numericProject().then((root) =>
     reportedChecks(join(root, "dist/numeric-consumer.js"), []),
+  ));
+}
+
+/**
+ * Result lines of the names consumer program
+ * @returns Reported checks by name
+ */
+function namesLines(): Promise<ReadonlyMap<string, CheckLine>> {
+  return (names ??= namesProject().then((root) =>
+    reportedChecks(join(root, "dist/names-consumer.js"), []),
   ));
 }
 
@@ -217,6 +235,25 @@ test(
   "the source-data consumer program reports exactly the expected checks",
   async () => {
     expect([...(await sourceDataLines()).keys()].sort()).toEqual([...sourceDataChecks].sort());
+  },
+  projectTimeout,
+);
+
+test.each(namesChecks)(
+  "names consumer: %s",
+  async (name) => {
+    const reported = (await namesLines()).get(name);
+    expect(reported, "the names consumer program reported the check").toBeDefined();
+    expect(reported?.detail).toBeUndefined();
+    expect(reported?.passed).toBe(true);
+  },
+  projectTimeout,
+);
+
+test(
+  "the names consumer program reports exactly the expected checks",
+  async () => {
+    expect([...(await namesLines()).keys()].sort()).toEqual([...namesChecks].sort());
   },
   projectTimeout,
 );

@@ -90,7 +90,7 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | `@distinct`                                               | The scalar is a separate nominal role                                                                |
 | `@generic`                                                | The model template is also published as one generic type where the language has structural generics  |
 | `@constant`                                               | The model is published as one named value of the model it extends, not as a type                     |
-| `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance, as in `@friendlyName("{name}Page", T)`             |
+| `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance or a union variant's case, not its wire tag         |
 | `@preserveLexical`                                        | The scalar keeps its source spelling in addition to its value                                        |
 | `@outcomes`                                               | The union lists the results of an operation                                                          |
 | `@providerDefault(value)`                                 | The provider uses the value when the optional field is omitted                                       |
@@ -110,6 +110,12 @@ With `@generic` on the template, TypeScript also exports the template as a read-
 The generic type has no codec: decode through an instance's codec.
 C# and Rust generate the instances only, because their types are nominal.
 A `@generic` field must be a template parameter, a named declaration, an array of one, or a union of one with `null`; the emitter reports any other field at its declaration.
+
+The case of a discriminated union variant is named after its tag, so the `value` variant of `MatchPolicy` is the case `Value`, the Rust variant `MatchPolicyCase::Value` and the TypeScript type `MatchPolicyValueVariant`.
+`@friendlyName("Literal")` on the variant names the case `Literal` in every language while the wire tag stays `value`; use it when a case name conflicts with a generated member, which the emitter reports at the variant.
+
+A declaration keeps its contract name even when the generated support code uses the same name, as `Violation`, `Accepted`, `Result`, `State` and `Handler` do.
+Each language section below states where the support code then lives and the few names that remain reserved.
 
 A scalar marked `@distinct` is a branded type in TypeScript, its own struct in C#, and a newtype struct in Rust, so two identities over the same representation cannot be mixed up.
 Its value is made only through the scalar's `create` or `decode`, which validate the declared constraints.
@@ -235,6 +241,9 @@ Do not rely on the generator's transitive installation: generation emits TypeScr
 Pattern-free modules import no RE2JS.
 The generator also uses RE2JS for pattern preflight and constant validation; `@eslint-community/regexpp` 4.12.3 is a generator-only parser dependency and is not imported by generated code.
 
+A contract declaration named like a support declaration of `contract.ts`, such as `Violation` or `Accepted`, is exported under its own name, and the support declaration is exported with a `$` prefix instead, as `$Violation` and `$Accepted<T>`.
+A declaration named like a JavaScript global that the generated code uses, such as `Error`, `Map` or `String`, or ending in `AcceptedInput`, `Success` or `Rejection`, is exported with the `$` prefix itself.
+
 ### C#
 
 The generated projects require [TypeModeling `v0.4.2`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.2) and [EffectSystem `v0.5.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.5.0).
@@ -287,6 +296,9 @@ The generated global analyzer configuration enables `TYPMOD021`, which rejects e
 Effect-building methods take no deadline argument. The composition root supplies a clock, deadline diagnostics, an absolute `Deadline`, and the deadline-failure factory to `EffectRuntime`; native effects receive that same deadline through `Try`. IPC transports accept `Deadline` with the cancellation token last, and HTTP transports read `HttpRequestOptionsKey<Deadline>` through `ContractClient.DeadlineOption`.
 `IClientRequirements.Http` supplies an `IHttpTransport`, while `ServiceOrigin` supplies the destination. Use the generated `SocketsHttpTransport` for native HTTP: it owns its handler and connection pool, disables redirects after host configuration, and adds neither an `HttpClient` timeout nor response buffering. The host disposes the transport; each response belongs to its caller. A configuration callback must not retain or later mutate the handler. Custom transports implement the same no-redirect contract.
 Arrays have nominal immutable wrappers named `<ArrayName>Codec.Value`, backed by `ImmutableArray<T>`; nesting them in their codecs avoids introducing additional top-level contract-name exclusions. Their default struct value is invalid, and their factories copy and validate caller-owned collections. Private work stacks handle object, array, union, and provider-default traversal without a contract depth quota. Defaults preserve shared-child identity, do not merge distinct equal-valued children, and reuse unchanged children. JSON acceptance rejects duplicate names, a leading BOM, and ill-formed Unicode even inside unknown values, while preserving valid character and numeric spellings. Byte and output-size limits remain the host's responsibility.
+The support types `Accepted<T>`, `Violation`, `UnknownProperty`, `ContractFailure`, `Presence<T>`, `ExactDecimal` and `CommunicationFailure` live in the namespace `<Namespace>.Runtime`, next to `<Namespace>.Provider` and `<Namespace>.Client`; import it with `using <Namespace>.Runtime;`.
+The generated projects disable `ImplicitUsings` and qualify every framework and support name, so a contract declaration may take any name except `Runtime`, `Provider` and `Client`.
+A union case named `Value`, `Create`, `Equals` or like another member of its record, or like its union, is reported at the variant; give it another name with `@friendlyName`.
 Object and provider-accepted models are sealed get-only classes with reference equality, not records with recursive equality or `with` cloning. Array values compare their immutable backing-storage identity. Union and outcome records retain exhaustive cases, but their composite payload observations do not recursively traverse object graphs. These observations are not wire-equivalence checks; use generated construction and codecs rather than depending on deep record equality.
 
 ### Rust
@@ -297,6 +309,10 @@ For native HTTP, construct `ReqwestTransport` with `ReqwestTransport::new(reqwes
 IPC hosts pass the original UTF-8 JSON `String` directly to `dispatch_ipc` and return its generated envelope text; `IpcTransport` uses the same text boundary. Tauri commands receive that string instead of a generic JSON DOM, so framework parsing cannot impose an earlier nesting limit or normalize exact numbers.
 Construction, decoding, encoding, defaults, equality, debugging, cloning, and destruction of recursive values do not recurse with value depth. Immutable composite payloads are shared; borrowed access and cloning do not copy descendant graphs. Native string and UTF-8 byte decoding enforce the strict JSON profile above, including duplicate names in unknown subtrees.
 The generated Rust README supplies a declaration-graph-derived `recursion_limit` for each consumer crate root. This compiler allowance is separate from runtime JSON depth, is not inherited through dependencies, and must also be applied to independent binary and integration-test roots that own the generated types.
+The types crate keeps its codec vocabulary, `Accepted`, `Binding`, `Diagnostic`, `ExactNumber`, `ValidationFailure` and `Violation`, in its `runtime` module and re-exports it at the crate root with `pub use runtime::*`.
+A contract declaration of the same name takes precedence over that glob re-export, so `<prefix>_types::Violation` is the contract's declaration and `<prefix>_types::runtime::Violation` the codec's.
+Generated code names the standard library through `::std` paths, so a contract declaration may take any name except `runtime`, `Self`, `Some`, `None`, `Ok` and `Err`.
+The provider and client crates re-export the transport crate as before; a contract declaration named like a transport type, such as `Instant` or `CommunicationFailure`, is reached through `<prefix>_types`.
 The manifests carry the lints of the architecture standard and require Rust 1.94.0 or a newer compatible compiler.
 The supported floor follows the pinned native acceptance toolchain, not the edition floor, which does not establish compiler support.
 The minimum-version proof is the existing native Rust collection run once with `RUST_CONTRACT_EXACT_MINIMUM=1`, which fails unless rustc and Cargo are exactly 1.94.0.

@@ -32,13 +32,32 @@ const operationTypeSuffix = /(?:AcceptedInput|Success|Rejection)$/;
 /** Names that every generated contract module declares or imports before contract declarations */
 const reservedNames: ReadonlySet<string> = new Set([...globalNames, ...declaredRuntimeNames]);
 
+/** Support names that give way to a contract declaration of the same name */
+const yieldingNames: ReadonlySet<string> = new Set(
+  declaredRuntimeNames.filter((name) => !globalNames.includes(name)),
+);
+
 /**
- * TypeScript-safe public declaration name
+ * Rendering name of a contract declaration
+ *
+ * A name that the support also declares is rendered `$`-prefixed and then exchanged with the support's own
+ * spelling by {@link supportCollisions}, so only global and operation-suffix names stay `$`-prefixed in the output.
  * @param name - Portable contract declaration name
  * @returns The name itself or a `$`-prefixed name when it would shadow generated infrastructure
  */
 export function publicTypeName(name: string): string {
   return reservedNames.has(name) || operationTypeSuffix.test(name) ? `$${name}` : name;
+}
+
+/**
+ * Support names that keep the contract's spelling through an exchanged `$` alias
+ * @param names - Portable contract declaration names
+ * @returns Names that both a contract declaration and the support declare, excluding globals and operation suffixes
+ */
+export function supportCollisions(names: Iterable<string>): ReadonlySet<string> {
+  return new Set(
+    [...names].filter((name) => yieldingNames.has(name) && !operationTypeSuffix.test(name)),
+  );
 }
 
 /** Unique-identifier allocation for generated private declarations */

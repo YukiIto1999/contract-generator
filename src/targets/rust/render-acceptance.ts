@@ -97,10 +97,10 @@ function traversal(ctx: RustContext, types: ContractType[]): string {
 ///
 /// - root: borrowed root with destination zero
 /// - Return: changed canonical root or unchanged identity
-fn __accept_graph(root: _Accept<'_>) -> Option<_Accepted> {
+fn __accept_graph(root: _Accept<'_>) -> ::std::option::Option<_Accepted> {
   let mut values = ${grows ? "vec![None]" : "[None]"};
   let mut pending = vec![root];
-  ${memoized ? "let mut memo: std::collections::HashMap<(usize, usize), Option<_Accepted>> = std::collections::HashMap::new();" : ""}
+  ${memoized ? "let mut memo: std::collections::HashMap<(usize, usize), ::std::option::Option<_Accepted>> = std::collections::HashMap::new();" : ""}
   while let Some(task) = pending.pop() { match task { ${types.map((type, index) => renderAcceptanceArms(ctx, type, index)).join("\n")} } }
   values[0].take()
 }

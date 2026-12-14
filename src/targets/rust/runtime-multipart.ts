@@ -5,15 +5,15 @@ export const multipartSupport: readonly Support[] = [
   support(
     "_FormPart",
     String.raw`/// One received multipart/form-data part
-struct _FormPart {
+pub(crate) struct _FormPart {
     /// Content-Disposition name
-    name: String,
+    pub(crate) name: String,
     /// Content-Disposition filename
-    filename: Option<String>,
+    pub(crate) filename: Option<String>,
     /// Part Content-Type
-    content_type: Option<String>,
+    pub(crate) content_type: Option<String>,
     /// Part body
-    body: bytes::Bytes,
+    pub(crate) body: bytes::Bytes,
 }
 `,
     "type",
@@ -25,7 +25,7 @@ struct _FormPart {
 /// - content_type: request Content-Type header value
 /// - body: complete request body
 /// - Return: parts in body order, absent when the boundary, a delimiter or part headers are malformed
-fn form_parts(content_type: Option<&str>, body: &bytes::Bytes) -> Option<Vec<_FormPart>> {
+pub(crate) fn form_parts(content_type: Option<&str>, body: &bytes::Bytes) -> Option<Vec<_FormPart>> {
     let boundary = form_boundary(content_type?)?;
     let delimiter = format!("\r\n--{boundary}").into_bytes();
     if !body.starts_with(&delimiter[2..]) { return None; }
@@ -46,13 +46,13 @@ fn form_parts(content_type: Option<&str>, body: &bytes::Bytes) -> Option<Vec<_Fo
   support(
     "find_bytes",
     String.raw`/// First position of a byte sequence
-fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> { haystack.windows(needle.len()).position(|window| window == needle) }
+pub(crate) fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> { haystack.windows(needle.len()).position(|window| window == needle) }
 `,
   ),
   support(
     "form_boundary",
     String.raw`/// RFC 2046 boundary parameter of a multipart Content-Type, unquoted
-fn form_boundary(content_type: &str) -> Option<&str> {
+pub(crate) fn form_boundary(content_type: &str) -> Option<&str> {
     let raw = content_type.split(';').skip(1).find_map(|parameter| parameter.split_once('=').filter(|(name, _)| name.trim().eq_ignore_ascii_case("boundary")).map(|(_, value)| value.trim()))?;
     let value = if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') { &raw[1..raw.len() - 1] } else { raw };
     let allowed = |c: char| c.is_ascii_alphanumeric() || "'()+_,-./:=? ".contains(c);
@@ -66,7 +66,7 @@ fn form_boundary(content_type: &str) -> Option<&str> {
 ///
 /// - text: header block without the terminating empty line
 /// - Return: name, filename and Content-Type, absent when malformed
-fn form_headers(text: &str) -> Option<(String, Option<String>, Option<String>)> {
+pub(crate) fn form_headers(text: &str) -> Option<(String, Option<String>, Option<String>)> {
     let mut disposition = None;
     let mut content_type = None;
     for line in text.split("\r\n") {
@@ -95,13 +95,13 @@ fn form_headers(text: &str) -> Option<(String, Option<String>, Option<String>)> 
   support(
     "form_violation",
     String.raw`/// Rejection of a malformed form, a duplicated part or a malformed part value
-fn form_violation(path: &str) -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: path.to_owned(), rule: "format".into() }], diagnostics: vec![] } }
+pub(crate) fn form_violation(path: &str) -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: path.to_owned(), rule: "format".into() }], diagnostics: vec![] } }
 `,
   ),
   support(
     "form_text",
     String.raw`/// UTF-8 text of a text part
-fn form_text(part: &_FormPart, path: &str) -> Result<String, ValidationFailure> { String::from_utf8(part.body.to_vec()).map_err(|_| form_violation(path)) }
+pub(crate) fn form_text(part: &_FormPart, path: &str) -> Result<String, ValidationFailure> { String::from_utf8(part.body.to_vec()).map_err(|_| form_violation(path)) }
 `,
   ),
   support(
@@ -114,7 +114,7 @@ fn form_text(part: &_FormPart, path: &str) -> Result<String, ValidationFailure> 
 /// - Return: root identifier of the moved document
 /// # Errors
 /// Malformed JSON with violations below the member
-fn form_json(json: &mut _Json, part: &_FormPart, path: &str) -> Result<usize, ValidationFailure> {
+pub(crate) fn form_json(json: &mut _Json, part: &_FormPart, path: &str) -> Result<usize, ValidationFailure> {
     let parsed = parse_json_bytes(&part.body).map_err(|mut failure| { for violation in &mut failure.violations { violation.path.insert_str(0, path); } failure })?;
     let offset = json.nodes.len();
     json.nodes.extend(parsed.nodes.into_iter().map(|node| match node {
@@ -129,7 +129,7 @@ fn form_json(json: &mut _Json, part: &_FormPart, path: &str) -> Result<usize, Va
   support(
     "form_file",
     String.raw`/// File part as the private file object: its Content-Type, which defaults to text/plain, its filename and base64 contents
-fn form_file(json: &mut _Json, part: _FormPart) -> usize {
+pub(crate) fn form_file(json: &mut _Json, part: _FormPart) -> usize {
     let mut members = std::collections::BTreeMap::new();
     let mut push = |json: &mut _Json, key: &str, text: String| { json.nodes.push(_JsonNode::String(text)); members.insert(key.to_owned(), json.nodes.len() - 1); };
     push(json, "contentType", part.content_type.unwrap_or_else(|| "text/plain".to_owned()));
@@ -150,7 +150,7 @@ fn form_file(json: &mut _Json, part: _FormPart) -> usize {
 /// - repeated: whether the member is an array of file objects
 /// # Panics
 /// Encoded text that is not a file object or its array
-fn form_files(form: &mut Vec<(String, bytes::Bytes)>, name: &str, text: &str, repeated: bool) -> Option<()> {
+pub(crate) fn form_files(form: &mut Vec<(String, bytes::Bytes)>, name: &str, text: &str, repeated: bool) -> Option<()> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else { panic!("an encoded file part is JSON") };
     let files = if repeated { let Some(files) = value.as_array() else { panic!("an encoded repeated file part is an array") }; files.clone() } else { vec![value] };
     for file in files {
@@ -171,7 +171,7 @@ fn form_files(form: &mut Vec<(String, bytes::Bytes)>, name: &str, text: &str, re
   support(
     "form_head",
     String.raw`/// Part headers ending with the empty line
-fn form_head(name: &str, content_type: &str, filename: Option<&str>) -> String {
+pub(crate) fn form_head(name: &str, content_type: &str, filename: Option<&str>) -> String {
     format!("Content-Disposition: form-data; name=\"{name}\"{}\r\nContent-Type: {content_type}\r\n\r\n", filename.map_or(String::new(), |filename| format!("; filename=\"{filename}\"")))
 }
 `,
@@ -182,7 +182,7 @@ fn form_head(name: &str, content_type: &str, filename: Option<&str>) -> String {
 ///
 /// - form: part headers and bodies in order
 /// - Return: Content-Type with its boundary and the body
-fn form_body(form: Vec<(String, bytes::Bytes)>) -> (String, bytes::Bytes) {
+pub(crate) fn form_body(form: Vec<(String, bytes::Bytes)>) -> (String, bytes::Bytes) {
     let mut attempt = 0_u64;
     let boundary = loop {
         let candidate = format!("contract-generator-{attempt}");

@@ -40,17 +40,17 @@ function httpRequestTypes(plan: HttpProjectionPlan): string {
   return `
 /// HTTP placement text without a transport-library dependency
 #[derive(Default)]
-pub struct ${name}HttpPlacements { ${fields.map((field) => `${doc("", `Received or encoded ${field.wireName} placement`)}\npub ${snake(field.name)}: Option<String>,`).join("\n")} }
+pub struct ${name}HttpPlacements { ${fields.map((field) => `${doc("", `Received or encoded ${field.wireName} placement`)}\npub ${snake(field.name)}: ::std::option::Option<::std::string::String>,`).join("\n")} }
 /// HTTP request projection without a transport-library dependency
 pub struct ${name}HttpRequest {
     /// Nonbody parameter text
     pub placements: ${name}HttpPlacements,
     /// Optional owned request body
-    pub body: Option<bytes::Bytes>,${
+    pub body: ::std::option::Option<bytes::Bytes>,${
       http.body.kind === "multipart"
         ? `
     /// multipart/form-data Content-Type with the boundary of the body
-    pub content_type: String,`
+    pub content_type: ::std::string::String,`
         : ""
     }
 }`;
@@ -69,7 +69,7 @@ function httpRequestDecoder(ctx: RustContext, plan: HttpProjectionPlan): string 
       ? fields
           .map(
             (field) =>
-              `if parameters.remove(${quote(field.wireName)}).is_some() { placement_diagnostics.push(Diagnostic { path: String::new(), key: ${quote(field.wireName)}.into() }); }`,
+              `if parameters.remove(${quote(field.wireName)}).is_some() { placement_diagnostics.push(runtime::Diagnostic { path: ::std::string::String::new(), key: ${quote(field.wireName)}.into() }); }`,
           )
           .join("\n")
       : "";
@@ -87,12 +87,12 @@ ${multipart ? "/// - content_type: received multipart/form-data Content-Type wit
 /// - Return: completed input with diagnostics
 /// # Errors
 /// Malformed ${multipart ? "form, duplicated part, malformed part value" : "JSON"} or parameter contract violations
-pub fn decode_${op}_http_request(${multipart ? "content_type: Option<&str>, " : ""}${http.body.kind === "none" ? "_body" : "body"}: Option<bytes::Bytes>, ${fields.length > 0 ? "placements" : "_placements"}: ${name}HttpPlacements) -> Result<Accepted<${input.name}>, ValidationFailure> {
+pub fn decode_${op}_http_request(${multipart ? "content_type: ::std::option::Option<&str>, " : ""}${http.body.kind === "none" ? "_body" : "body"}: ::std::option::Option<bytes::Bytes>, ${fields.length > 0 ? "placements" : "_placements"}: ${name}HttpPlacements) -> ::std::result::Result<runtime::Accepted<${input.name}>, runtime::ValidationFailure> {
     ${initialHttpBody(ctx, plan)}
-    let mut placement_diagnostics = Vec::new();
+    let mut placement_diagnostics = ::std::vec::Vec::new();
     ${shadow}
     ${inserts}
-    let mut state = State::default();
+    let mut state = _State::default();
     ${decodedHttpBody(ctx, plan)}
     match state.finish(value) { Ok(mut accepted) => { accepted.diagnostics.append(&mut placement_diagnostics); Ok(accepted) }, Err(mut failure) => { failure.diagnostics.append(&mut placement_diagnostics); Err(failure) } }
 }`;
@@ -118,8 +118,8 @@ function httpRequestEncoder(ctx: RustContext, plan: HttpProjectionPlan): string 
 /// - Return: owned body and nonbody text${multipart ? ", absent when a file part Content-Type or filename has no part header form" : ""}
 /// # Panics
 /// An encoded placement violating its scalar wire representation
-pub fn encode_${op}_http_request(${usesInput ? "input" : "_input"}: ${input.name}) -> ${multipart ? `Option<${name}HttpRequest>` : `${name}HttpRequest`} {
-    ${usesEncoding ? "let binding = Binding::Http;" : ""}
+pub fn encode_${op}_http_request(${usesInput ? "input" : "_input"}: ${input.name}) -> ${multipart ? `::std::option::Option<${name}HttpRequest>` : `${name}HttpRequest`} {
+    ${usesEncoding ? "let binding = runtime::Binding::Http;" : ""}
     let ${fields.length > 0 ? "mut " : ""}placements = ${name}HttpPlacements::default();
     ${placementEncoding}
     ${encodedHttpBody(ctx, plan)}

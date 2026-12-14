@@ -15,7 +15,7 @@ import { outcomeSwitch, renderResponseMethods } from "./provider-response.js";
 export function renderHttpProvider(c: CSharpContext, operation: Operation): string {
   const failure = opName(operation, "Failure");
   const input = c.type(inputOf(c, operation).id);
-  const accepted = `Result<Accepted<${input}>, ContractFailure>`;
+  const accepted = `global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${input}>, ContractRuntime::ContractFailure>`;
   const direct = name(pascal(operation.name));
   return lines(
     doc(
@@ -23,20 +23,22 @@ export function renderHttpProvider(c: CSharpContext, operation: Operation): stri
       ["request"],
       "Native response or positioned input rejection",
       {
-        throws: [["InvalidOperationException", "A handler result that breaks the contract"]],
+        throws: [
+          ["global::System.InvalidOperationException", "A handler result that breaks the contract"],
+        ],
       },
     ),
-    `public static Effect<IContractHandlers, ${failure}, HttpResponseMessage> ${name(pascal(operation.name) + "Http")}(HttpRequestMessage request) {`,
-    `var fx = new EffectContext<IContractHandlers, ${failure}>();`,
+    `public static global::EffectSystem.Domain.Effect<IContractHandlers, ${failure}, global::System.Net.Http.HttpResponseMessage> ${name(pascal(operation.name) + "Http")}(global::System.Net.Http.HttpRequestMessage request) {`,
+    `var fx = new global::EffectSystem.Domain.EffectContext<IContractHandlers, ${failure}>();`,
     `return fx.Try<${accepted}>(async (_, deadline, cancellationToken) => {`,
     acceptRequest(c, operation),
-    `}, exception => exception is HttpRequestException or IOException ? new ${failure}.Communication(new("request-communication")) : throw exception)`,
+    `}, exception => exception is global::System.Net.Http.HttpRequestException or global::System.IO.IOException ? new ${failure}.Communication(new("request-communication")) : throw exception)`,
     `.Bind(decoded => decoded.IsFailed(out var failed, out var accepted) ? fx.Fail<${opName(operation, "Success")}>(new ${failure}.InvalidInput(failed.Failure)) : ${direct}(accepted.Value))`,
     `.Map(outcome => ${outcomeSwitch(operation, false, "outcome", "Http")})`,
     ".Recover(failure => failure switch {",
-    `${failure}.InvalidInput invalid => fx.Fail<HttpResponseMessage>(invalid),`,
-    `${failure}.Communication communication => fx.Fail<HttpResponseMessage>(communication),`,
-    `${failure}.Declared declared => fx.Sync<HttpResponseMessage>(() => ${outcomeSwitch(operation, true, "declared.Rejection", "Http")}),`,
+    `${failure}.InvalidInput invalid => fx.Fail<global::System.Net.Http.HttpResponseMessage>(invalid),`,
+    `${failure}.Communication communication => fx.Fail<global::System.Net.Http.HttpResponseMessage>(communication),`,
+    `${failure}.Declared declared => fx.Sync<global::System.Net.Http.HttpResponseMessage>(() => ${outcomeSwitch(operation, true, "declared.Rejection", "Http")}),`,
     "});",
     "}",
     renderResponseMethods(c, operation, "Http"),

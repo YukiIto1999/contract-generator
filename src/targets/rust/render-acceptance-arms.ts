@@ -132,7 +132,7 @@ function arrayArms(
   },
   _Accept::Done${name}(value, slot, base) => {
     let length = value.as_slice().len();
-    if values[base..base + length].iter().any(Option::is_some) {
+    if values[base..base + length].iter().any(::std::option::Option::is_some) {
       let mut result = value.as_slice().to_vec();
       for (index, member) in result.iter_mut().enumerate() {
         if let Some(_Accepted::${node(ctx, type.element.id).name}(replacement)) = values[base + index].take() { *member = ${wrap(type.element)}; }

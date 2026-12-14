@@ -23,7 +23,7 @@ interface Case {
 function casesOf(node: EnumType): readonly Case[] {
   const shapes: readonly (readonly [Literal["kind"], string, string | undefined])[] = [
     ["string", "Text", "string"],
-    ["number", "Number", "ExactDecimal"],
+    ["number", "Number", "ContractRuntime::ExactDecimal"],
     ["boolean", "Flag", "bool"],
     ["null", "Null", undefined],
   ];
@@ -49,7 +49,7 @@ function membership(entry: Case, payload: string): string {
         case "string":
           return `${payload} == ${quote(literal.value)}`;
         case "number":
-          return `${payload}.IsInitialized && Wire.Compare(${payload}.Text, ${quote(literal.text)}) == 0`;
+          return `${payload}.IsInitialized && ContractRuntime::Wire.Compare(${payload}.Text, ${quote(literal.text)}) == 0`;
         case "boolean":
           return `${payload} == ${literal.value}`;
         case "null":
@@ -84,7 +84,7 @@ function caseDeclaration(c: CSharpContext, node: EnumType, entry: Case): string 
       payload === undefined ? [] : [["value", "Candidate member"]],
       "Case or positioned violation",
     ),
-    `public static Result<Accepted<${root}>, ContractFailure> Create(${argument}) => ${codec}.Validate(new ${entry.record}(${supplied}));`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${root}>, ContractRuntime::ContractFailure> Create(${argument}) => ${codec}.Validate(new ${entry.record}(${supplied}));`,
     doc(
       "Case completion shared by construction and decoding",
       payload === undefined ? [] : [["value", "Candidate member"]],
@@ -105,7 +105,7 @@ function declaration(c: CSharpContext, node: EnumType, cases: readonly Case[]): 
   const self = name(node.name);
   return lines(
     doc(node.description || `Closed set of exact values of several JSON kinds for ${node.name}`),
-    `[Closed] public abstract record ${self} {`,
+    `[global::TypeModeling.Domain.Closed] public abstract record ${self} {`,
     doc("Closed hierarchy completion"),
     `private ${self}() { }`,
     ...cases.map((entry) => caseDeclaration(c, node, entry)),
@@ -125,7 +125,7 @@ function readMembers(cases: readonly Case[], t: string): string {
     entry === undefined ? "" : `${t}.${entry.record}.Complete(${payload})`;
   return lines(
     doc("Closed member guard", ["value", "c", "path"]),
-    `internal static void Check(${t} value, ReadContext c, Wire.Path path) {`,
+    `internal static void Check(${t} value, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path) {`,
     `if (value is null) { c.Add(path, "null"); return; }`,
     ...cases.map((entry) =>
       entry.storage === undefined
@@ -139,18 +139,18 @@ function readMembers(cases: readonly Case[], t: string): string {
       ["element", "c", "path", "binding", "encoding"],
       "Candidate that the caller discards when a violation was recorded",
     ),
-    `internal static ${t} Read(JsonElement element, ReadContext c, Wire.Path path, string binding, string? encoding) {`,
+    `internal static ${t} Read(global::System.Text.Json.JsonElement element, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path, string binding, string? encoding) {`,
     `${t} candidate;`,
     "switch (element.ValueKind) {",
     has("string") &&
-      `case JsonValueKind.String: { if (!Wire.TryString(element, c, path, out var text)) return default!; candidate = ${complete(has("string"), "text")}; break; }`,
+      `case global::System.Text.Json.JsonValueKind.String: { if (!ContractRuntime::Wire.TryString(element, c, path, out var text)) return default!; candidate = ${complete(has("string"), "text")}; break; }`,
     has("number") &&
-      `case JsonValueKind.Number: candidate = ${complete(has("number"), "ExactDecimal.Complete(element.GetRawText())")}; break;`,
+      `case global::System.Text.Json.JsonValueKind.Number: candidate = ${complete(has("number"), "ContractRuntime::ExactDecimal.Complete(element.GetRawText())")}; break;`,
     has("boolean") &&
-      `case JsonValueKind.True: case JsonValueKind.False: candidate = ${complete(has("boolean"), "element.GetBoolean()")}; break;`,
+      `case global::System.Text.Json.JsonValueKind.True: case global::System.Text.Json.JsonValueKind.False: candidate = ${complete(has("boolean"), "element.GetBoolean()")}; break;`,
     has("null")
-      ? `case JsonValueKind.Null: candidate = ${complete(has("null"), "")}; break;`
-      : `case JsonValueKind.Null: c.Add(path, "null"); return default!;`,
+      ? `case global::System.Text.Json.JsonValueKind.Null: candidate = ${complete(has("null"), "")}; break;`
+      : `case global::System.Text.Json.JsonValueKind.Null: c.Add(path, "null"); return default!;`,
     `default: c.Add(path, "literal"); return default!;`,
     "}",
     "Check(candidate, c, path); return candidate;",
@@ -181,7 +181,7 @@ function writeCase(entry: Case, t: string): string {
   }
   return lines(
     doc("Validated mixed member output", ["writer", "value"], "Completed output"),
-    `private static global::TypeModeling.Domain.Unit Write${entry.record}(Utf8JsonWriter writer, ${t}.${entry.record} value) {`,
+    `private static global::TypeModeling.Domain.Unit Write${entry.record}(global::System.Text.Json.Utf8JsonWriter writer, ${t}.${entry.record} value) {`,
     statement,
     "return global::TypeModeling.Domain.Unit.Value;",
     "}",
@@ -198,12 +198,12 @@ function writeMember(cases: readonly Case[], t: string): string {
     doc("Closed member JSON output", ["writer", "value", "binding", "encoding"], undefined, {
       throws: [
         [
-          "System.Runtime.CompilerServices.SwitchExpressionException",
+          "global::System.Runtime.CompilerServices.SwitchExpressionException",
           "A value outside the closed hierarchy",
         ],
       ],
     }),
-    `internal static void Write(Utf8JsonWriter writer, ${t} value, string binding, string? encoding) {`,
+    `internal static void Write(global::System.Text.Json.Utf8JsonWriter writer, ${t} value, string binding, string? encoding) {`,
     "_ = value switch {",
     ...cases.map((entry) => `${t}.${entry.record} member => Write${entry.record}(writer, member),`),
     "};",

@@ -181,6 +181,24 @@ export async function numericProject(): Promise<string> {
 }
 
 /**
+ * Generated contract project whose declarations take the names of the generated support code, type-checked
+ * @returns Project root directory
+ * @throws {@link Error} Model that the target rejects
+ */
+export async function namesProject(): Promise<string> {
+  const generated = renderTypeScript(
+    await modelFrom("tests/fixtures/contracts/names.tsp", "Names"),
+    options,
+  );
+  if (generated.isErr()) throw new Error(JSON.stringify(generated.error));
+  return standaloneProject(".typescript-names-", generated.value, [
+    "effect.ts",
+    "check.ts",
+    "names-consumer.ts",
+  ]);
+}
+
+/**
  * Generated types and codecs of the hostile source-data contract that type-checked
  * @returns Project root directory
  * @throws {@link Error} Model that the target rejects

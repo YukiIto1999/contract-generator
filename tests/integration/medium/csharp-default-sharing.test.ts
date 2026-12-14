@@ -96,7 +96,7 @@ for (const kind of ["object", "array", "union"] as const) {
 nativeTest(
   "fails generated compilation when default application omits a union variant",
   async () => {
-    const file = join(contract.fixture().generatedRoot, "csharp/types/ContractTypes.cs");
+    const file = join(contract.fixture().generatedRoot, "csharp/types/ContractRuntime.cs");
     const original = await readFile(file, "utf8");
     try {
       await writeFile(file, withoutVariant(original, "Tagged.Plain"));

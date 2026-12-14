@@ -1,7 +1,13 @@
 import { renderHttp } from "./client-http.js";
 import { renderIpc } from "./client-ipc.js";
-import type { RustContext } from "./context.js";
-import { reachable, support, type Support } from "./support.js";
+import { typesCrate, type RustContext } from "./context.js";
+import {
+  dependentVocabulary,
+  explicitImports,
+  reachable,
+  support,
+  type Support,
+} from "./support.js";
 
 /** Response and placement helpers retained only for operations whose HTTP binding reaches them */
 const clientSupport: readonly Support[] = [
@@ -126,10 +132,11 @@ export function renderClient(ctx: RustContext): string {
   const operations = ctx.model.operations
     .map((operation) => renderIpc(ctx, operation) + renderHttp(ctx, operation))
     .join("\n");
-  const body = `//! Deferred contract consumers over real HTTP and injected IPC
-use ${prefix}_types::*;
+  const body = `${httpTransport}${operations}`;
+  const source = body + reachable(body, clientSupport);
+  return `//! Deferred contract consumers over real HTTP and injected IPC
+use ${typesCrate(ctx)}::*;
 pub use ${prefix}_transport::*;
-use std::future::Future;
-${httpTransport}${operations}`;
-  return body + reachable(body, clientSupport);
+${explicitImports(source, dependentVocabulary(typesCrate(ctx), `${prefix}_transport`))}use std::future::Future;
+${source}`;
 }

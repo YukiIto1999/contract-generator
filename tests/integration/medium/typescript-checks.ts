@@ -84,3 +84,11 @@ export const sourceDataChecks = [
   "object-with-hostile-member-names-round-trips",
   "union-with-a-hostile-tag-round-trips",
 ] as const;
+
+/** Guarantees the names consumer program reports one result line for each */
+export const namesChecks = [
+  "contract-violation-keeps-its-name-beside-the-support-violation",
+  "contract-result-accepted-state-and-handler-keep-their-names",
+  "union-cases-keep-their-wire-tags",
+  "friendly-name-is-no-wire-tag",
+] as const;

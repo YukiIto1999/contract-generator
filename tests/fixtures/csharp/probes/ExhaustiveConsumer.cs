@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Exhaustiveness;
+using Exhaustiveness.Runtime;
 using Exhaustiveness.Provider;
 using TypeModeling.Domain;
 

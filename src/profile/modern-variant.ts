@@ -11,7 +11,7 @@ import { compareText } from "../model/ordering.js";
 import type { CompileState } from "./compile-state.js";
 import { literalOf } from "./literals.js";
 import { fieldsOf } from "./object-fields.js";
-import { declareNode, pascalCase } from "./portable-names.js";
+import { caseName, declareNode } from "./portable-names.js";
 
 /** Envelope mode and payload field chosen by the compiler for a discriminated union */
 export interface VariantWireShape {
@@ -49,7 +49,7 @@ export function modernVariant(
       return state.resolvers.use(
         variant.type,
         `${union.id}$${tag}`,
-        `${union.name}${pascalCase(tag)}`,
+        `${union.name}${caseName(state, variant, tag)}`,
         variant,
       );
     }
@@ -78,7 +78,7 @@ function synthesizedVariant(
     state,
     variant,
     id,
-    `${union.name}${pascalCase(tag)}Variant`,
+    `${union.name}${caseName(state, variant, tag)}Variant`,
     false,
   );
   const tagField = registerTagField(state, variant, declaration, tag, shape.discriminator);

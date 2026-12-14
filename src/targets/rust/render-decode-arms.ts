@@ -154,7 +154,7 @@ function arrayArms(
         for (index, child) in source.into_iter().enumerate().rev() { let child_path = state.child(path, index.to_string()); ${visit(ctx, shape, type.element, "base + index", "child", "child_path")} }
       },`,
     finish: `_Decode::Array${ordinal} { slot, base, length${check ? ", path" : ""} } => {
-        let mut result = Vec::with_capacity(length);
+        let mut result = ::std::vec::Vec::with_capacity(length);
         for index in 0..length { if let Some(value) = ${decoded(ctx, type.element, "base + index")} { ${check ? `let member_path = state.child(path, index.to_string()); ${check}` : ""} result.push(value); } }
         values[slot] = _Decoded::Value${name}(${name}(Some(std::sync::Arc::new(result))));
       },`,

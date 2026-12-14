@@ -32,6 +32,14 @@ export function createContext(model: ContractModel, prefix: string): RustContext
   };
 }
 
+/** Rust path of the generated types crate
+ * @param ctx - Rendering context
+ * @returns Crate identifier that transport, provider and client sources address
+ */
+export function typesCrate(ctx: RustContext): string {
+  return `${ctx.prefix.replace(/-/g, "_")}_types`;
+}
+
 /** Resolved node lookup with compiler-independent identity
  * @param ctx - Rendering context
  * @param id - Normalized node identity

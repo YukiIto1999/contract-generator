@@ -35,8 +35,8 @@ impl ${type.name} {
 /// - Return: validated matching discriminator
 /// # Errors
 /// Payload discriminator inconsistent with selected case
-pub fn try_new(value: ${type.name}Case) -> Result<Accepted<Self>, ValidationFailure> {
-    let mut state = State::default();
+pub fn try_new(value: ${type.name}Case) -> ::std::result::Result<runtime::Accepted<Self>, runtime::ValidationFailure> {
+    let mut state = _State::default();
     let value = _complete_${key(type)}(0, &mut state, value);
     state.finish(value)
 }
@@ -70,7 +70,7 @@ function renderUnionCompletion(ctx: RustContext, type: UnionType): string {
           : undefined;
       if (field === undefined) return `${type.name}Case::${variant.name}(_) => {},`;
       const encoded = encodeUse(ctx, field.type, `payload.${snake(field.name)}()`);
-      return `${type.name}Case::${variant.name}(payload) => { let binding = Binding::Ipc; if ${encoded} != ${quote(JSON.stringify(variant.tag))} { let path = state.child(path, ${quote(type.discriminator)}); state.reject(path, "variant"); } },`;
+      return `${type.name}Case::${variant.name}(payload) => { let binding = runtime::Binding::Ipc; if ${encoded} != ${quote(JSON.stringify(variant.tag))} { let path = state.child(path, ${quote(type.discriminator)}); state.reject(path, "variant"); } },`;
     })
     .join("\n");
   return `/// Immediate discriminator completion
@@ -79,7 +79,7 @@ function renderUnionCompletion(ctx: RustContext, type: UnionType): string {
 /// - state: validation accumulator
 /// - value: selected case
 /// - Return: matching union candidate
-fn _complete_${key(type)}(path: _Path, state: &mut State, value: ${type.name}Case) -> Option<${type.name}> {
+fn _complete_${key(type)}(path: _Path, state: &mut _State, value: ${type.name}Case) -> ::std::option::Option<${type.name}> {
     match &value { ${checks} }
     Some(${type.name}(value))
 }`;

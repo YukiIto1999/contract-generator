@@ -265,7 +265,7 @@ export function completeUse(ctx: RustContext, use: TypeUse, source: string, path
  * @returns Rust statements that panic when a violation is collected
  */
 export function asserted(checksBody: string, subject: string): string {
-  return `let mut state = State::default(); { let state = &mut state; ${checksBody} } assert_valid(&state, ${quote(subject)});`;
+  return `let mut state = _State::default(); { let state = &mut state; ${checksBody} } assert_valid(&state, ${quote(subject)});`;
 }
 
 /** Violation scope yielding an accepted value or the collected violations
@@ -275,6 +275,6 @@ export function asserted(checksBody: string, subject: string): string {
  */
 export function finished(checksBody: string, result: string): string {
   return checksBody.trim() === ""
-    ? `State::default().finish(${result})`
-    : `{ let mut state = State::default(); { let state = &mut state; ${checksBody} } state.finish(${result}) }`;
+    ? `_State::default().finish(${result})`
+    : `{ let mut state = _State::default(); { let state = &mut state; ${checksBody} } state.finish(${result}) }`;
 }

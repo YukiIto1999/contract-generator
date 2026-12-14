@@ -3,22 +3,22 @@ import { support, type Support } from "./support.js";
 /** Violation accumulation and boundary extraction helpers retained while generated code reaches them */
 export const stateSupport: readonly Support[] = [
   support(
-    "State",
+    "_State",
     String.raw`/// Index of a path segment, with zero denoting the document root
-type _Path = usize;
+pub(crate) type _Path = usize;
 /// Mutable state owned exclusively by one incomplete boundary graph
 #[derive(Default)]
-struct State {
+pub(crate) struct _State {
     /// Known-member violations collected so far
-    violations: Vec<Violation>,
+    pub(crate) violations: Vec<Violation>,
     /// Unknown member observations collected so far
-    diagnostics: Vec<Diagnostic>,
+    pub(crate) diagnostics: Vec<Diagnostic>,
     /// Parent-linked path segments, materialized only for observations
-    paths: Vec<(_Path, String)>,
+    pub(crate) paths: Vec<(_Path, String)>,
 }
-impl State {
+impl _State {
     /// Materialize one observed location as an RFC 6901 pointer
-    fn pointer(&self, mut path: _Path) -> String {
+    pub(crate) fn pointer(&self, mut path: _Path) -> String {
         let mut segments = Vec::new();
         while path != 0 { let (parent, segment) = &self.paths[path - 1]; segments.push(segment); path = *parent; }
         let mut result = String::new();
@@ -29,9 +29,9 @@ impl State {
         result
     }
     /// Record a semantic violation without retaining candidate data
-    fn reject(&mut self, path: _Path, rule: &str) { self.violations.push(Violation { path: self.pointer(path), rule: rule.into() }); }
+    pub(crate) fn reject(&mut self, path: _Path, rule: &str) { self.violations.push(Violation { path: self.pointer(path), rule: rule.into() }); }
     /// Publish only a complete validated graph
-    fn finish<T>(self, value: Option<T>) -> Result<Accepted<T>, ValidationFailure> {
+    pub(crate) fn finish<T>(self, value: Option<T>) -> Result<Accepted<T>, ValidationFailure> {
         match value {
             Some(value) if self.violations.is_empty() => Ok(Accepted { value, diagnostics: self.diagnostics }),
             _ => Err(ValidationFailure { violations: self.violations, diagnostics: self.diagnostics }),
@@ -43,24 +43,24 @@ impl State {
   ),
   {
     reaches: /\.child\(/,
-    source: String.raw`impl State {
+    source: String.raw`impl _State {
     /// Retain only an immediate segment and its parent location
-    fn child(&mut self, parent: _Path, key: impl Into<String>) -> _Path { self.paths.push((parent, key.into())); self.paths.len() }
+    pub(crate) fn child(&mut self, parent: _Path, key: impl Into<String>) -> _Path { self.paths.push((parent, key.into())); self.paths.len() }
 }
 `,
   },
   {
     reaches: /\.observe\(/,
-    source: String.raw`impl State {
+    source: String.raw`impl _State {
     /// Observe an unknown key without retaining its value
-    fn observe(&mut self, path: _Path, key: String) { self.diagnostics.push(Diagnostic { path: self.pointer(path), key }); }
+    pub(crate) fn observe(&mut self, path: _Path, key: String) { self.diagnostics.push(Diagnostic { path: self.pointer(path), key }); }
 }
 `,
   },
   support(
     "unknown",
     String.raw`/// Observe remaining object members without retaining their values
-fn unknown(object: std::collections::BTreeMap<String, usize>, path: _Path, state: &mut State) {
+pub(crate) fn unknown(object: std::collections::BTreeMap<String, usize>, path: _Path, state: &mut _State) {
     for (key, _) in object { state.observe(path, key); }
 }
 `,
@@ -68,7 +68,7 @@ fn unknown(object: std::collections::BTreeMap<String, usize>, path: _Path, state
   support(
     "object",
     String.raw`/// Extract an immediate object shell from flat parser storage
-fn object(value: _JsonNode, path: _Path, state: &mut State) -> Option<std::collections::BTreeMap<String, usize>> {
+pub(crate) fn object(value: _JsonNode, path: _Path, state: &mut _State) -> Option<std::collections::BTreeMap<String, usize>> {
     if let _JsonNode::Object(value) = value { Some(value) } else { state.reject(path, if value.is_null() { "null" } else { "type" }); None }
 }
 `,
@@ -76,7 +76,7 @@ fn object(value: _JsonNode, path: _Path, state: &mut State) -> Option<std::colle
   support(
     "required",
     String.raw`/// Distinguish a missing member from a present null token
-fn required(value: Option<usize>, path: _Path, state: &mut State) -> Option<usize> {
+pub(crate) fn required(value: Option<usize>, path: _Path, state: &mut _State) -> Option<usize> {
     match value { Some(value) => Some(value), None => { state.reject(path, "required"); None } }
 }
 `,
@@ -84,7 +84,7 @@ fn required(value: Option<usize>, path: _Path, state: &mut State) -> Option<usiz
   support(
     "text",
     String.raw`/// Move a scalar string token out of flat parsing storage
-fn text(value: _JsonNode, path: _Path, state: &mut State) -> Option<String> {
+pub(crate) fn text(value: _JsonNode, path: _Path, state: &mut _State) -> Option<String> {
     match value { _JsonNode::String(value) => Some(value), other => { state.reject(path, if other.is_null() { "null" } else { "type" }); None } }
 }
 `,
@@ -92,7 +92,7 @@ fn text(value: _JsonNode, path: _Path, state: &mut State) -> Option<String> {
   support(
     "number",
     String.raw`/// Extract an exact numeric token under its declared wire encoding
-fn number(value: _JsonNode, string_encoding: bool, path: _Path, state: &mut State) -> Option<String> {
+pub(crate) fn number(value: _JsonNode, string_encoding: bool, path: _Path, state: &mut _State) -> Option<String> {
     match value {
         _JsonNode::Number(value) if !string_encoding => Some(value),
         _JsonNode::String(value) if string_encoding => {
@@ -106,7 +106,7 @@ fn number(value: _JsonNode, string_encoding: bool, path: _Path, state: &mut Stat
   support(
     "assert_valid",
     String.raw`/// Assert the trusted construction invariant at an unwrapped scalar entrypoint
-fn assert_valid(state: &State, subject: &str) {
+pub(crate) fn assert_valid(state: &_State, subject: &str) {
     if !state.violations.is_empty() { panic!("{subject}: {:?}", state.violations); }
 }
 `,
@@ -114,7 +114,7 @@ fn assert_valid(state: &State, subject: &str) {
   support(
     "filled",
     String.raw`/// Fill only omitted provider members, never explicit null or invalid input
-fn filled<T>(value: Option<T>, default: impl FnOnce() -> T) -> T {
+pub(crate) fn filled<T>(value: Option<T>, default: impl FnOnce() -> T) -> T {
     match value { Some(value) => value, None => default() }
 }
 `,

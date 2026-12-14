@@ -13,7 +13,7 @@ import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
 import type { CompileState } from "./compile-state.js";
 import { fieldsOf } from "./object-fields.js";
-import { checkMemberNames, pascalCase } from "./portable-names.js";
+import { caseName, checkMemberNames } from "./portable-names.js";
 import { constraintsForModel } from "./scalars.js";
 import { stateKeys } from "./metadata.js";
 
@@ -112,12 +112,12 @@ function inheritedUnionNode(
   for (const [tag, variant] of tagged) {
     checkInheritedDiscriminator(state, variant, discriminator.propertyName);
     variants.push({
-      name: pascalCase(tag),
+      name: caseName(state, variant, tag),
       tag,
       type: state.resolvers.use(
         variant,
         `${declaration.id}$${tag}`,
-        `${declaration.name}${pascalCase(tag)}`,
+        `${declaration.name}${caseName(state, variant, tag)}`,
         variant,
       ),
       origin: state.origin(variant),

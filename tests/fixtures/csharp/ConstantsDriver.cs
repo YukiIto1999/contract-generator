@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using Catalog;
+using Catalog.Runtime;
 using TypeModeling.Domain;
 
 /// <summary>One JSON observation of the generated constants and enumeration member lists of the catalog contract</summary>

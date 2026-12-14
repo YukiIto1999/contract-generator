@@ -15,37 +15,9 @@ import {
 import { snake } from "./naming.js";
 import { rustPattern } from "./patterns.js";
 
-/** Generated names that a contract declaration must not reuse */
-const reservedNames = new Set([
-  "Self",
-  "Accepted",
-  "Binding",
-  "Diagnostic",
-  "Violation",
-  "ValidationFailure",
-  "ExactNumber",
-  "State",
-  "String",
-  "Vec",
-  "Option",
-  "Result",
-  "Number",
-  "BigInt",
-  "Ordering",
-  "Box",
-  "CommunicationFailure",
-  "OperationFailure",
-  "HandlerFailure",
-  "ProviderFailure",
-  "IpcTransport",
-  "CancellationToken",
-  "Instant",
-  "HttpTransport",
-  "HttpResponse",
-  "ReqwestTransport",
-  "Handler",
-  "Future",
-]);
+/** Names that a contract declaration cannot take at the crate root: the codec module and the
+ * prelude constructors that generated code calls without qualification */
+const reservedNames = new Set(["Self", "runtime", "Some", "None", "Ok", "Err"]);
 
 /** Scalar meanings that have no source spelling beyond their value */
 const spellingless = new Set(["boolean", "bytes"]);

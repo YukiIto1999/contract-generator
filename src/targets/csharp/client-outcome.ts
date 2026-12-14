@@ -10,7 +10,7 @@ import { familyName, opName } from "./outcome-codecs.js";
  */
 export function communicationReturn(operation: Operation, reason: string): string {
   const failure = opName(operation, "Failure");
-  return `return Result.Failed<${failure}>(new ${failure}.Communication(new(${quote(reason)})));`;
+  return `return global::TypeModeling.Domain.Result.Failed<${failure}>(new ${failure}.Communication(new(${quote(reason)})));`;
 }
 
 /** Mismatch classification of a relayed or direct response
@@ -26,7 +26,7 @@ export function mismatch(
   defect: string,
   gateway = true,
 ): string {
-  const defective = `throw new InvalidOperationException(${quote(defect)});`;
+  const defective = `throw new global::System.InvalidOperationException(${quote(defect)});`;
   return gateway
     ? `if (gateway) ${communicationReturn(operation, reason)} ${defective}`
     : defective;
@@ -41,8 +41,8 @@ function completedReturn(operation: Operation, outcome: Outcome): string {
   const success = opName(operation, "Success");
   const failure = opName(operation, "Failure");
   return outcome.rejection
-    ? `return Result.Failed<${failure}>(new ${failure}.Declared(accepted.Value));`
-    : `return Result.Succeeded<${success}>(accepted.Value);`;
+    ? `return global::TypeModeling.Domain.Result.Failed<${failure}>(new ${failure}.Declared(accepted.Value));`
+    : `return global::TypeModeling.Domain.Result.Succeeded<${success}>(accepted.Value);`;
 }
 
 /** Outcome completion from payload text of the selected result
@@ -64,7 +64,7 @@ export function decodeOutcome(
   if (!outcome.type)
     return lines(
       `var completed = ${family}.${name(pascal(outcome.name))}.Create();`,
-      `if (completed.IsFailed(out _, out var accepted)) throw new InvalidOperationException("Invalid generated outcome completion");`,
+      `if (completed.IsFailed(out _, out var accepted)) throw new global::System.InvalidOperationException("Invalid generated outcome completion");`,
       completedReturn(operation, outcome),
     );
   return lines(
@@ -87,9 +87,10 @@ export function binaryOutcome(c: CSharpContext, operation: Operation, outcome: O
   const role = node.kind === "scalar" && node.role !== null;
   const invalid = `{ ${mismatch(operation, "gateway-body-mismatch", "Invalid binary response")} }`;
   return lines(
-    role && `var rawValue = ${c.codec(use.id)}.Create(ImmutableArray.CreateRange(bytes));`,
+    role &&
+      `var rawValue = ${c.codec(use.id)}.Create(global::System.Collections.Immutable.ImmutableArray.CreateRange(bytes));`,
     role && `if (rawValue.IsFailed(out _, out var raw)) ${invalid}`,
-    `var completed = ${family}.${name(pascal(outcome.name))}.Create(${role ? "raw.Value" : "ImmutableArray.CreateRange(bytes)"});`,
+    `var completed = ${family}.${name(pascal(outcome.name))}.Create(${role ? "raw.Value" : "global::System.Collections.Immutable.ImmutableArray.CreateRange(bytes)"});`,
     `if (completed.IsFailed(out _, out var accepted)) ${invalid}`,
     completedReturn(operation, outcome),
   );

@@ -29,8 +29,8 @@ function defaultDeclaration(c: CSharpContext, node: ObjectType, plan: FieldPlan)
   const json = quote(wireConstant(c, field.type, field.default!));
   return lines(
     doc(`Unexpanded provider default of the ${field.wireName} member of ${node.name}`),
-    `private static readonly Lazy<${use}> ${defaultField(node, plan)} = new(() =>`,
-    `Wire.Constant<${use}>(${json}, (element, c, path, binding, encoding) => {`,
+    `private static readonly global::System.Lazy<${use}> ${defaultField(node, plan)} = new(() =>`,
+    `ContractRuntime::Wire.Constant<${use}>(${json}, (element, c, path, binding, encoding) => {`,
     `var value = ${readUse(c, field.type, "element", "path")};`,
     verify,
     "return value;",
@@ -81,7 +81,7 @@ function applyNode(c: CSharpContext, needs: ReadonlySet<string>, node: ContractT
       ["work", "Private traversal state"],
       ["complete", "Typed completion receiving the changed flag"],
     ]),
-    `private static void ${scheduleMethod(c, node.id)}(${t} value, Traversal work, Action<${t}, bool> complete) {`,
+    `private static void ${scheduleMethod(c, node.id)}(${t} value, Traversal work, global::System.Action<${t}, bool> complete) {`,
     settledLookup(c, node.id),
     node.kind === "object"
       ? applyObject(c, needs, node)

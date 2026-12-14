@@ -39,9 +39,9 @@ function outcomeVariant(
     doc("Validated outcome completion", parameters),
     `private ${variant}(${argument}) { ${payload === undefined ? "" : "Value = value;"} }`,
     doc("Typed outcome construction", parameters, "Outcome or positioned violations"),
-    `public static Result<Accepted<${family}>, ContractFailure> Create(${argument}) {`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${family}>, ContractRuntime::ContractFailure> Create(${argument}) {`,
     validate,
-    `return Result.Succeeded<Accepted<${family}>>(new(new ${variant}(${supplied}), ImmutableArray<UnknownProperty>.Empty));`,
+    `return global::TypeModeling.Domain.Result.Succeeded<ContractRuntime::Accepted<${family}>>(new(new ${variant}(${supplied}), global::System.Collections.Immutable.ImmutableArray<ContractRuntime::UnknownProperty>.Empty));`,
     "}",
     doc("Validated decoded outcome completion", parameters, "Completed outcome"),
     `internal static ${family} Complete(${argument}) => new ${variant}(${supplied});`,
@@ -63,7 +63,7 @@ function outcomeFamily(c: CSharpContext, operation: Operation, rejection: boolea
         ? `Declared rejection paths of ${operation.name}`
         : `Distinct success paths of ${operation.name}`,
     ),
-    `[Closed] public abstract record ${family} {`,
+    `[global::TypeModeling.Domain.Closed] public abstract record ${family} {`,
     doc("Closed outcome completion"),
     `private ${family}() { }`,
     ...operation.outcomes
@@ -81,20 +81,33 @@ function failureFamily(operation: Operation): string {
   const failure = opName(operation, "Failure");
   return lines(
     doc(`Typed expected failures of ${operation.name}`),
-    `[Closed] public abstract record ${failure} {`,
+    `[global::TypeModeling.Domain.Closed] public abstract record ${failure} {`,
     doc("Closed operation failure completion"),
     `private ${failure}() { }`,
     doc("Provider input rejection", [["Failure", "Positioned violations of the rejected input"]]),
-    `public sealed record InvalidInput(ContractFailure Failure) : ${failure};`,
+    `public sealed record InvalidInput(ContractRuntime::ContractFailure Failure) : ${failure};`,
     doc("Declared operation rejection", [["Rejection", "Rejection that the operation declares"]]),
     `public sealed record Declared(${opName(operation, "Rejection")} Rejection) : ${failure};`,
     doc("Communication that could not get or finish a response", [
       ["Failure", "Host-classified communication failure"],
     ]),
-    `public sealed record Communication(CommunicationFailure Failure) : ${failure};`,
+    `public sealed record Communication(ContractRuntime::CommunicationFailure Failure) : ${failure};`,
     "}",
   );
 }
+
+/** Expected communication failure shared by every operation, declared in the runtime namespace */
+export const communicationFailure: string = lines(
+  doc("Expected communication failure that an injected transport reports"),
+  "public sealed record CommunicationFailure {",
+  doc("Communication failure classification", [], undefined, {
+    value: "Host-owned stable reason",
+  }),
+  "public string Reason { get; }",
+  doc("Expected communication failure construction", [["reason", "Host-owned stable reason"]]),
+  "public CommunicationFailure(string reason) { Reason = reason; }",
+  "}",
+);
 
 /** Pure public operation result contracts
  * @param c - Target context
@@ -102,15 +115,6 @@ function failureFamily(operation: Operation): string {
  */
 export function renderOperationTypes(c: CSharpContext): string {
   return lines(
-    doc("Expected communication failure that an injected transport reports"),
-    "public sealed record CommunicationFailure {",
-    doc("Communication failure classification", [], undefined, {
-      value: "Host-owned stable reason",
-    }),
-    "public string Reason { get; }",
-    doc("Expected communication failure construction", [["reason", "Host-owned stable reason"]]),
-    "public CommunicationFailure(string reason) { Reason = reason; }",
-    "}",
     ...c.model.operations.map((operation) =>
       lines(
         outcomeFamily(c, operation, false),

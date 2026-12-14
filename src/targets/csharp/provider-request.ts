@@ -12,7 +12,7 @@ import { opName } from "./outcome-codecs.js";
  * @returns Return statement of a failed acceptance
  */
 function rejection(path: string, rule: string): string {
-  return `return Result.Failed(HttpWire.Reject(${path}, ${quote(rule)}));`;
+  return `return global::TypeModeling.Domain.Result.Failed(HttpWire.Reject(${path}, ${quote(rule)}));`;
 }
 
 /** Native HTTP extraction of one placed parameter
@@ -78,7 +78,10 @@ function decodeStatement(c: CSharpContext, operation: Operation, shape: RequestS
   if (shape === "parameters" || shape === "multipart") arguments_.push("text");
   if (shape === "member") arguments_.push("request.Content is null ? null : text");
   if (shape === "binary")
-    arguments_.push("ImmutableArray.CreateRange(rawBytes)", "request.Content is not null");
+    arguments_.push(
+      "global::System.Collections.Immutable.ImmutableArray.CreateRange(rawBytes)",
+      "request.Content is not null",
+    );
   return `return ${opName(operation, "HttpRequestCodec")}.DecodeRequest(${arguments_.join(", ")});`;
 }
 
