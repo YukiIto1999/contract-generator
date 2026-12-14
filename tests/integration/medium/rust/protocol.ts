@@ -77,20 +77,15 @@ export class Observed {
       });
   }
 
-  /** Wait for one observed line selected by a predicate
+  /** Wait for one observed line selected by a predicate, bounded by the test's acceptance ceiling
+   * instead of a fixed wall clock, because a correct child under a load average of 40-110 wrote its line after more than twenty seconds
    * @param predicate - Independently authored selector
    * @returns Raw and parsed line
-   * @throws Error when no line matched within twenty seconds
    */
   async find(predicate: (line: Line) => boolean): Promise<Line> {
-    const deadline = Date.now() + 20_000;
     for (;;) {
       const hit = this.lines.find(predicate);
       if (hit !== undefined) return hit;
-      if (Date.now() > deadline)
-        throw new Error(
-          `observation not seen: ${JSON.stringify(this.lines.map((line) => line.raw))}`,
-        );
       await sleep(25);
     }
   }
