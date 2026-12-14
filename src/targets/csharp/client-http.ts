@@ -1,5 +1,5 @@
 import type { HttpParameter, HttpResult } from "../../model/binding-model.js";
-import type { ObjectType, Operation } from "../../model/contract-model.js";
+import type { ObjectType, Operation, Outcome } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
 import { inputOf } from "./acceptance.js";
 import { binaryOutcome, communicationReturn, decodeOutcome, mismatch } from "./client-outcome.js";
@@ -7,7 +7,7 @@ import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
 import { binaryBody, formParts, requestShape, type RequestShape } from "./http-request-codec.js";
 import { essenceOf, isJsonMediaType, lines, name, pascal, quote } from "./naming.js";
-import { opName } from "./outcome-codecs.js";
+import { familyName, opName } from "./outcome-codecs.js";
 import { requireValue } from "./result-helpers.js";
 
 /** Content type assignment of the request body
@@ -92,11 +92,13 @@ function requestBody(c: CSharpContext, operation: Operation, shape: RequestShape
  * @param mapping - Declared result
  * @returns Boolean expression over `status` and `response`
  */
-function selector(mapping: HttpResult): string {
+function selector(mapping: HttpResult, file: boolean): string {
   const media =
     mapping.mediaType === undefined
       ? "response.Content.Headers.ContentType is null"
-      : `HttpWire.Essence(response.Content.Headers.ContentType?.ToString()) == ${quote(essenceOf(mapping.mediaType))}`;
+      : file
+        ? `HttpWire.Within(HttpWire.Essence(response.Content.Headers.ContentType?.ToString()), ${quote(essenceOf(mapping.mediaType))})`
+        : `HttpWire.Essence(response.Content.Headers.ContentType?.ToString()) == ${quote(essenceOf(mapping.mediaType))}`;
   const headers = Object.entries(mapping.headers)
     .sort(([left], [right]) => compareText(left, right))
     .map(([key, value]) => `HttpWire.Header(response, ${quote(key)}, ${quote(value)})`);
@@ -122,6 +124,25 @@ function resultBody(c: CSharpContext, operation: Operation, mapping: HttpResult)
   );
 }
 
+/** Streamed file completion that hands the unread body to the caller
+ *
+ * The caller owns the returned stream, and disposing it releases the response.
+ * @param operation - Operation
+ * @param outcome - Selected streamed file outcome
+ * @returns Statements that return the typed result
+ */
+function fileOutcome(operation: Operation, outcome: Outcome): string {
+  return lines(
+    "var contents = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);",
+    `var completed = ${familyName(operation, outcome)}.${name(pascal(outcome.name))}.Create(new ContractRuntime::StreamedFile(response.Content.Headers.ContentType!.ToString(), HttpWire.FileName(response), contents));`,
+    `if (completed.IsFailed(out _, out var accepted)) throw new global::System.InvalidOperationException("Invalid generated outcome completion");`,
+    "handedOver = true;",
+    outcome.rejection
+      ? `return global::TypeModeling.Domain.Result.Failed<${opName(operation, "Failure")}>(new ${opName(operation, "Failure")}.Declared(accepted.Value));`
+      : `return global::TypeModeling.Domain.Result.Succeeded<${opName(operation, "Success")}>(accepted.Value);`,
+  );
+}
+
 /** Result selection by status, media type and selector headers, then body decoding
  * @param c - Target context
  * @param operation - Operation
@@ -129,14 +150,45 @@ function resultBody(c: CSharpContext, operation: Operation, mapping: HttpResult)
  */
 function resultBlocks(c: CSharpContext, operation: Operation): string {
   return lines(
-    ...operation.http!.results.map((mapping) =>
-      lines(
-        `if (${selector(mapping)}) {`,
-        "byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
-        resultBody(c, operation, mapping),
-        "}",
-      ),
-    ),
+    ...operation.http!.results.map((mapping) => {
+      const outcome = operation.outcomes.find((o) => o.name === mapping.outcome)!;
+      return outcome.file
+        ? lines(`if (${selector(mapping, true)}) {`, fileOutcome(operation, outcome), "}")
+        : lines(
+            `if (${selector(mapping, false)}) {`,
+            "byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
+            resultBody(c, operation, mapping),
+            "}",
+          );
+    }),
+  );
+}
+
+/** Exchange whose response the method owns until a streamed file hands it over
+ * @param c - Target context
+ * @param operation - Operation
+ * @returns Statements that send the request, select a result and dispose the response unless handed over
+ */
+function exchange(c: CSharpContext, operation: Operation): string {
+  const failure = opName(operation, "Failure");
+  const select = lines(
+    "int status = (int)response.StatusCode;",
+    "bool gateway = status is 502 or 503 or 504;",
+    resultBlocks(c, operation),
+    `if (gateway) return global::TypeModeling.Domain.Result.Failed<${failure}>(new ${failure}.Communication(new("gateway-selector-mismatch")));`,
+    `throw new global::System.InvalidOperationException("Undeclared HTTP response selector");`,
+  );
+  if (!operation.outcomes.some((outcome) => outcome.file))
+    return lines(
+      "using var response = await requirements.Http.Send(request, cancellationToken).ConfigureAwait(false);",
+      select,
+    );
+  return lines(
+    "var response = await requirements.Http.Send(request, cancellationToken).ConfigureAwait(false);",
+    "bool handedOver = false;",
+    "try {",
+    select,
+    "} finally { if (!handedOver) response.Dispose(); }",
   );
 }
 
@@ -195,12 +247,7 @@ export function renderHttpClient(c: CSharpContext, operation: Operation): string
     requestStatements(c, operation, requestShape(c, operation)),
     "cancellationToken.ThrowIfCancellationRequested();",
     "try {",
-    "using var response = await requirements.Http.Send(request, cancellationToken).ConfigureAwait(false);",
-    "int status = (int)response.StatusCode;",
-    "bool gateway = status is 502 or 503 or 504;",
-    resultBlocks(c, operation),
-    `if (gateway) return global::TypeModeling.Domain.Result.Failed<${failure}>(new ${failure}.Communication(new("gateway-selector-mismatch")));`,
-    `throw new global::System.InvalidOperationException("Undeclared HTTP response selector");`,
+    exchange(c, operation),
     `} catch (global::System.OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested) { throw new global::System.Net.Http.HttpRequestException("Unattributed native HTTP cancellation", exception); }`,
     `}, exception => exception is global::System.Net.Http.HttpRequestException or global::System.IO.IOException ? new ${failure}.Communication(new("http-communication")) : throw exception)${flatten(operation)};`,
     "}",

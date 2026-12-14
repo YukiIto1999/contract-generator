@@ -91,7 +91,11 @@ function outcomeRow(operation: Operation, outcome: Outcome, types: NodeIndex): s
   return tableRow([
     outcome.name,
     outcome.rejection ? "rejection" : "success",
-    outcome.type === undefined ? "void" : typeText(outcome.type, types),
+    outcome.type !== undefined
+      ? typeText(outcome.type, types)
+      : outcome.file
+        ? "StreamedFile"
+        : "void",
     httpSelector(operation, outcome),
     ipc?.tag ?? "—",
   ]);

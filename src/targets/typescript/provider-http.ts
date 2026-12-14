@@ -3,7 +3,7 @@ import type { ContractType, Operation, Outcome } from "../../model/contract-mode
 import { compareText } from "../../model/ordering.js";
 import { compareRoutes } from "../../model/route-precedence.js";
 import { operationStem } from "./operation-names.js";
-import { carriesRawBytes, inputOf } from "./operation-plan.js";
+import { carriesRawBytes, inputOf, mediaEssence } from "./operation-plan.js";
 import {
   inputReadingSource,
   placedMembers,
@@ -31,6 +31,8 @@ function responseCase(
   outcome: Outcome,
 ): string {
   const mapping = http.results.find((entry) => entry.outcome === outcome.name)!;
+  if (outcome.file)
+    return `case ${quote(outcome.name)}: return fileResponse(outcome.value, ${mapping.status}, ${quote(mediaEssence(mapping.mediaType!))}, ${quote(mapping.headers)});`;
   const headers = {
     ...mapping.headers,
     ...(mapping.mediaType === undefined ? {} : { "content-type": mapping.mediaType }),

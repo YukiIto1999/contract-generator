@@ -1,6 +1,7 @@
 import type { Field, ObjectType, TypeUse } from "../model/contract-model.js";
 import type { HttpBody, MultipartPart } from "../model/binding-model.js";
 import type { BindingContext, RouteDeclaration } from "./binding-context.js";
+import { compareText } from "../model/ordering.js";
 import { hasControlCharacter, isBytes } from "./http-tokens.js";
 
 /** Request body ownership with the media type that identifies it */
@@ -53,7 +54,7 @@ export function compileBody(
     );
   if (selector === "*" && multipart.length > 0)
     return {
-      body: { kind: "multipart", parts: multipartParts(context, multipart[0]!.target, placed) },
+      body: { kind: "multipart", parts: multipartParts(context, multipart[0]!, placed) },
       requestMediaType: multipartMediaType,
     };
   if (selector === "*") return { body: { kind: "parameters" }, requestMediaType: jsonMediaType };
@@ -117,12 +118,15 @@ function parameterBody(
  */
 function multipartParts(
   context: BindingContext,
-  target: RouteDeclaration["target"],
+  declaration: BindingContext["metadata"]["multipart"][number],
   placed: ReadonlySet<string>,
 ): MultipartPart[] {
+  const { target, value: limits } = declaration;
   const parts: MultipartPart[] = [];
+  const names = new Set<string>();
   for (const field of context.input.fields) {
     if (placed.has(field.name)) continue;
+    names.add(field.wireName);
     if (/["\\]/.test(field.wireName) || hasControlCharacter(field.wireName))
       context.issue(
         "invalid-part-name",
@@ -130,7 +134,24 @@ function multipartParts(
         `Part name ${JSON.stringify(field.wireName)} cannot be a quoted Content-Disposition name without quote, backslash or control characters`,
       );
     const part = multipartPart(context, target, field);
-    parts.push(part);
+    const maxBytes = Object.hasOwn(limits, field.wireName) ? limits[field.wireName] : undefined;
+    parts.push(maxBytes === undefined ? part : { ...part, maxBytes });
+  }
+  for (const [name, maxBytes] of Object.entries(limits).sort(([left], [right]) =>
+    compareText(left, right),
+  )) {
+    if (!names.has(name))
+      context.issue(
+        "unknown-part-limit",
+        target,
+        `No multipart part named ${JSON.stringify(name)} receives the size limit`,
+      );
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
+      context.issue(
+        "invalid-part-limit",
+        target,
+        `The size limit of part ${JSON.stringify(name)} must be a positive number of bytes`,
+      );
   }
   return parts;
 }

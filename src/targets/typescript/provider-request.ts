@@ -170,7 +170,8 @@ function formReading(
   const readings = formParts.map((part) => {
     const field = fieldOf(input, part.parameter);
     const kind = part.kind === "text" ? (isTextual(types, field) ? "text" : "token") : part.kind;
-    return `${quote(field.wireName)}: [${quote(kind)}, ${part.repeated}]`;
+    const limit = part.maxBytes === undefined ? "" : `, ${part.maxBytes}`;
+    return `${quote(field.wireName)}: [${quote(kind)}, ${part.repeated}${limit}]`;
   });
   return [
     `const bytes = await requestBytes(parts, request, context, ${media});`,

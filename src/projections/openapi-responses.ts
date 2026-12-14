@@ -29,6 +29,17 @@ function outcomeAnnotation(outcome: Outcome, mapping: HttpResult): JsonObject {
   };
 }
 
+/** Body of a streamed file result: raw bytes of any length under the declared media range */
+const streamedFileSchema: JsonObject = { type: "string", format: "binary" };
+
+/** Optional attachment disposition that carries the filename of a streamed file */
+const attachmentHeader: JsonObject = {
+  description:
+    "attachment with the file's filename and filename* (UTF-8), absent without a filename",
+  required: false,
+  schema: { type: "string" },
+};
+
 /** Media type content of one status
  * @param schemas - Payload schemas grouped by media type
  * @returns Content catalogue with alternatives for a shared media type
@@ -55,17 +66,25 @@ function statusResponse(
 ): JsonObject {
   const schemas = new Map<string, JsonObject[]>();
   const outcomes: JsonObject[] = [];
+  let attachment = false;
   for (const mapping of mappings) {
     const outcome = requiredOutcome(operation, mapping.outcome);
     outcomes.push(outcomeAnnotation(outcome, mapping));
-    if (outcome.type === undefined || mapping.mediaType === undefined) continue;
-    const schema = payloadSchema(outcome.type, mapping.mediaType, types);
+    if (mapping.mediaType === undefined) continue;
+    if (outcome.file) attachment = true;
+    const schema = outcome.file
+      ? streamedFileSchema
+      : outcome.type === undefined
+        ? undefined
+        : payloadSchema(outcome.type, mapping.mediaType, types);
+    if (schema === undefined) continue;
     const group = schemas.get(mapping.mediaType);
     if (group === undefined) schemas.set(mapping.mediaType, [schema]);
     else group.push(schema);
   }
   return {
     description: mappings.map((mapping) => mapping.outcome).join(" or "),
+    ...(attachment ? { headers: { "Content-Disposition": attachmentHeader } } : {}),
     ...(schemas.size === 0 ? {} : { content: contentOf(schemas) }),
     "x-contract-outcomes": outcomes,
   };

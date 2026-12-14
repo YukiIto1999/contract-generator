@@ -19,12 +19,16 @@ function outcomeVariant(
   family: string,
 ): string {
   const variant = name(pascal(outcome.name));
-  const payload = outcome.type ? c.use(outcome.type) : undefined;
+  const payload = outcome.type
+    ? c.use(outcome.type)
+    : outcome.file
+      ? "ContractRuntime::StreamedFile"
+      : undefined;
   const parameters = payload === undefined ? [] : [["value", "Candidate payload"] as const];
   const argument = payload === undefined ? "" : `${payload} value`;
   const supplied = payload === undefined ? "" : "value";
   const validate =
-    payload === undefined
+    outcome.type === undefined
       ? ""
       : lines(
           `var checkedValue = ${opName(operation, "OutcomeCodecs")}.Validate${outcome.name}(value);`,
@@ -106,6 +110,33 @@ export const communicationFailure: string = lines(
   "public string Reason { get; }",
   doc("Expected communication failure construction", [["reason", "Host-owned stable reason"]]),
   "public CommunicationFailure(string reason) { Reason = reason; }",
+  "}",
+);
+
+/** Runtime file whose contents a provider streams as a whole HTTP response body, emitted only when an outcome is a StreamedFile */
+export const streamedFile: string = lines(
+  doc(
+    "Binary file streamed as the whole HTTP response body: the Content-Type is ContentType, a FileName becomes the attachment filename of Content-Disposition, and the body is Contents",
+  ),
+  "public sealed class StreamedFile {",
+  doc("Media type of the contents, within the media range the result declares", [], undefined, {
+    value: "Content-Type value",
+  }),
+  "public string ContentType { get; }",
+  doc("Attachment filename, or null without Content-Disposition", [], undefined, {
+    value: "Filename",
+  }),
+  "public string? FileName { get; }",
+  doc("Contents read once from the current position to the end", [], undefined, {
+    value: "Readable stream owned by the receiver",
+  }),
+  "public global::System.IO.Stream Contents { get; }",
+  doc("Streamed file construction", [
+    ["contentType", "Media type of the contents"],
+    ["fileName", "Attachment filename, or null"],
+    ["contents", "Readable stream whose ownership passes to the receiver"],
+  ]),
+  "public StreamedFile(string contentType, string? fileName, global::System.IO.Stream contents) { ContentType = contentType; FileName = fileName; Contents = contents; }",
   "}",
 );
 

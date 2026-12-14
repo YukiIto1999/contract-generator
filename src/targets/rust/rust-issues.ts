@@ -11,6 +11,7 @@ import {
   checkDefaults,
   checkHttp,
   checkOperationNames,
+  checkStreamedFiles,
 } from "./operation-issues.js";
 import { snake } from "./naming.js";
 import { rustPattern } from "./patterns.js";
@@ -219,7 +220,10 @@ export function rustIssues(model: ContractModel, prefix: string): GenerationIssu
         "The expression exceeds the faithfully translated Rust Unicode ECMAScript pattern subset",
       );
   }
-  for (const operation of model.operations) checkHttp(operation, nodes, report);
+  for (const operation of model.operations) {
+    checkHttp(operation, nodes, report);
+    checkStreamedFiles(operation, report);
+  }
   checkDefaults(model, report);
   checkConstants(model, report);
   return result;

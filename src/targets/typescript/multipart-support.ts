@@ -84,8 +84,8 @@ function multipartForm(wire: Record<string, unknown>, input: Record<string, unkn
 `;
 
 /** Provider helpers used only by operations with a multipart/form-data request body */
-export const providerMultipartSource = String.raw`/** How a received part becomes a wire member: text spelled like a placement, JSON document or file object, with repetition */
-type FormPartReading = readonly [kind: "text" | "token" | "json" | "file", repeated: boolean];
+export const providerMultipartSource = String.raw`/** How a received part becomes a wire member: text spelled like a placement, JSON document or file object, with repetition and the largest accepted part body */
+type FormPartReading = readonly [kind: "text" | "token" | "json" | "file", repeated: boolean, maxBytes?: number];
 
 /** One received part */
 interface ReceivedPart {
@@ -219,6 +219,8 @@ function readForm(contentType: string | null, bytes: Uint8Array, readings: Reado
   const decoder = new TextDecoder("utf-8", { fatal: true });
   for (const part of parts) {
     const reading = Object.hasOwn(readings, part.name) ? readings[part.name] : undefined;
+    if (reading?.[2] !== undefined && part.body.length > reading[2])
+      return invalidInput([{ path: memberPointer(part.name) + (reading[1] ? "/" + (parameters[part.name] as unknown[]).length : ""), rule: "maxBytes" }]);
     if (reading === undefined || !reading[1]) {
       if (Object.hasOwn(parameters, part.name)) return invalidInput([{ path: memberPointer(part.name), rule: "format" }]);
       parameters[part.name] = null;

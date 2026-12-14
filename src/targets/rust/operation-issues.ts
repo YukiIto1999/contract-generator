@@ -92,6 +92,20 @@ export function checkOperationNames(model: ContractModel, report: Report): void 
   }
 }
 
+/** Streamed file outcomes, which have no Rust stream representation
+ * @param operation - Canonical operation
+ * @param report - Issue sink
+ */
+export function checkStreamedFiles(operation: Operation, report: Report): void {
+  for (const outcome of operation.outcomes)
+    if (outcome.file)
+      report(
+        outcome.origin,
+        operation.id,
+        "A StreamedFile outcome has no Rust stream representation",
+      );
+}
+
 /** HTTP bindings whose method, headers or parameter spellings Rust cannot send faithfully
  * @param operation - Canonical operation
  * @param nodes - Declarations by identity

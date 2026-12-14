@@ -90,7 +90,7 @@ op form(title: string, count: int32, labels: string[], cover: Attachment, pages:
 @@publish(form, #["http"]);
 @@httpBinding(form, "POST", "/form", "*");
 @@httpResult(form, "filed", 200, "application/json");
-@@httpMultipart(form);
+@@httpMultipart(form, #{ title: 16, pages: 4 });
 
 model Codec { value: string; }
 
@@ -99,6 +99,15 @@ op image(): ImageOutcomes;
 @@publish(image, #["http"]);
 @@httpBinding(image, "GET", "/image");
 @@httpResult(image, "loaded", 200, "image/png");
+
+@outcomes union Downloaded { file: StreamedFile, missing: void }
+op download(name: string, size: int32): Downloaded;
+@@publish(download, #["http"]);
+@@httpBinding(download, "GET", "/download/{name}");
+@@httpParameter(download, "name", "path", "name");
+@@httpParameter(download, "size", "query", "size");
+@@httpResult(download, "file", 200, "application/*");
+@@httpResult(download, "missing", 204);
 
 scalar FlagText extends boolean;
 @@bindingEncoding(FlagText, "http", "string");

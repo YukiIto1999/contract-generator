@@ -108,13 +108,31 @@ function reportOverlap(
 }
 
 /**
+ * Whether two declared media types or ranges can describe the same response Content-Type
+ * @param left - Media type or range, absent for a bodyless result
+ * @param right - Media type or range, absent for a bodyless result
+ * @returns Whether a single response can match both
+ */
+function mediaTypesOverlap(left: string | undefined, right: string | undefined): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  const [leftType, leftSubtype] = left.split("/");
+  const [rightType, rightSubtype] = right.split("/");
+  if (leftType === "*" || rightType === "*") return true;
+  return (
+    leftType === rightType &&
+    (leftSubtype === rightSubtype || leftSubtype === "*" || rightSubtype === "*")
+  );
+}
+
+/**
  * Selector satisfiability without body-order guessing
  * @param left - Previously declared selector
  * @param right - Newly declared selector
  * @returns Existence of a response matching both selectors
  */
 function selectorsOverlap(left: HttpResult, right: HttpResult): boolean {
-  if (left.status !== right.status || left.mediaType !== right.mediaType) return false;
+  if (left.status !== right.status || !mediaTypesOverlap(left.mediaType, right.mediaType))
+    return false;
   for (const [name, value] of Object.entries(left.headers)) {
     if (Object.hasOwn(right.headers, name) && right.headers[name] !== value) return false;
   }

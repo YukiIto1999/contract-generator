@@ -20,6 +20,8 @@ export interface MultipartPart {
   readonly kind: "file" | "text" | "json";
   /** Array carried as one file part per element */
   readonly repeated: boolean;
+  /** Largest accepted part body in bytes, per element of a repeated part, absent when only the host bounds it */
+  readonly maxBytes?: number;
 }
 
 /** Request body ownership without implicit parameter copying */

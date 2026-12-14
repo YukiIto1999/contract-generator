@@ -12,7 +12,7 @@ import { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
 import { collectIssues } from "./issues.js";
 import { lines, name, quote } from "./naming.js";
-import { communicationFailure, renderOperationTypes } from "./outcomes.js";
+import { communicationFailure, renderOperationTypes, streamedFile } from "./outcomes.js";
 import { renderPatterns } from "./patterns.js";
 import { analysisConfig, analysisProps, effectAnalysisProps, project } from "./project-files.js";
 import { acceptanceNodes } from "./provider-default-plan.js";
@@ -113,6 +113,8 @@ function runtimeSource(c: CSharpContext, namespace: string): string {
     renderPatterns(c),
     renderProviderDefaults(c, acceptanceNodes(c)),
     communicationFailure,
+    c.model.operations.some((operation) => operation.outcomes.some((outcome) => outcome.file)) &&
+      streamedFile,
   );
 }
 

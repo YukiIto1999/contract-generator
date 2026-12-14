@@ -12,6 +12,7 @@ import {
 import type { ObjectType, Operation, Outcome } from "../model/contract-model.js";
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
+import { isStreamedFile } from "./metadata.js";
 import { compileBindings } from "./bindings.js";
 import type { CompileState } from "./compile-state.js";
 import { fieldsOf } from "./object-fields.js";
@@ -149,16 +150,18 @@ function outcomeOf(
   return {
     name: outcomeName,
     rejection,
-    ...(isVoidType(variant.type)
-      ? {}
-      : {
-          type: state.resolvers.use(
-            variant.type,
-            `${id}$outcome$${authored}`,
-            `${name}${outcomeName}`,
-            variant,
-          ),
-        }),
+    ...(isStreamedFile(variant.type)
+      ? { file: true as const }
+      : isVoidType(variant.type)
+        ? {}
+        : {
+            type: state.resolvers.use(
+              variant.type,
+              `${id}$outcome$${authored}`,
+              `${name}${outcomeName}`,
+              variant,
+            ),
+          }),
     description: getDoc(state.program, variant) ?? getDoc(state.program, variant.type) ?? "",
     origin: state.origin(variant),
   };

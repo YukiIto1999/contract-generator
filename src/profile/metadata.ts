@@ -1,10 +1,11 @@
-import type {
-  DiagnosticTarget,
-  ModelProperty,
-  Operation,
-  Program,
-  Scalar,
-  Type,
+import {
+  getNamespaceFullName,
+  type DiagnosticTarget,
+  type ModelProperty,
+  type Operation,
+  type Program,
+  type Scalar,
+  type Type,
 } from "@typespec/compiler";
 import type { Binding, Encoding } from "../model/contract-model.js";
 
@@ -27,7 +28,7 @@ export interface OperationMetadata {
     readonly body?: string;
   }>[];
   /** multipart/form-data body declarations including duplicate declarations */
-  readonly multipart: Applied<true>[];
+  readonly multipart: Applied<Readonly<Record<string, number>>>[];
   /** Explicit nonbody field placements */
   readonly parameters: Applied<{
     readonly parameter: string;
@@ -65,6 +66,20 @@ export const stateKeys = {
   operations: Symbol.for("@yukiito1999/contract-generator.operations"),
   encodings: Symbol.for("@yukiito1999/contract-generator.encodings"),
 } as const;
+
+/**
+ * Whether a type is the library's streamed file result
+ * @param type - Compiler type
+ * @returns Whether the type is ContractGenerator.StreamedFile
+ */
+export function isStreamedFile(type: Type): boolean {
+  return (
+    type.kind === "Model" &&
+    type.name === "StreamedFile" &&
+    type.namespace !== undefined &&
+    getNamespaceFullName(type.namespace) === "ContractGenerator"
+  );
+}
 
 /**
  * Operation metadata owned by the current compiler program

@@ -215,8 +215,10 @@ export interface Outcome {
   readonly name: string;
   /** Expected rejection rather than a successful return */
   readonly rejection: boolean;
-  /** Result payload absent only for a void result */
+  /** Result payload absent for a void result and for a streamed file */
   readonly type?: TypeUse;
+  /** Payload is a streamed binary file carried as the whole HTTP response body rather than a contract value */
+  readonly file?: true;
   /** Source result documentation */
   readonly description: string;
   /** Original result declaration */

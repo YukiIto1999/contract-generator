@@ -126,10 +126,15 @@ function $httpBinding(
  * multipart/form-data request body declaration retained for whole-operation validation
  * @param context - Compiler decorator application
  * @param target - Operation whose remaining parameters become parts
+ * @param limits - Part wire name mapped to the largest accepted part body in bytes
  */
-function $httpMultipart(context: DecoratorContext, target: Operation): void {
+function $httpMultipart(
+  context: DecoratorContext,
+  target: Operation,
+  limits: Record<string, number> = {},
+): void {
   operationMetadata(context.program, target).multipart.push({
-    value: true,
+    value: limits,
     target: context.decoratorTarget,
   });
 }

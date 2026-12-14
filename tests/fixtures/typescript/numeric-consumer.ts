@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { AsyncResult, Ok, Err, type Result } from "ts-results-es";
 import * as C from "./contract.js";
 import {
@@ -141,6 +142,31 @@ function numericChecks(): readonly Check[] {
 /** Outcome that the fixture handler returns next */
 type Selected = "First" | "Second" | "Nil" | "Done" | "Refused";
 
+/** Bytes that download handlers have produced so far */
+const streamed = { produced: 0 };
+
+/**
+ * Lazily produced download contents whose byte at offset i is i modulo 251
+ * @param size - Total length
+ * @returns Stream that produces a 64 KiB chunk only when its reader pulls
+ */
+function patterned(size: number): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const chunk = new Uint8Array(Math.min(65_536, size - offset));
+        for (let index = 0; index < chunk.length; index += 1) chunk[index] = (offset + index) % 251;
+        offset += chunk.length;
+        streamed.produced += chunk.length;
+        controller.enqueue(chunk);
+        if (offset === size) controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
 /**
  * Handlers whose result is chosen by the checks
  * @param select - Currently selected choose outcome
@@ -222,6 +248,19 @@ function handlersOf(select: () => Selected): Handlers<unknown> {
           ),
         }),
       ),
+    download: (input) =>
+      effect((): Result<C.DownloadSuccess, never> =>
+        input.name === "absent"
+          ? Ok({ case: "Missing" as const })
+          : Ok({
+              case: "File" as const,
+              value: {
+                contentType: "application/pdf",
+                filename: input.name,
+                contents: patterned(input.size),
+              },
+            }),
+      ),
     image: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([137, 80, 78, 71]) })),
     inline: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([1, 2, 3]) })),
     fetchRun: () => effect(() => Ok({ case: "Viewed" as const, value: payload("run") })),
@@ -280,9 +319,14 @@ async function serve(provider: NumericProvider, faults: Faults) {
     const responseHeaders = Object.fromEntries(served.headers);
     if (faults.selector) responseHeaders["x-case"] = "wrong";
     outgoing.writeHead(served.status, responseHeaders);
-    outgoing.end(
-      faults.gateway ? '{"not":"declared"}' : new Uint8Array(await served.arrayBuffer()),
-    );
+    if (faults.gateway || served.body === null) {
+      outgoing.end(faults.gateway ? '{"not":"declared"}' : undefined);
+      return;
+    }
+    const reader = served.body.getReader();
+    for (let read = await reader.read(); !read.done; read = await reader.read())
+      if (!outgoing.write(read.value)) await once(outgoing, "drain");
+    outgoing.end();
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -481,6 +525,74 @@ function operationChecks(
             ["invalid-input", [{ path, rule: "format" }]],
           );
         }
+      },
+    ],
+    [
+      "multipart-part-limits-reject-an-oversized-part-and-an-oversized-repeated-element",
+      async () => {
+        const part = (name: string, value: string): string =>
+          `--b\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+        const rest = `${part("count", "2")}${part("labels", "[]")}${part("cover", "z")}`;
+        for (const [title, pages, expected] of [
+          ["t".repeat(16), part("pages", "p".repeat(32)), undefined],
+          ["t".repeat(17), "", "/title"],
+          ["T", `${part("pages", "p")}${part("pages", "p".repeat(33))}`, "/pages/1"],
+        ] as const) {
+          const request = new Request("http://127.0.0.1/form", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data; boundary=b", "x-token": "K" },
+            body: `${part("title", title)}${rest}${pages}--b--\r\n`,
+          });
+          const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+          assert.deepEqual(
+            result.isErr() ? result.error.kind === "invalid-input" && result.error.violations : [],
+            expected === undefined ? [] : [{ path: expected, rule: "maxBytes" }],
+          );
+        }
+      },
+    ],
+    [
+      "streamed-file-download-round-trips-its-filename-and-media-type",
+      async () => {
+        for (const name of ["plain.pdf", 'r\u00e9sum\u00e9 "1"\\%.pdf']) {
+          const result = await client.download(
+            accepted(C.DownloadInput.create({ name, size: 1000 })),
+          )(undefined, signal, Infinity);
+          if (result.isErr() || result.value.case !== "File") throw new Error(String(result));
+          const file = result.value.value;
+          assert.deepEqual([file.contentType, file.filename], ["application/pdf", name]);
+          const bytes = new Uint8Array(await new Response(file.contents).arrayBuffer());
+          assert.deepEqual(
+            Array.from(bytes),
+            Array.from({ length: 1000 }, (_, index) => index % 251),
+          );
+        }
+        const absent = await client.download(
+          accepted(C.DownloadInput.create({ name: "absent", size: 1 })),
+        )(undefined, signal, Infinity);
+        assert.equal(absent.isOk() && absent.value.case, "Missing");
+      },
+    ],
+    [
+      "streamed-file-download-delivers-a-large-body-as-it-is-read",
+      async () => {
+        const size = 64 * 1024 * 1024;
+        streamed.produced = 0;
+        const result = await client.download(
+          accepted(C.DownloadInput.create({ name: "large.bin", size })),
+        )(undefined, signal, Infinity);
+        if (result.isErr() || result.value.case !== "File") throw new Error(String(result));
+        await delay(200);
+        assert.ok(streamed.produced < size / 4, `produced ${streamed.produced} before reading`);
+        const reader = result.value.value.contents.getReader();
+        let total = 0;
+        for (let read = await reader.read(); !read.done; read = await reader.read()) {
+          for (let index = 0; index < read.value.length; index += 1)
+            if (read.value[index] !== (total + index) % 251)
+              throw new Error(`byte ${total + index}`);
+          total += read.value.length;
+        }
+        assert.equal(total, size);
       },
     ],
     [

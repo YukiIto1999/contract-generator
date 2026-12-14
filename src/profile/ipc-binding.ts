@@ -60,7 +60,13 @@ function compileResults(context: BindingContext): IpcBinding["results"][number][
     results.push({ outcome, tag: entry.value.tag, origin: context.origin(entry.target) });
   }
   for (const outcome of context.outcomes) {
-    if (!mapped.has(outcome.name))
+    if (outcome.file)
+      context.issue(
+        "unsupported-ipc-file",
+        context.operation,
+        `Outcome ${authoredOutcome(context, outcome.name)} streams a file, which an IPC JSON envelope cannot carry`,
+      );
+    else if (!mapped.has(outcome.name))
       context.issue(
         "missing-outcome-binding",
         context.operation,

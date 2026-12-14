@@ -99,6 +99,12 @@ pub(crate) fn form_violation(path: &str) -> ValidationFailure { ValidationFailur
 `,
   ),
   support(
+    "form_limit",
+    String.raw`/// Rejection of a part whose body exceeds its declared size limit
+pub(crate) fn form_limit(path: &str) -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: path.to_owned(), rule: "maxBytes".into() }], diagnostics: vec![] } }
+`,
+  ),
+  support(
     "form_text",
     String.raw`/// UTF-8 text of a text part
 pub(crate) fn form_text(part: &_FormPart, path: &str) -> Result<String, ValidationFailure> { String::from_utf8(part.body.to_vec()).map_err(|_| form_violation(path)) }

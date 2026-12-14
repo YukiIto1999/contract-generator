@@ -9,6 +9,19 @@ internal static partial class HttpWire
     /// <param name="value">Header value, or null when the header is absent</param>
     /// <returns>Case-insensitive essence, empty when the header is absent</returns>
     internal static string Essence(string? value) => (value ?? "").Split(';', 2)[0].Trim().ToLowerInvariant();
+    /// <summary>Media type within a declared media range</summary>
+    /// <param name="essence">Normalized media-type essence</param>
+    /// <param name="range">Normalized declared range: an exact type, type/* or */*</param>
+    /// <returns>Whether the essence is one type/subtype pair the range covers</returns>
+    internal static bool Within(string essence, string range)
+    {
+        int slash = essence.IndexOf('/');
+        if (slash <= 0 || slash == essence.Length - 1 || essence.IndexOf('/', slash + 1) >= 0 || essence.Contains('*')) return false;
+        if (range == "*/*") return true;
+        return range.EndsWith("/*", global::System.StringComparison.Ordinal)
+            ? essence.StartsWith(range[..^1], global::System.StringComparison.Ordinal)
+            : essence == range;
+    }
     /// <summary>Strict UTF-8 boundary without replacement characters</summary>
     /// <param name="bytes">Native message bytes</param>
     /// <param name="text">Decoded JSON text</param>
@@ -56,6 +69,17 @@ internal static partial class HttpWire
     /// <returns>Whether scheme, host and port are those of the service origin</returns>
     internal static bool SameOrigin(global::System.Uri origin, global::System.Uri target) =>
         origin.Scheme == target.Scheme && origin.Host == target.Host && origin.Port == target.Port;
+    /// <summary>Attachment filename of a streamed file response</summary>
+    /// <param name="response">Native response</param>
+    /// <returns>The filename* value, else the unquoted filename, else null</returns>
+    internal static string? FileName(global::System.Net.Http.HttpResponseMessage response)
+    {
+        var disposition = response.Content.Headers.ContentDisposition;
+        if (disposition is null) return null;
+        if (disposition.FileNameStar is { } star) return star;
+        string? plain = disposition.FileName;
+        return plain is { Length: >= 2 } && plain[0] == '"' && plain[^1] == '"' ? plain[1..^1] : plain;
+    }
 }
 `;
 
@@ -103,5 +127,17 @@ internal static partial class HttpWire
     /// <param name="rule">Semantic rule that the request broke</param>
     /// <returns>Rejection without unknown-member observations</returns>
     internal static ContractRuntime::ContractFailure Reject(string path, string rule) => new([new(path, rule)], []);
+    /// <summary>Attachment disposition that carries a filename</summary>
+    /// <param name="fileName">Attachment filename</param>
+    /// <returns>Disposition with filename* in UTF-8, plus a quoted filename when the name is printable ASCII without a quote or backslash</returns>
+    internal static global::System.Net.Http.Headers.ContentDispositionHeaderValue Attachment(string fileName)
+    {
+        var disposition = new global::System.Net.Http.Headers.ContentDispositionHeaderValue("attachment");
+        bool plain = true;
+        foreach (char c in fileName) if (c < ' ' || c > '~' || c == '"' || c == '\\') { plain = false; break; }
+        if (plain) disposition.FileName = "\"" + fileName + "\"";
+        disposition.FileNameStar = fileName;
+        return disposition;
+    }
 }
 `;

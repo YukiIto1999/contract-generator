@@ -39,6 +39,8 @@ internal static class FeaturesDriver
                     await RawIpcProvider(root, writer);
                 else if (root.GetProperty("operation").GetString() == "direct")
                     await DirectProvider(root, writer);
+                else if (root.GetProperty("operation").GetString() == "download")
+                    await Download(root, transport, writer);
                 else
                     await Operation(root, transport, writer);
                 writer.WriteEndObject();
@@ -755,6 +757,8 @@ internal static class FeaturesDriver
                     invalid.Failure,
                 ProviderFailure.ScopeView { Failure: ScopeViewFailure.InvalidInput invalid } =>
                     invalid.Failure,
+                ProviderFailure.Download { Failure: DownloadFailure.InvalidInput invalid } =>
+                    invalid.Failure,
                 ProviderFailure.Route
                 {
                     Failure: RouteFailure.Declared or RouteFailure.Communication
@@ -803,6 +807,10 @@ internal static class FeaturesDriver
                 {
                     Failure: ScopeViewFailure.Declared or ScopeViewFailure.Communication
                 } => null,
+                ProviderFailure.Download
+                {
+                    Failure: DownloadFailure.Declared or DownloadFailure.Communication
+                } => null,
                 ProviderFailure.UnknownOperation => null,
             };
             if (input is not null)
@@ -832,6 +840,84 @@ internal static class FeaturesDriver
         }
     }
 
+    /// <summary>Generated client download read chunk by chunk from a socket peer or from the generated provider through a header-reserializing loopback</summary>
+    /// <param name="request">Scenario with the file name, its size and an optional peer URL</param>
+    /// <param name="transport">Native HTTP transport for a socket peer</param>
+    /// <param name="writer">Observation output</param>
+    private static async Task Download(
+        JsonElement request,
+        IHttpTransport transport,
+        Utf8JsonWriter writer
+    )
+    {
+        var handlers = new FeatureHandlers(
+            request.TryGetProperty("scenario", out var scenario) ? scenario.GetString()! : "first"
+        );
+        var clock = TimeProvider.System;
+        var diagnostics = new FeatureDeadlineDiagnostics();
+        var streaming = new StreamingTransport(handlers, clock, diagnostics);
+        bool peer = request.TryGetProperty("url", out var url);
+        var consumer = new EffectRuntime<IClientRequirements>(
+            new FeatureClientRequirements(
+                peer ? transport : streaming,
+                new Uri(peer ? url.GetString()! : "http://loopback.invalid/")
+            ),
+            clock,
+            diagnostics
+        );
+        var input = Required(
+            DownloadInput.Create(
+                request.TryGetProperty("name", out var name) ? name.GetString()! : "f",
+                request.TryGetProperty("size", out var size) ? size.GetInt32() : 0
+            )
+        );
+        long allocated = GC.GetTotalAllocatedBytes();
+        var exit = await consumer.Run(
+            ContractClient.DownloadHttp(input),
+            Deadline.FromBudget(clock, TimeSpan.FromSeconds(30)),
+            _ => new DownloadFailure.Communication(new("deadline")),
+            CancellationToken.None
+        );
+        if (exit is not EffectExit<DownloadFailure, DownloadSuccess>.Succeeded succeeded)
+        {
+            WriteExit(writer, exit, _ => { }, _ => writer.WriteString("exit", "failed"));
+            return;
+        }
+        writer.WriteString("exit", "succeeded");
+        if (succeeded.Value is not DownloadSuccess.File { Value: var file })
+        {
+            writer.WriteString("case", "Missing");
+            return;
+        }
+        writer.WriteString("case", "File");
+        writer.WriteString("contentType", file.ContentType);
+        writer.WriteString("fileName", file.FileName);
+        if (streaming.Disposition is not null)
+            writer.WriteString("disposition", streaming.Disposition);
+        if (handlers.Produced is not null)
+            writer.WriteNumber("producedBeforeRead", handlers.Produced.Produced);
+        var buffer = new byte[64 * 1024];
+        var head = new List<byte>();
+        long received = 0;
+        bool intact = true;
+        using (var contents = file.Contents)
+        {
+            int read;
+            while ((read = await contents.ReadAsync(buffer)) > 0)
+            {
+                for (int i = 0; i < read; i++)
+                    intact &= buffer[i] == CountingStream.ByteAt(received + i);
+                head.AddRange(buffer.Take(Math.Max(0, Math.Min(read, 16 - head.Count))));
+                received += read;
+            }
+        }
+        writer.WriteNumber("received", received);
+        writer.WriteString("headBase64", Convert.ToBase64String(head.ToArray()));
+        if (handlers.Produced is not null)
+            writer.WriteBoolean("intact", intact);
+        writer.WriteNumber("allocated", GC.GetTotalAllocatedBytes() - allocated);
+    }
+
     /// <summary>Fixture setup invariant extraction without validation duplication</summary>
     /// <typeparam name="T">Generated representation</typeparam>
     /// <param name="result">Actual generated factory result</param>
@@ -852,6 +938,28 @@ internal sealed class FeatureHandlers : IContractHandlers
     /// <summary>Handler-observed accepted input</summary>
     /// <value>JSON object text or null when no handler ran</value>
     public string? Seen { get; private set; }
+
+    /// <summary>Lazily generated contents of the last streamed download</summary>
+    /// <value>Counting stream, or null when no download produced a file</value>
+    public CountingStream? Produced { get; private set; }
+
+    /// <summary>Streamed file of the requested size that exists only while it is read</summary>
+    /// <param name="input">Generated input with the attachment name and the byte count</param>
+    /// <returns>PDF file result, or the missing result in the missing scenario</returns>
+    public Effect<NoRequirements, DownloadRejection, DownloadSuccess> Download(
+        DownloadInput input
+    )
+    {
+        var fx = new EffectContext<NoRequirements, DownloadRejection>();
+        if (_scenario == "missing")
+            return fx.Succeed(FeaturesDriver.Required(DownloadSuccess.Missing.Create()));
+        Produced = new CountingStream(input.Size);
+        return fx.Succeed(
+            FeaturesDriver.Required(
+                DownloadSuccess.File.Create(new StreamedFile("application/pdf", input.Name, Produced))
+            )
+        );
+    }
 
     /// <summary>Adapter construction</summary>
     /// <param name="scenario">Selected choose outcome</param>
@@ -1152,6 +1260,155 @@ internal sealed class LoopbackTransport : IHttpTransport
         Wire = Encoding.UTF8.GetString(stream.ToArray());
         return response;
     }
+}
+
+/// <summary>In-memory transport that hands the generated provider's unread response to the generated client with every content header reparsed from its wire text</summary>
+internal sealed class StreamingTransport : IHttpTransport
+{
+    /// <summary>Provider adapter</summary>
+    private readonly FeatureHandlers _handlers;
+
+    /// <summary>Host-owned clock shared with the consumer boundary</summary>
+    private readonly TimeProvider _clock;
+
+    /// <summary>Host-owned deadline observation collector</summary>
+    private readonly FeatureDeadlineDiagnostics _diagnostics;
+
+    /// <summary>Content-Disposition wire text of the last response</summary>
+    /// <value>Header text, or null when the response had none</value>
+    public string? Disposition { get; private set; }
+
+    /// <summary>Loopback construction</summary>
+    /// <param name="handlers">Handwritten provider adapter</param>
+    /// <param name="clock">Host-owned runtime clock</param>
+    /// <param name="diagnostics">Host-owned deadline observation collector</param>
+    public StreamingTransport(
+        FeatureHandlers handlers,
+        TimeProvider clock,
+        FeatureDeadlineDiagnostics diagnostics
+    )
+    {
+        _handlers = handlers;
+        _clock = clock;
+        _diagnostics = diagnostics;
+    }
+
+    /// <summary>Dispatch into the generated provider without reading either body</summary>
+    /// <param name="request">Generated native request</param>
+    /// <param name="cancellationToken">Host cancellation</param>
+    /// <returns>Response whose body is the provider's unread content stream</returns>
+    public async ValueTask<HttpResponseMessage> Send(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!request.Options.TryGetValue(ContractClient.DeadlineOption, out var deadline))
+            throw new InvalidOperationException("Missing runtime deadline");
+        var exit = await new EffectRuntime<IContractHandlers>(_handlers, _clock, _diagnostics).Run(
+            ContractProvider.DispatchHttp(request),
+            deadline,
+            _ => new ProviderFailure.Choose(new ChooseFailure.Communication(new("deadline"))),
+            cancellationToken
+        );
+        if (exit is not EffectExit<ProviderFailure, HttpResponseMessage>.Succeeded succeeded)
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        var provided = succeeded.Value;
+        var received = new HttpResponseMessage(provided.StatusCode);
+        if (provided.Content is null)
+            return received;
+        received.Content = new StreamContent(
+            await provided.Content.ReadAsStreamAsync(cancellationToken)
+        );
+        foreach (var header in provided.Content.Headers)
+            received.Content.Headers.TryAddWithoutValidation(
+                header.Key,
+                string.Join(", ", header.Value)
+            );
+        Disposition = received.Content.Headers.TryGetValues("Content-Disposition", out var values)
+            ? string.Join(", ", values)
+            : null;
+        return received;
+    }
+}
+
+/// <summary>Read-only stream that generates its bytes as they are read and counts them</summary>
+internal sealed class CountingStream : Stream
+{
+    /// <summary>Total length</summary>
+    private readonly long _length;
+
+    /// <summary>Bytes produced so far</summary>
+    /// <value>Count of bytes handed to readers</value>
+    public long Produced { get; private set; }
+
+    /// <summary>Stream construction</summary>
+    /// <param name="length">Total number of bytes to produce</param>
+    public CountingStream(long length) => _length = length;
+
+    /// <summary>Generated byte at a position</summary>
+    /// <param name="position">Zero-based offset</param>
+    /// <returns>Deterministic byte value</returns>
+    public static byte ByteAt(long position) => (byte)(position % 251);
+
+    /// <inheritdoc />
+    public override bool CanRead => true;
+
+    /// <inheritdoc />
+    public override bool CanSeek => false;
+
+    /// <inheritdoc />
+    public override bool CanWrite => false;
+
+    /// <inheritdoc />
+    public override long Length => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    /// <inheritdoc />
+    public override int Read(byte[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
+
+    /// <inheritdoc />
+    public override int Read(Span<byte> buffer)
+    {
+        int count = (int)Math.Min(buffer.Length, _length - Produced);
+        for (int i = 0; i < count; i++)
+            buffer[i] = ByteAt(Produced + i);
+        Produced += count;
+        return count;
+    }
+
+    /// <inheritdoc />
+    public override ValueTask<int> ReadAsync(
+        Memory<byte> buffer,
+        CancellationToken cancellationToken = default
+    ) => new(Read(buffer.Span));
+
+    /// <inheritdoc />
+    public override Task<int> ReadAsync(
+        byte[] buffer,
+        int offset,
+        int count,
+        CancellationToken cancellationToken
+    ) => Task.FromResult(Read(buffer.AsSpan(offset, count)));
+
+    /// <inheritdoc />
+    public override void Flush() { }
+
+    /// <inheritdoc />
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    public override void Write(byte[] buffer, int offset, int count) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>Caller-owned concrete generated client requirements</summary>
