@@ -85,7 +85,16 @@ op form(token: string, title: string, count: int32, labels: string[], cover: Att
 @@publish(form, #["http"]);
 @@httpBinding(form, "POST", "/form", "*");
 @@httpParameter(form, "token", "header", "X-Token");
-@@httpMultipart(form);
+@@httpMultipart(form, #{ title: 16, pages: 32 });
+
+@outcomes union Downloaded { file: StreamedFile, missing: void }
+op download(name: string, size: int32): Downloaded;
+@@publish(download, #["http"]);
+@@httpBinding(download, "GET", "/download/{name}");
+@@httpParameter(download, "name", "path", "name");
+@@httpParameter(download, "size", "query", "size");
+@@httpResult(download, "file", 200, "application/*");
+@@httpResult(download, "missing", 204);
 
 model Codec { value: string; }
 model ChooseSuccess { value: string; }

@@ -15,6 +15,27 @@ function rejection(path: string, rule: string): string {
   return `return global::TypeModeling.Domain.Result.Failed(HttpWire.Reject(${path}, ${quote(rule)}));`;
 }
 
+/** Declared multipart/form-data part size limits by part name
+ * @param c - Target context
+ * @param operation - Operation with a multipart request body
+ * @returns C# dictionary expression mapping each limited wire name to its largest accepted body in bytes
+ */
+function formLimits(c: CSharpContext, operation: Operation): string {
+  const body = operation.http!.body;
+  const input = inputOf(c, operation);
+  const entries =
+    body.kind !== "multipart"
+      ? []
+      : body.parts.flatMap((part) =>
+          part.maxBytes === undefined
+            ? []
+            : [
+                `[${quote(input.fields.find((field) => field.name === part.parameter)!.wireName)}] = ${part.maxBytes}`,
+              ],
+        );
+  return `new global::System.Collections.Generic.Dictionary<string, int>(global::System.StringComparer.Ordinal) { ${entries.join(", ")} }`;
+}
+
 /** Native HTTP extraction of one placed parameter
  * @param c - Target context
  * @param operation - Operation
@@ -52,7 +73,7 @@ function bodyChecks(c: CSharpContext, operation: Operation, shape: RequestShape)
     return lines(
       "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
       `if (HttpWire.Essence(request.Content?.Headers.ContentType?.ToString()) != "multipart/form-data") ${rejection('""', "type")}`,
-      `if (HttpWire.FormDocument(rawBytes, request.Content?.Headers.ContentType?.ToString(), ${formParts(c, operation)}, out var text) is string formPath) ${rejection("formPath", "format")}`,
+      `if (HttpWire.FormDocument(rawBytes, request.Content?.Headers.ContentType?.ToString(), ${formParts(c, operation)}, ${formLimits(c, operation)}, out var text, out var formRule) is string formPath) return global::TypeModeling.Domain.Result.Failed(HttpWire.Reject(formPath, formRule));`,
     );
   return lines(
     "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",

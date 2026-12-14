@@ -49,7 +49,11 @@ function multipartParameters(
               wire,
               `{ let text = form_text(&part, ${path})?; let value = ${parameterValue(ctx, field)}; json.nodes.push(value); json.nodes.len() - 1 }`,
             );
-    return `${quote(wire)} => ${read},`;
+    if (part.maxBytes === undefined) return `${quote(wire)} => ${read},`;
+    const limited = part.repeated
+      ? `&format!("{}/{}", ${path}, repeated_${snake(field.name)}.len())`
+      : path;
+    return `${quote(wire)} => { if part.body.len() > ${part.maxBytes} { return Err(form_limit(${limited})); } ${read} }`;
   });
   const repeated = fields.filter(({ part }) => part.repeated);
   return `${repeated.map(({ field }) => `let mut repeated_${snake(field.name)} = ::std::vec::Vec::new();`).join(" ")}

@@ -125,3 +125,54 @@ export function pingResponses(): readonly Response[] {
     ["a relayed 503 is a communication failure", httpResponse(503, {}, ""), transport],
   ];
 }
+
+/** Streamed file selection by media range with the filename carried by Content-Disposition
+ * @returns Responses for the download operation
+ */
+export function downloadResponses(): readonly Response[] {
+  const pdf = (disposition?: string): Buffer =>
+    httpResponse(
+      200,
+      {
+        "Content-Type": "application/pdf",
+        ...(disposition === undefined ? {} : { "Content-Disposition": disposition }),
+      },
+      "%PDF",
+    );
+  const file = (fileName: string | null): Record<string, unknown> => ({
+    exit: "succeeded",
+    case: "File",
+    contentType: "application/pdf",
+    fileName,
+    received: 4,
+    headBase64: Buffer.from("%PDF").toString("base64"),
+  });
+  return [
+    [
+      "filename* in UTF-8 takes precedence over the plain filename",
+      pdf(`attachment; filename="r.pdf"; filename*=UTF-8''r%C3%A9.pdf`),
+      file("r\u00e9.pdf"),
+    ],
+    [
+      "a quoted plain filename is unquoted",
+      pdf('attachment; filename="plain.pdf"'),
+      file("plain.pdf"),
+    ],
+    ["a file without Content-Disposition has no filename", pdf(), file(null)],
+    [
+      "any subtype within the declared range is the file",
+      httpResponse(200, { "Content-Type": "application/zip" }, "PK"),
+      { exit: "succeeded", case: "File", contentType: "application/zip", received: 2 },
+    ],
+    [
+      "a media type outside the declared range is a defect",
+      httpResponse(200, { "Content-Type": "text/plain" }, "%PDF"),
+      defect,
+    ],
+    [
+      "a 204 without a body is the missing result",
+      httpResponse(204, {}, ""),
+      { exit: "succeeded", case: "Missing" },
+    ],
+  ];
+}

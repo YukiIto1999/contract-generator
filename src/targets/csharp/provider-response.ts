@@ -2,7 +2,7 @@ import type { Operation, Outcome } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
 import { doc } from "./docs.js";
 import type { CSharpContext } from "./context.js";
-import { isJsonMediaType, lines, name, pascal, quote } from "./naming.js";
+import { essenceOf, isJsonMediaType, lines, name, pascal, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
 import { requireValue } from "./result-helpers.js";
 
@@ -65,6 +65,21 @@ function responseContent(
   );
 }
 
+/** Content of a response whose result is a streamed file
+ *
+ * The handler's media type must lie within the declared range; the stream becomes the body unread, and a filename becomes an attachment disposition.
+ * @param mediaType - Declared media range
+ * @returns Statements that assign `response.Content` and its headers
+ */
+function fileContent(mediaType: string): string {
+  return lines(
+    `if (!global::System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(value.Value.ContentType, out var media) || !HttpWire.Within(HttpWire.Essence(media.MediaType), ${quote(essenceOf(mediaType))})) { value.Value.Contents.Dispose(); throw new global::System.InvalidOperationException("Streamed file media type outside the declared range"); }`,
+    "response.Content = new global::System.Net.Http.StreamContent(value.Value.Contents);",
+    "response.Content.Headers.ContentType = media;",
+    "if (value.Value.FileName is { } fileName) response.Content.Headers.ContentDisposition = HttpWire.Attachment(fileName);",
+  );
+}
+
 /** Native HTTP response serialization
  * @param c - Target context
  * @param operation - Operation
@@ -76,6 +91,7 @@ function httpResponse(c: CSharpContext, operation: Operation, outcome: Outcome):
   return lines(
     `var response = new global::System.Net.Http.HttpResponseMessage((global::System.Net.HttpStatusCode)${mapping.status});`,
     outcome.type && responseContent(c, operation, outcome, mapping.mediaType!),
+    outcome.file && fileContent(mapping.mediaType!),
     ...Object.entries(mapping.headers)
       .sort(([left], [right]) => compareText(left, right))
       .map(

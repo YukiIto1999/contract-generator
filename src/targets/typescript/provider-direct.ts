@@ -110,8 +110,9 @@ export function directOperationSource(operation: Operation, inputName: string): 
   const validate = (outcome: Outcome): string => {
     const name = quote(outcome.name);
     const wrap = outcome.rejection ? "Err" : "Ok";
-    const value =
-      outcome.type === undefined
+    const value = outcome.file
+      ? `{ case: ${name} as const, value: outcome.value }`
+      : outcome.type === undefined
         ? `{ case: ${name} as const }`
         : `{ case: ${name} as const, value: checkedPayload(C.${operation.name}Outcomes[${name}], outcome.value) }`;
     return `case ${name}: return ${wrap}(Object.freeze(${value}));`;

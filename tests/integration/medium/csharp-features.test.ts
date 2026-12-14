@@ -14,7 +14,12 @@ import {
   expectSameOriginRedirectNotFollowed,
   expectUnsafeValuesNeverSent,
 } from "./csharp-features-wire.js";
-import { chooseResponses, pingResponses, type Response } from "./csharp-features-client-cases.js";
+import {
+  chooseResponses,
+  downloadResponses,
+  pingResponses,
+  type Response,
+} from "./csharp-features-client-cases.js";
 import { providerScenarios } from "./csharp-features-provider-cases.js";
 import { PeerPool } from "./csharp-peers.js";
 import { runDriver } from "./csharp-process.js";
@@ -149,3 +154,40 @@ nativeTest("answers a bodyless result without a media type and without a body", 
     bodyBase64: "",
   });
 });
+
+nativeTest(
+  "streams a large provider file to the client unread until the caller reads it, with its attachment filename (G24)",
+  async () => {
+    const size = 64 * 1024 * 1024;
+    const [large, ascii, unicode, missing] = await runDriver(features.driver("FeaturesDriver"), [
+      { operation: "download", name: "report.pdf", size },
+      { operation: "download", name: "a.pdf", size: 3 },
+      { operation: "download", name: "r\u00e9sum\u00e9 1.pdf", size: 3 },
+      { operation: "download", scenario: "missing" },
+    ]);
+    expect(large).toMatchObject({
+      exit: "succeeded",
+      case: "File",
+      contentType: "application/pdf",
+      fileName: "report.pdf",
+      producedBeforeRead: 0,
+      received: size,
+      intact: true,
+    });
+    expect(large!.allocated as number).toBeLessThan(size / 8);
+    expect(ascii).toMatchObject({ fileName: "a.pdf", received: 3, intact: true });
+    expect(ascii!.disposition).toMatch(
+      /^attachment; filename="a\.pdf"; filename\*=utf-8''a\.pdf$/i,
+    );
+    expect(unicode).toMatchObject({ fileName: "r\u00e9sum\u00e9 1.pdf", received: 3 });
+    expect(unicode!.disposition).toMatch(
+      /^attachment; filename\*=utf-8''r%C3%A9sum%C3%A9%201\.pdf$/i,
+    );
+    expect(missing).toMatchObject({ exit: "succeeded", case: "Missing" });
+  },
+);
+
+nativeTest(
+  "selects a streamed file by its media range and reads its filename from a raw peer (G24)",
+  () => expectResponses("download", downloadResponses()),
+);

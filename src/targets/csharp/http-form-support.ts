@@ -7,11 +7,14 @@ internal static partial class HttpWire
     /// <param name="body">Complete request body</param>
     /// <param name="contentType">Request Content-Type, whose boundary parameter delimits the parts</param>
     /// <param name="parts">Declared part kind by part name: text, token, json, file or files</param>
+    /// <param name="limits">Largest accepted part body in bytes by part name, per element of a repeated file part</param>
     /// <param name="document">JSON object of the parts; an undeclared part becomes a null member</param>
-    /// <returns>Pointer of a duplicated or malformed part, the empty pointer for a malformed form, or null when the form is read</returns>
-    internal static string? FormDocument(byte[] body, string? contentType, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts, out string document)
+    /// <param name="rule">maxBytes for a part beyond its limit, otherwise format</param>
+    /// <returns>Pointer of a duplicated, malformed or oversized part, the empty pointer for a malformed form, or null when the form is read</returns>
+    internal static string? FormDocument(byte[] body, string? contentType, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts, global::System.Collections.Generic.IReadOnlyDictionary<string, int> limits, out string document, out string rule)
     {
         document = "";
+        rule = "format";
         string? boundary = FormBoundary(contentType);
         if (boundary is null) return "";
         byte[] delimiter = global::System.Text.Encoding.ASCII.GetBytes("\r\n--" + boundary);
@@ -36,6 +39,11 @@ internal static partial class HttpWire
                 at = start + length + delimiter.Length;
                 string pointer = "/" + name.Replace("~", "~0").Replace("/", "~1");
                 string kind = parts.GetValueOrDefault(name, "");
+                if (limits.TryGetValue(name, out int limit) && value.Length > limit)
+                {
+                    rule = "maxBytes";
+                    return kind == "files" ? pointer + "/" + (files.TryGetValue(name, out var counted) ? counted.Count : 0) : pointer;
+                }
                 if (kind == "files")
                 {
                     if (!files.TryGetValue(name, out var list)) files[name] = list = [];

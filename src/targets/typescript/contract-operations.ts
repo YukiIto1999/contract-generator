@@ -17,7 +17,7 @@ function caseUnion(context: ContractContext, operation: Operation, rejection: bo
     .filter((outcome) => outcome.rejection === rejection)
     .map(
       (outcome) =>
-        `{ readonly case: ${quote(outcome.name)}${outcome.type ? `; readonly value: ${referenceType(context, outcome.type)}` : ""} }`,
+        `{ readonly case: ${quote(outcome.name)}${outcome.type ? `; readonly value: ${referenceType(context, outcome.type)}` : outcome.file ? "; readonly value: StreamedFile" : ""} }`,
     );
   return members.join(" | ") || "never";
 }
@@ -53,9 +53,9 @@ export function operationSource(context: ContractContext, operation: Operation):
       ? input.name
       : `${input.name} & { ${defaulted.map((field) => `readonly ${quote(field.name)}: ${referenceType(context, field.type)}`).join("; ")} }`;
   const acceptSignature = `Result<Accepted<${accepted}>, BoundaryRejection>`;
-  const outcomes = operation.outcomes.map(
-    (outcome) => `${quote(outcome.name)}: ${outcomeCodec(context, stem, outcome)}`,
-  );
+  const outcomes = operation.outcomes
+    .filter((outcome) => !outcome.file)
+    .map((outcome) => `${quote(outcome.name)}: ${outcomeCodec(context, stem, outcome)}`);
   return lines(
     tsdoc("Provider input after omission-only default application"),
     `export type ${accepted} = ${effective};`,
@@ -80,7 +80,9 @@ export function operationSource(context: ContractContext, operation: Operation):
     `  return accept(input, mode, true, ${reader}).map((accepted) => accepted as Accepted<${accepted}>);`,
     "}",
     "",
-    tsdoc(`Binding codecs of the ${operation.name} outcome payloads by outcome name`),
+    tsdoc(
+      `Binding codecs of the ${operation.name} outcome payloads by outcome name, without the streamed files`,
+    ),
     `export const ${operation.name}Outcomes = Object.freeze({`,
     indent(outcomes.join(",\n")),
     "});",
