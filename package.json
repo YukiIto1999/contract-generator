@@ -1,6 +1,6 @@
 {
   "name": "@yukiito1999/contract-generator",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "TypeSpec contract generation preserving validated values and public-operation semantics",
   "license": "MIT",
