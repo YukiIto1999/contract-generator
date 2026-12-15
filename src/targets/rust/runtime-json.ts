@@ -5,19 +5,19 @@ export const jsonSupport: readonly Support[] = [
   support(
     "_Json",
     String.raw`/// Flat transient JSON ownership; child identifiers never escape the codec
-struct _Json {
+pub(crate) struct _Json {
     /// Non-recursively owned parsed nodes
-    nodes: Vec<_JsonNode>,
+    pub(crate) nodes: Vec<_JsonNode>,
     /// Complete document root
-    root: usize,
+    pub(crate) root: usize,
 }
 impl _Json {
     /// Move a token or immediate container shell out of transient storage
-    fn take(&mut self, node: usize) -> _JsonNode { std::mem::replace(&mut self.nodes[node], _JsonNode::Null) }
+    pub(crate) fn take(&mut self, node: usize) -> _JsonNode { std::mem::replace(&mut self.nodes[node], _JsonNode::Null) }
 }
 /// JSON token whose containers own only child identifiers
 #[derive(Debug, PartialEq)]
-enum _JsonNode {
+pub(crate) enum _JsonNode {
     /// JSON null
     Null,
     /// JSON boolean
@@ -38,20 +38,20 @@ enum _JsonNode {
     reaches: /\.is_null\(/,
     source: String.raw`impl _JsonNode {
     /// Whether this token is explicit JSON null
-    fn is_null(&self) -> bool { matches!(self, Self::Null) }
+    pub(crate) fn is_null(&self) -> bool { matches!(self, Self::Null) }
 }
 `,
   },
   support(
     "parse_json",
     String.raw`/// Parse complete UTF-8 JSON text without publishing a partial document
-fn parse_json(source: &str) -> Result<_Json, ValidationFailure> { parse_json_bytes(source.as_bytes()) }
+pub(crate) fn parse_json(source: &str) -> Result<_Json, ValidationFailure> { parse_json_bytes(source.as_bytes()) }
 `,
   ),
   support(
     "parse_json_bytes",
     String.raw`/// Parse library events directly into flat storage, rejecting ambiguous wire text
-fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure> {
+pub(crate) fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure> {
     use json_event_parser::{JsonEvent, LowLevelJsonParser};
     if source.starts_with(&[0xef, 0xbb, 0xbf]) || std::str::from_utf8(source).is_err() { return Err(json_failure()); }
     let mut parser = LowLevelJsonParser::new().with_max_stack_size(usize::MAX);
@@ -102,22 +102,22 @@ fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure> {
   support(
     "json_failure",
     String.raw`/// Whole-document syntax rejection without accepted partial state
-fn json_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "json".into() }], diagnostics: vec![] } }
+pub(crate) fn json_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "json".into() }], diagnostics: vec![] } }
 `,
   ),
   support(
     "_JsonWriter",
     String.raw`/// Library event writer over a privately owned output buffer
-struct _JsonWriter(json_event_parser::WriterJsonSerializer<Vec<u8>>);
+pub(crate) struct _JsonWriter(json_event_parser::WriterJsonSerializer<Vec<u8>>);
 impl _JsonWriter {
     /// Begin an unpublished JSON document
-    fn new() -> Self { Self(json_event_parser::WriterJsonSerializer::new(Vec::new())) }
+    pub(crate) fn new() -> Self { Self(json_event_parser::WriterJsonSerializer::new(Vec::new())) }
     /// Write a trusted event from validated canonical storage
-    fn event(&mut self, event: json_event_parser::JsonEvent<'_>) {
+    pub(crate) fn event(&mut self, event: json_event_parser::JsonEvent<'_>) {
         if let Err(error) = self.0.serialize_event(event) { panic!("invalid generated JSON event sequence: {error}"); }
     }
     /// Publish only a complete well-formed UTF-8 document
-    fn finish(self) -> String {
+    pub(crate) fn finish(self) -> String {
         let bytes = match self.0.finish() { Ok(bytes) => bytes, Err(error) => panic!("incomplete generated JSON: {error}") };
         match String::from_utf8(bytes) { Ok(text) => text, Err(error) => panic!("invalid generated UTF-8: {error}") }
     }
@@ -147,13 +147,13 @@ impl _JsonWriter {
     ["boolean", ", value: bool", "Boolean(value)", "Write a boolean"],
   ].map(([name, parameter, event, description]): Support => ({
     reaches: new RegExp(`\\.${name}\\(`),
-    source: `impl _JsonWriter {\n    /// ${description}\n    fn ${name}(&mut self${parameter}) { self.event(json_event_parser::JsonEvent::${event}); }\n}\n`,
+    source: `impl _JsonWriter {\n    /// ${description}\n    pub(crate) fn ${name}(&mut self${parameter}) { self.event(json_event_parser::JsonEvent::${event}); }\n}\n`,
   })),
   {
     reaches: /\.json\(/,
     source: String.raw`impl _JsonWriter {
     /// Copy a selected transient subtree through flat traversal and library events
-    fn json(&mut self, json: &_Json, node: usize) {
+    pub(crate) fn json(&mut self, json: &_Json, node: usize) {
         /// A borrowed visit or a pending structural event
         enum Frame<'a> {
             /// Visit one flat node

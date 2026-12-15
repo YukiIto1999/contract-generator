@@ -8,7 +8,8 @@ import type {
 import { renderClient } from "./render-client.js";
 import { renderContract } from "./render-contract.js";
 import { renderProvider } from "./render-provider.js";
-import { publicTypeName } from "./target-names.js";
+import { swapAliases } from "./alias-swap.js";
+import { publicTypeName, supportCollisions } from "./target-names.js";
 import { validateModel } from "./validate-model.js";
 
 /**
@@ -26,11 +27,39 @@ export function renderTypeScript(
   const target: ContractModel = {
     ...model,
     types: model.types.map((type) => ({ ...type, name: publicTypeName(type.name) })),
+    ...(model.generics === undefined
+      ? {}
+      : {
+          generics: model.generics.map((shape) => ({
+            ...shape,
+            name: publicTypeName(shape.name),
+          })),
+        }),
+    ...(model.constants === undefined
+      ? {}
+      : {
+          constants: model.constants.map((constant) => ({
+            ...constant,
+            name: publicTypeName(constant.name),
+          })),
+        }),
   };
   const effectModule = options.typescriptEffectModule ?? "";
+  const collisions = supportCollisions(
+    [...model.types, ...(model.generics ?? [])].map((declaration) => declaration.name),
+  );
   return Ok([
-    { path: "typescript/contract.ts", content: renderContract(target) },
-    { path: "typescript/provider.ts", content: renderProvider(target, effectModule) },
-    { path: "typescript/client.ts", content: renderClient(target, effectModule) },
+    {
+      path: "typescript/contract.ts",
+      content: swapAliases(renderContract(target), collisions, undefined),
+    },
+    {
+      path: "typescript/provider.ts",
+      content: swapAliases(renderProvider(target, effectModule), collisions, "C"),
+    },
+    {
+      path: "typescript/client.ts",
+      content: swapAliases(renderClient(target, effectModule), collisions, "C"),
+    },
   ]);
 }

@@ -19,7 +19,8 @@ function declarations(shape: TraversalShape, generated: DecodeArms[]): string {
     ["path", "_Path", "Validation path index"],
   ];
   if (shape.nullable) metadata.push(["nullable", "bool", "Null acceptance at this use"]);
-  if (shape.leaves) metadata.push(["encoding", "Option<&'a str>", "Scalar wire encoding override"]);
+  if (shape.leaves)
+    metadata.push(["encoding", "::std::option::Option<&'a str>", "Scalar wire encoding override"]);
   return `/// Canonical declaration selected for a private decode task
 #[derive(Clone, Copy)]
 enum _Kind { ${types.map((type) => `/// Selection of ${type.name}\n${type.name},`).join("\n")} }
@@ -57,7 +58,7 @@ function traversal(shape: TraversalShape, generated: DecodeArms[]): string {
 /// - path: root path index
 /// - state: validation accumulator
 /// - Return: completed canonical root or a failed candidate
-fn __decode_graph(json: &mut _Json, node: usize, kind: _Kind, ${shape.leaves ? "binding" : "_binding"}: Binding, ${shape.leaves ? "encoding" : "_encoding"}: Option<&str>, path: _Path, state: &mut State) -> _Decoded {
+fn __decode_graph(json: &mut _Json, node: usize, kind: _Kind, ${shape.leaves ? "binding" : "_binding"}: runtime::Binding, ${shape.leaves ? "encoding" : "_encoding"}: ::std::option::Option<&str>, path: _Path, state: &mut _State) -> _Decoded {
   let mut values = vec![_Decoded::Failed];
   let mut pending = vec![_Decode::Visit { kind, node, slot: 0, path${shape.nullable ? ", nullable: false" : ""}${encoding} }];
   while let Some(task) = pending.pop() { match task {
@@ -86,7 +87,7 @@ function entrypoint(type: ContractType): string {
 /// - path: root path index
 /// - state: validation accumulator
 /// - Return: canonical candidate
-fn _decode_${key(type)}(json: &mut _Json, node: usize, binding: Binding, encoding: Option<&str>, path: _Path, state: &mut State) -> Option<${type.name}> {
+fn _decode_${key(type)}(json: &mut _Json, node: usize, binding: runtime::Binding, encoding: ::std::option::Option<&str>, path: _Path, state: &mut _State) -> ::std::option::Option<${type.name}> {
   match __decode_graph(json, node, _Kind::${type.name}, binding, encoding, path, state) { _Decoded::Value${type.name}(value) => Some(value), _ => None }
 }
 `;

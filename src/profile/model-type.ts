@@ -13,8 +13,9 @@ import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
 import type { CompileState } from "./compile-state.js";
 import { fieldsOf } from "./object-fields.js";
-import { checkMemberNames, pascalCase } from "./portable-names.js";
+import { caseName, checkMemberNames } from "./portable-names.js";
 import { constraintsForModel } from "./scalars.js";
+import { isStreamedFile, stateKeys } from "./metadata.js";
 
 /**
  * Object and array interpretation including inherited property metadata
@@ -24,6 +25,12 @@ import { constraintsForModel } from "./scalars.js";
  */
 export function modelNode(state: CompileState, type: Model, declaration: Declaration): void {
   inspectModelSources(state, type);
+  if (isStreamedFile(type))
+    state.issue(
+      "misplaced-streamed-file",
+      type,
+      "StreamedFile is only the whole payload of an operation outcome",
+    );
   if (isArrayModelType(type)) {
     arrayNode(state, type, declaration);
     return;
@@ -43,6 +50,7 @@ export function modelNode(state: CompileState, type: Model, declaration: Declara
     ...declaration,
     kind: "object",
     fields: fieldsOf(state, type, declaration.id, declaration.name),
+    ...(state.program.stateSet(stateKeys.filePart).has(type) ? { filePart: true as const } : {}),
   });
 }
 
@@ -110,12 +118,12 @@ function inheritedUnionNode(
   for (const [tag, variant] of tagged) {
     checkInheritedDiscriminator(state, variant, discriminator.propertyName);
     variants.push({
-      name: pascalCase(tag),
+      name: caseName(state, variant, tag),
       tag,
       type: state.resolvers.use(
         variant,
         `${declaration.id}$${tag}`,
-        `${declaration.name}${pascalCase(tag)}`,
+        `${declaration.name}${caseName(state, variant, tag)}`,
         variant,
       ),
       origin: state.origin(variant),

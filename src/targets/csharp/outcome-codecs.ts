@@ -50,8 +50,8 @@ function acceptMembers(c: CSharpContext, outcome: Outcome): string {
       ["json", "binding"],
       "Accepted payload or positioned violations",
     ),
-    `public static Result<Accepted<${t}>, ContractFailure> Decode${outcome.name}(string json, string binding = "http") {`,
-    `return Wire.Decode<${t}>(json, (element, c, path, binding, encoding) => {`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Decode${outcome.name}(string json, string binding = "http") {`,
+    `return ContractRuntime::Wire.Decode<${t}>(json, (element, c, path, binding, encoding) => {`,
     "int beforeRead = c.ViolationCount;",
     `var value = ${readUse(c, use, "element", "path")};`,
     verify && `if (c.ViolationCount == beforeRead) { ${verify} }`,
@@ -59,7 +59,7 @@ function acceptMembers(c: CSharpContext, outcome: Outcome): string {
     "}, binding);",
     "}",
     doc("Pure outcome payload guard", ["value"], "Accepted payload or positioned violations"),
-    `public static Result<Accepted<${t}>, ContractFailure> Validate${outcome.name}(${t} value) { var c = new ReadContext(); ${check.call("value", '""', false)} return c.Finish(value); }`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Validate${outcome.name}(${t} value) { var c = new ContractRuntime::ReadContext(); ${check.call("value", '""', false)} return c.Finish(value); }`,
   );
 }
 
@@ -79,18 +79,48 @@ function outputMembers(c: CSharpContext, operation: Operation, outcome: Outcome)
       ["json", "binding"],
       "Completed outcome or positioned violations",
     ),
-    `public static Result<Accepted<${family}>, ContractFailure> Decode${outcome.name}Result(string json, string binding = "http") {`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${family}>, ContractRuntime::ContractFailure> Decode${outcome.name}Result(string json, string binding = "http") {`,
     `var decoded = Decode${outcome.name}(json, binding);`,
     `if (decoded.IsFailed(out var failed, out var accepted)) return failed;`,
-    `return Result.Succeeded<Accepted<${family}>>(new(${family}.${name(pascal(outcome.name))}.Complete(accepted.Value), accepted.Diagnostics));`,
+    `return global::TypeModeling.Domain.Result.Succeeded<ContractRuntime::Accepted<${family}>>(new(${family}.${name(pascal(outcome.name))}.Complete(accepted.Value), accepted.Diagnostics));`,
     "}",
     doc("Outcome payload output guard", ["value", "binding"], "JSON text or positioned violations"),
-    `public static Result<string, ContractFailure> Encode${outcome.name}(${t} value, string binding = "http") {`,
-    use.nullable && `if (value is null) return Result.Succeeded("null");`,
+    `public static global::TypeModeling.Domain.Result<string, ContractRuntime::ContractFailure> Encode${outcome.name}(${t} value, string binding = "http") {`,
+    use.nullable &&
+      `if (value is null) return global::TypeModeling.Domain.Result.Succeeded("null");`,
     `var checkedValue = Validate${outcome.name}(value);`,
     `if (checkedValue.IsFailed(out var failed, out _)) return failed;`,
-    `return Result.Succeeded(Wire.Encode<${t}>(value, (writer, value, binding, encoding) => { ${c.codec(use.id)}.Write(writer, ${c.unwrap(use, "value")}, binding, ${c.encoding(use)}); }, binding));`,
+    `return global::TypeModeling.Domain.Result.Succeeded(ContractRuntime::Wire.Encode<${t}>(value, (writer, value, binding, encoding) => { ${c.codec(use.id)}.Write(writer, ${c.unwrap(use, "value")}, binding, ${c.encoding(use)}); }, binding));`,
     "}",
+  );
+}
+
+/** Typed IPC envelope encoders, one overload per mapped result
+ * @param operation - Operation with IPC bindings
+ * @param ipc - The operation's IPC bindings
+ * @returns Envelope encoder overloads
+ */
+function ipcEncoders(operation: Operation, ipc: NonNullable<Operation["ipc"]>): string {
+  return lines(
+    ...ipc.results.map((mapping) => {
+      const outcome = operation.outcomes.find((o) => o.name === mapping.outcome)!;
+      return lines(
+        doc(
+          "Validated typed IPC response envelope output",
+          ["value"],
+          "Envelope JSON or positioned violations",
+        ),
+        `public static global::TypeModeling.Domain.Result<string, ContractRuntime::ContractFailure> EncodeIpcEnvelope(${familyName(operation, outcome)}.${name(pascal(outcome.name))} value) {`,
+        outcome.type && `var encoded = Encode${outcome.name}(value.Value, "ipc");`,
+        outcome.type && "if (encoded.IsFailed(out var failed, out var body)) return failed;",
+        "return global::TypeModeling.Domain.Result.Succeeded(ContractRuntime::Wire.Encode(value, (writer, value, binding, encoding) => {",
+        `writer.WriteStartObject(); writer.WriteString("tag", ${quote(mapping.tag)});`,
+        outcome.type &&
+          'writer.WritePropertyName("body"); writer.WriteRawValue(body, skipInputValidation: true);',
+        'writer.WriteEndObject(); }, "ipc"));',
+        "}",
+      );
+    }),
   );
 }
 
@@ -102,48 +132,35 @@ function ipcMembers(operation: Operation): string {
   if (!operation.ipc) return "";
   return lines(
     doc("Strict IPC response envelope acceptance", ["json"], "Selected typed operation result", {
-      throws: [["InvalidOperationException", "An envelope that breaks the operation contract"]],
+      throws: [
+        [
+          "global::System.InvalidOperationException",
+          "An envelope that breaks the operation contract",
+        ],
+      ],
     }),
-    `public static Result<${opName(operation, "Success")}, ${opName(operation, "Failure")}> DecodeIpcEnvelope(string json) {`,
+    `public static global::TypeModeling.Domain.Result<${opName(operation, "Success")}, ${opName(operation, "Failure")}> DecodeIpcEnvelope(string json) {`,
     "try {",
-    "using var document = Wire.Parse(json);",
+    "using var document = ContractRuntime::Wire.Parse(json);",
     "var root = document.RootElement;",
-    `if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("tag", out var tag) || tag.ValueKind != JsonValueKind.String) throw new InvalidOperationException("Invalid IPC response envelope");`,
+    `if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("tag", out var tag) || tag.ValueKind != global::System.Text.Json.JsonValueKind.String) throw new global::System.InvalidOperationException("Invalid IPC response envelope");`,
     "switch (tag.GetString()) {",
     ...operation.ipc.results.map((mapping) => {
       const outcome = operation.outcomes.find((o) => o.name === mapping.outcome)!;
       return lines(
         `case ${quote(mapping.tag)}: {`,
         outcome.type
-          ? `if (!root.TryGetProperty("body", out var body)) throw new InvalidOperationException("Missing IPC payload");`
-          : `if (root.TryGetProperty("body", out _)) throw new InvalidOperationException("Void IPC result has a body");`,
+          ? `if (!root.TryGetProperty("body", out var body)) throw new global::System.InvalidOperationException("Missing IPC payload");`
+          : `if (root.TryGetProperty("body", out _)) throw new global::System.InvalidOperationException("Void IPC result has a body");`,
         decodeOutcome(operation, outcome, "body.GetRawText()", "ipc", false),
         "}",
       );
     }),
-    `default: throw new InvalidOperationException("Unknown IPC result tag");`,
+    `default: throw new global::System.InvalidOperationException("Unknown IPC result tag");`,
     "}",
-    `} catch (JsonException exception) { throw new InvalidOperationException("Invalid IPC response JSON", exception); }`,
+    `} catch (global::System.Text.Json.JsonException exception) { throw new global::System.InvalidOperationException("Invalid IPC response JSON", exception); }`,
     "}",
-    ...operation.ipc.results.map((mapping) => {
-      const outcome = operation.outcomes.find((o) => o.name === mapping.outcome)!;
-      return lines(
-        doc(
-          "Validated typed IPC response envelope output",
-          ["value"],
-          "Envelope JSON or positioned violations",
-        ),
-        `public static Result<string, ContractFailure> EncodeIpcEnvelope(${familyName(operation, outcome)}.${name(pascal(outcome.name))} value) {`,
-        outcome.type && `var encoded = Encode${outcome.name}(value.Value, "ipc");`,
-        outcome.type && "if (encoded.IsFailed(out var failed, out var body)) return failed;",
-        "return Result.Succeeded(Wire.Encode(value, (writer, value, binding, encoding) => {",
-        `writer.WriteStartObject(); writer.WriteString("tag", ${quote(mapping.tag)});`,
-        outcome.type &&
-          'writer.WritePropertyName("body"); writer.WriteRawValue(body, skipInputValidation: true);',
-        'writer.WriteEndObject(); }, "ipc"));',
-        "}",
-      );
-    }),
+    ipcEncoders(operation, operation.ipc),
   );
 }
 

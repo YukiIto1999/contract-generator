@@ -72,6 +72,30 @@ op upload(binary: bytes): Uploaded;
 @@httpBinding(upload, "POST", "/upload", "binary");
 @@httpResult(upload, "stored", 200, "application/json");
 
+@filePart
+model Attachment {
+  contentType: string;
+  filename?: string;
+  contents: bytes;
+}
+
+@outcomes union Filed { filed: Payload }
+@httpResult("filed", 200, "application/json")
+op form(token: string, title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[]): Filed;
+@@publish(form, #["http"]);
+@@httpBinding(form, "POST", "/form", "*");
+@@httpParameter(form, "token", "header", "X-Token");
+@@httpMultipart(form, #{ title: 16, pages: 32 });
+
+@outcomes union Downloaded { file: StreamedFile, missing: void }
+op download(name: string, size: int32): Downloaded;
+@@publish(download, #["http"]);
+@@httpBinding(download, "GET", "/download/{name}");
+@@httpParameter(download, "name", "path", "name");
+@@httpParameter(download, "size", "query", "size");
+@@httpResult(download, "file", 200, "application/*");
+@@httpResult(download, "missing", 204);
+
 model Codec { value: string; }
 model ChooseSuccess { value: string; }
 
@@ -103,3 +127,27 @@ op inline(): InlineOutcomes;
 @@publish(inline, #["http"]);
 @@httpBinding(inline, "GET", "/inline");
 @@httpResult(inline, "loaded", 200, "application/json");
+
+@format("uuid")
+scalar RunId extends string;
+@pattern("^[A-Z]{3}$")
+scalar Scope extends string;
+
+@outcomes union RunViewed { viewed: Payload }
+op fetchRun(id: RunId): RunViewed;
+@@publish(fetchRun, #["http"]);
+@@httpBinding(fetchRun, "GET", "/runs/{id}", "-");
+@@httpParameter(fetchRun, "id", "path", "id");
+@@httpResult(fetchRun, "viewed", 200, "application/json");
+
+op summary(): RunViewed;
+@@publish(summary, #["http"]);
+@@httpBinding(summary, "GET", "/runs/summary", "-");
+@@httpResult(summary, "viewed", 200, "application/json");
+
+op scopeView(scope: Scope, view: string): RunViewed;
+@@publish(scopeView, #["http"]);
+@@httpBinding(scopeView, "GET", "/{scope}/{view}", "-");
+@@httpParameter(scopeView, "scope", "path", "scope");
+@@httpParameter(scopeView, "view", "path", "view");
+@@httpResult(scopeView, "viewed", 200, "application/json");

@@ -124,3 +124,66 @@ test("a bytes body parameter is a raw octet-stream request and any other body is
   expect(media("upload")).toBe("application/octet-stream");
   expect(media("create")).toBe("application/json");
 });
+
+/** Multipart operation source with one file part model and the given parameters
+ * @param parameters - Operation parameter list
+ * @param selector - @httpBinding body selector
+ * @param file - @filePart model members
+ * @returns Complete contract source
+ */
+function multipartSource(
+  parameters: string,
+  selector = "*",
+  file = "contentType: string; filename?: string; contents: bytes;",
+): string {
+  return `namespace Public;
+    @filePart model File { ${file} }
+    model Meta { note: string; }
+    @outcomes union Result { ok: void }
+    op send(${parameters}): Result;
+    @@publish(send, #["http"]);
+    @@httpBinding(send, "POST", "/send", "${selector}");
+    @@httpMultipart(send);
+    @@httpResult(send, "ok", 204);`;
+}
+
+test("a multipart body has one text, JSON or file part per remaining parameter", async () => {
+  const model = await modelFrom(
+    multipartSource("title: string, meta: Meta, labels: string[], cover: File, pages: File[]"),
+  );
+  const http = model.operations[0]?.http;
+  expect(http?.requestMediaType).toBe("multipart/form-data");
+  expect(http?.body).toEqual({
+    kind: "multipart",
+    parts: [
+      { parameter: "cover", kind: "file", repeated: false },
+      { parameter: "labels", kind: "json", repeated: false },
+      { parameter: "meta", kind: "json", repeated: false },
+      { parameter: "pages", kind: "file", repeated: true },
+      { parameter: "title", kind: "text", repeated: false },
+    ],
+  });
+});
+
+test.each([
+  [
+    "a body selector other than *",
+    multipartSource("title: string", "title"),
+    "multipart-body-selector",
+  ],
+  ["a nullable text part", multipartSource("title: string | null"), "nullable-text-part"],
+  ["a nullable file part", multipartSource("cover: File | null"), "nullable-file-part"],
+  ["an optional repeated file part", multipartSource("pages?: File[]"), "ambiguous-repeated-part"],
+  [
+    "a file part model without contents",
+    multipartSource("cover: File", "*", "contentType: string; name: string;"),
+    "invalid-file-part",
+  ],
+  [
+    "a part name needing escapes",
+    multipartSource('@encodedName("application/json", "a\\"b") title: string'),
+    "invalid-part-name",
+  ],
+])("multipart rejects %s", async (_name, source, expected) => {
+  expect(await codesFrom(source)).toContain(expected);
+});

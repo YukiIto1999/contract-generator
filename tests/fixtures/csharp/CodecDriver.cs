@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Sample;
+using Sample.Runtime;
 using TypeModeling.Domain;
 
 /// <summary>JSON-lines observations of generated public boundaries</summary>

@@ -13,7 +13,7 @@ export function encodingOverride(use: TypeUse): string {
   if (http === undefined && ipc === undefined) return "None";
   const arm = (encoding: string | undefined): string =>
     encoding === undefined ? "None" : `Some(${quote(encoding)})`;
-  return `match binding { Binding::Http => ${arm(http)}, Binding::Ipc => ${arm(ipc)} }`;
+  return `match binding { runtime::Binding::Http => ${arm(http)}, runtime::Binding::Ipc => ${arm(ipc)} }`;
 }
 
 /** Use-site decoding from a private flat JSON node

@@ -148,3 +148,37 @@ export async function expectBytesRoundTrip(driver: string): Promise<void> {
     essence(served.response.contentType ?? undefined),
   ]).toEqual(["iVBORw==", "iVBORw==", "image/png"]);
 }
+
+/** multipart/form-data sent by the generated client, recovered by a standard form reader and accepted by the generated provider */
+export async function expectFormRoundTrip(driver: string): Promise<void> {
+  const input = {
+    title: "a\u00e9 b",
+    count: 7,
+    labels: ["x"],
+    cover: { contentType: "image/png", filename: "c.png", contents: "AP8=" },
+    pages: [{ contentType: "text/plain", contents: "" }],
+  };
+  const [filed] = await runDriver(driver, [{ operation: "form", input }]);
+  expect(filed).toMatchObject({ exit: "succeeded", case: "Filed", value: "filed" });
+  expect(filed!.handlerSaw).toEqual(input);
+  const { request } = wireOf(filed);
+  expect(request.contentType ?? "").toMatch(/^multipart\/form-data; boundary=/);
+  const body = Buffer.from(request.bodyBase64, "base64");
+  const parts = await new Response(new Uint8Array(body), {
+    headers: { "content-type": request.contentType! },
+  }).formData();
+  expect([parts.get("title"), parts.get("count"), parts.get("labels")]).toEqual([
+    "a\u00e9 b",
+    "7",
+    '["x"]',
+  ]);
+  const cover = parts.get("cover") as File;
+  expect([cover.type, cover.name, [...new Uint8Array(await cover.arrayBuffer())]]).toEqual([
+    "image/png",
+    "c.png",
+    [0, 255],
+  ]);
+  expect(body.toString("latin1")).toContain(
+    'Content-Disposition: form-data; name="pages"\r\nContent-Type: text/plain\r\n\r\n\r\n--',
+  );
+}

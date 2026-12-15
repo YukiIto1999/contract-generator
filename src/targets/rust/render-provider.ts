@@ -1,12 +1,13 @@
 import type { Operation } from "../../model/contract-model.js";
-import type { RustContext } from "./context.js";
+import { compareRoutes } from "../../model/route-precedence.js";
+import { typesCrate, type RustContext } from "./context.js";
 import { doc, snake, stem } from "./naming.js";
 import { renderDirect } from "./provider-direct.js";
 import { httpBranch, renderHttp } from "./provider-http.js";
 import { renderIpcDispatch } from "./provider-ipc.js";
 import { providerSupport } from "./provider-support.js";
 import { acceptedType } from "./render-acceptance.js";
-import { reachable } from "./support.js";
+import { dependentVocabulary, explicitImports, reachable } from "./support.js";
 
 /** Adapter-owned handler method of one operation
  * @param ctx - Rendering context
@@ -24,15 +25,19 @@ function handlerMethod(ctx: RustContext, operation: Operation): string {
 /// - Return: declared success or typed rejection
 /// # Errors
 /// Declared rejection or cancellation after owned cleanup
-fn ${snake(operation.name)}(&self, input: ${acceptedType(ctx, operation)}, token: &CancellationToken, deadline: Option<Instant>) -> impl Future<Output = Result<${name}Success, HandlerFailure<${name}Rejection>>> + Send;`;
+fn ${snake(operation.name)}(&self, input: ${typesCrate(ctx)}::${acceptedType(ctx, operation)}, token: &CancellationToken, deadline: Option<Instant>) -> impl Future<Output = Result<${name}Success, HandlerFailure<${name}Rejection>>> + Send;`;
 }
 
 /** Native HTTP route dispatch across every operation published over HTTP
  * @param ctx - Rendering context
- * @returns Rust dispatch function, or an empty string when no operation is published over HTTP
+ * @returns Rust dispatch function trying literal route segments before placeholders, or an empty string when no operation is published over HTTP
  */
 function httpDispatch(ctx: RustContext): string {
-  const branches = ctx.model.operations.map((operation) => httpBranch(operation)).join("\n");
+  const branches = ctx.model.operations
+    .filter((operation) => operation.http)
+    .sort((left, right) => compareRoutes(left.http!.path, right.http!.path))
+    .map((operation) => httpBranch(operation))
+    .join("\n");
   if (branches.trim() === "") return "";
   return `/// Native HTTP route dispatch to the operation published for the request method and path
 ///
@@ -64,15 +69,16 @@ export function renderProvider(ctx: RustContext): string {
   const operations = ctx.model.operations
     .map((operation) => renderDirect(ctx, operation) + renderHttp(ctx, operation))
     .join("\n");
-  const body = `//! Contract-side adapter interfaces and generated provider dispatch
-use ${prefix}_types::*;
-pub use ${prefix}_transport::*;
-use std::future::Future;
-/// Adapter-owned implementation of generated public contract operations
+  const body = `/// Adapter-owned implementation of generated public contract operations
 pub trait Handler: Send + Sync + 'static {
 ${methods.join("\n")}
 }
 ${operations}
 ${renderIpcDispatch(ctx)}${httpDispatch(ctx)}`;
-  return body + reachable(body, providerSupport);
+  const source = body + reachable(body, providerSupport);
+  return `//! Contract-side adapter interfaces and generated provider dispatch
+use ${typesCrate(ctx)}::*;
+pub use ${prefix}_transport::*;
+${explicitImports(source, dependentVocabulary(typesCrate(ctx), `${prefix}_transport`))}use std::future::Future;
+${source}`;
 }

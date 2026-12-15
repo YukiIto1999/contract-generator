@@ -13,7 +13,7 @@ import { inspectType } from "./annotations.js";
 import type { CompileState } from "./compile-state.js";
 import { checkLiteralDuplicates, literalOf, unionExpressions } from "./literals.js";
 import { modernVariant } from "./modern-variant.js";
-import { checkMemberNames, pascalCase } from "./portable-names.js";
+import { caseName, checkMemberNames, pascalCase } from "./portable-names.js";
 
 /**
  * Closed union interpretation from compiler-resolved discriminator metadata
@@ -113,16 +113,18 @@ function literalUnionNode(
     return {
       name:
         typeof variant.name === "string"
-          ? pascalCase(variant.name)
+          ? caseName(state, variant, variant.name)
           : value.kind === "string"
             ? pascalCase(value.value)
             : `Case${index + 1}`,
       value,
     };
   });
+  const names = new Map(entries.map((variant, index) => [variant, members[index]!.name]));
+  const listed = [...type.variants.values()].flatMap((variant) => names.get(variant) ?? []);
   checkMemberNames(state, members, type);
   checkLiteralDuplicates(state, members, type);
-  state.types.set(declaration.id, { ...declaration, kind: "enum", members });
+  state.types.set(declaration.id, { ...declaration, kind: "enum", members, listed });
 }
 
 /**
@@ -163,7 +165,7 @@ function discriminatedUnionNode(
       continue;
     }
     variants.push({
-      name: pascalCase(variant.name),
+      name: caseName(state, variant, variant.name),
       tag: variant.name,
       type: modernVariant(state, variant, declaration, shape),
       origin: state.origin(variant),

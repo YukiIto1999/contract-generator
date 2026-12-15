@@ -20,7 +20,7 @@ const textual: ScalarCodec = {
 
 /** Numbers retained as exact tokens in either representation */
 const exactToken: ScalarCodec = {
-  decode: `number(value, encoding == "string", path, state).map(ExactNumber)`,
+  decode: `number(value, encoding == "string", path, state).map(runtime::ExactNumber)`,
   encode: `if encoding == "string" { writer.string(value.as_str()); } else { writer.number(value.as_str()); }`,
   encodingAware: true,
 };

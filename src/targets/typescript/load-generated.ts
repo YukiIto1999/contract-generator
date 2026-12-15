@@ -7,6 +7,7 @@ import * as results from "ts-results-es";
 import ts from "typescript";
 import type { ContractModel, EmissionOptions, GeneratedFile } from "../../model/contract-model.js";
 import { renderTypeScript } from "./render-typescript.js";
+import type { TypescriptRuntimePackage } from "./runtime-packages.js";
 
 /** Caller-owned Effect integration executed beside the generated modules */
 const effectModule = `
@@ -38,8 +39,8 @@ const options: EmissionOptions = {
   rustCratePrefix: "sample",
 };
 
-/** Real external modules loaded before memory-only generated execution */
-const dependencies: Readonly<Record<string, LoadedModule>> = {
+/** Real external modules loaded before memory-only generated execution, one for each declared runtime package */
+const dependencies: Readonly<Record<TypescriptRuntimePackage, LoadedModule>> = {
   "ts-results-es": results,
   "lossless-json": losslessJson,
   "@scure/base": base,
@@ -54,7 +55,9 @@ const dependencies: Readonly<Record<string, LoadedModule>> = {
  * @throws {@link Error} Undeclared generated dependency
  */
 function dependency(name: string): LoadedModule {
-  const module = Object.hasOwn(dependencies, name) ? dependencies[name] : undefined;
+  const module = Object.hasOwn(dependencies, name)
+    ? dependencies[name as TypescriptRuntimePackage]
+    : undefined;
   if (module === undefined) throw new Error(`Unknown generated dependency ${name}`);
   return module;
 }

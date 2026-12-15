@@ -48,15 +48,12 @@ export function httpProjectionPlan(
     const field = input.fields.find((candidate) => candidate.name === mapping.parameter);
     return field === undefined ? [] : [field];
   });
-  const usesInput =
-    fields.length > 0 ||
-    raw !== undefined ||
-    bodyField !== undefined ||
-    (http.body.kind === "parameters" && input.fields.length > 0);
+  const objectBody =
+    (http.body.kind === "parameters" && input.fields.length > 0) ||
+    (http.body.kind === "multipart" && http.body.parts.length > 0);
+  const usesInput = fields.length > 0 || raw !== undefined || bodyField !== undefined || objectBody;
   const usesEncoding =
-    fields.length > 0 ||
-    (raw === undefined &&
-      (bodyField !== undefined || (http.body.kind === "parameters" && input.fields.length > 0)));
+    fields.length > 0 || (raw === undefined && (bodyField !== undefined || objectBody));
   return {
     http,
     input,

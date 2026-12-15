@@ -56,7 +56,9 @@ function defaultIsValid(node: ScalarType): boolean {
 export function needsInitializationFlag(c: CSharpContext, node: ScalarType): boolean {
   const storage = c.storage(node);
   const selfDescribing =
-    storage === "string" || storage === "ExactDecimal" || storage === "ImmutableArray<byte>";
+    storage === "string" ||
+    storage === "ContractRuntime::ExactDecimal" ||
+    storage === "global::System.Collections.Immutable.ImmutableArray<byte>";
   return !defaultIsValid(node) && !selfDescribing;
 }
 
@@ -68,8 +70,9 @@ export function needsInitializationFlag(c: CSharpContext, node: ScalarType): boo
 function initializedExpression(c: CSharpContext, node: ScalarType): string {
   const storage = c.storage(node);
   if (storage === "string") return "_value is not null";
-  if (storage === "ExactDecimal") return "_value.IsInitialized";
-  if (storage === "ImmutableArray<byte>") return "!_value.IsDefault";
+  if (storage === "ContractRuntime::ExactDecimal") return "_value.IsInitialized";
+  if (storage === "global::System.Collections.Immutable.ImmutableArray<byte>")
+    return "!_value.IsDefault";
   return needsInitializationFlag(c, node) ? "_initialized" : "true";
 }
 
@@ -98,15 +101,15 @@ export function roleDeclaration(c: CSharpContext, node: ScalarType): string {
     `public bool IsInitialized => ${initializedExpression(c, node)};`,
     doc("Validated primitive access", [], undefined, {
       value: "Role representation",
-      throws: [["InvalidOperationException", "Access to an uninitialized role"]],
+      throws: [["global::System.InvalidOperationException", "Access to an uninitialized role"]],
     }),
-    `public ${storage} Value => IsInitialized ? _value : throw new InvalidOperationException("Uninitialized ${node.name}");`,
+    `public ${storage} Value => IsInitialized ? _value : throw new global::System.InvalidOperationException("Uninitialized ${node.name}");`,
     doc(
       "Constrained role construction",
       [["value", "Candidate primitive"]],
       "Role or positioned violations",
     ),
-    `public static Result<Accepted<${t}>, ContractFailure> Create(${storage} value) => ${c.codec(node.id)}.Create(value);`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Create(${storage} value) => ${c.codec(node.id)}.Create(value);`,
     doc(
       "Validated role completion shared by construction and decoding",
       [["value", "Validated primitive"]],

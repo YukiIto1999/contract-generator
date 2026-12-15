@@ -85,19 +85,47 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 操作は `@outcomes` を付けた名前付きの union を返し、payload の model に `@error` を付けると、その結果は宣言した拒否になる。
 成功の結果は 2xx の status に、宣言した拒否は 4xx か 5xx の status に対応付ける。
 
-| decorator                                                 | 意味                                                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `@distinct`                                               | その scalar を独立した役割にする                                                              |
-| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                        |
-| `@outcomes`                                               | その union は操作の結果の一覧である                                                           |
-| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                              |
-| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                               |
-| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く |
-| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                    |
-| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                            |
-| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                   |
-| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                       |
-| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                             |
+| decorator                                                 | 意味                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `@distinct`                                               | その scalar を独立した役割にする                                                                        |
+| `@generic`                                                | その model template を、構造的な generics を持つ言語では一つの generic な型としても公開する             |
+| `@constant`                                               | その model を型ではなく、継承元の model の名前付きの値として公開する                                    |
+| `@friendlyName(name, ...)`                                | TypeSpec の decorator で、template の実体や union の variant の case に、wire の tag と別の名前を付ける |
+| `@preserveLexical`                                        | その scalar は値に加えて元の綴りを保つ                                                                  |
+| `@outcomes`                                               | その union は操作の結果の一覧である                                                                     |
+| `@providerDefault(value)`                                 | 任意の項目が省略されたとき、提供側がその値を使う                                                        |
+| `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                         |
+| `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く           |
+| `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                         |
+| `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ      |
+| `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                              |
+| `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                      |
+| `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                             |
+| `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                                 |
+| `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                       |
+
+`Page<Item>` のような model template の実体は、それぞれ独立した名前付きの宣言と codec として生成される。
+`@friendlyName` がなければ、名前は `PageItem` のように template と引数の名前をつないだものになる。
+template に `@generic` を付けると、TypeScript は template を `Page<T>` のような読み取り専用の generic な型としても export し、どの実体もこの型に代入できるので、`Page<T>` に対して一度書いた関数がどの実体も読める。
+この generic な型は codec を持たないので、decode は実体の codec で行う。
+C# と Rust の型は nominal なので、実体だけを生成する。
+`@generic` の field は template parameter、名前付きの宣言、それらの配列、それらの一つと `null` の union のいずれかでなければならず、それ以外の field は emitter が宣言の位置で報告する。
+
+discriminated union の variant の case は tag から名付けられる。
+たとえば `MatchPolicy` の `value` variant は、case `Value`、Rust の `MatchPolicyCase::Value`、TypeScript の型 `MatchPolicyValueVariant` になる。
+variant に `@friendlyName("Literal")` を付けると、wire の tag は `value` のまま、どの言語でも case の名前が `Literal` になる。
+case の名前が生成した member とぶつかると emitter が variant の位置で報告するので、そのときに使う。
+
+`Violation`、`Accepted`、`Result`、`State`、`Handler` のように生成した支援コードが使う名前でも、契約の宣言は契約の名前のまま公開される。
+そのとき支援コードがどこへ移るかと、予約として残る少数の名前は、後の言語ごとの節に書く。
+
+`@distinct` を付けた scalar は、TypeScript では brand 付きの型、C# では独自の struct、Rust では newtype の struct になるので、同じ表現を持つ二つの識別子を取り違えられない。
+その値は scalar の `create` か `decode` でしか作れず、どちらも宣言した制約を検証する。
+
+`@constant` を付けた model は継承元の model を継ぎ、各 property を literal、enum の member、それらの tuple のいずれかに固定する。
+独自の型は生成せず、TypeScript は `const GenerateContentEngineFamily: EngineFamilyDeclaration` を、C# は static class `ContractConstants` の static readonly な field を、Rust は関連関数 `EngineFamilyDeclaration::generate_content_engine_family()` を出す。
+値は継承元の model の reader で完成させるので継承元の制約を満たし、literal、enum の member、それらの tuple 以外の property は profile が拒否する。
+どの enum も宣言順の member の一覧を持ち、TypeScript は `ProfileKind.members`、C# は `ProfileKind.Members`(`ImmutableArray`)、Rust は `ProfileKind::MEMBERS` で読める。
 
 組み込みの制約、`@doc`、`@encode`、model の `@discriminator`、union の `@discriminated` は、TypeSpec の意味のまま使える。
 既定値は `@providerDefault` で書き、組み込みの `= value` による既定値は拒否される。
@@ -106,6 +134,11 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 経路は、空でなく、`.` でも `..` でもない segment からなる絶対 path にする。
 `.` と `..` は、百分率符号化した綴りも拒否する。
 空の segment は、末尾の slash に限って許し、placeholder は segment の全体を占める。
+同じ method で同じ path に当たりうる二つの経路は、`ambiguous-http-route` として拒否する。
+一方が literal で他方が placeholder になる最初の segment で、placeholder の scalar が百分率復号した literal を受け付けないと証明できるときは、別の経路として扱う。
+証明に使うのは、string なら UUID の `@format`、`@pattern`、長さの制約で、整数の型なら literal が ASCII の数字を含まないことである。
+したがって、`id` が UUID の `GET /runs/{id}` と `GET /runs/summary` は共存でき、制約の無い `string` の placeholder はどの literal とも衝突する。
+生成した provider は、二つの経路が最初に異なる segment で literal を placeholder より先に試すので、literal の経路が自分の path を受け持つ。
 生成した client は、設定した origin の外へ要求を送らない。
 同じ origin へのものも含め、redirect は追わない。
 3xx は未宣言の応答として契約の defect にする。
@@ -222,9 +255,13 @@ pattern のない module は RE2JS を import しない。
 生成器も pattern の事前検査と定数の検証に RE2JS を使う。
 `@eslint-community/regexpp` 4.12.3 は生成器だけが使う parser の依存であり、生成コードは import しない。
 
+`Violation` や `Accepted` のように `contract.ts` の支援コードと同じ名前の契約の宣言は、その名前のまま export される。
+代わりに支援コードの宣言が `$Violation`、`$Accepted<T>` のように `$` を前に付けた名前で export される。
+`Error`、`Map`、`String` のように生成コードが使う JavaScript の global と同じ名前の宣言と、`AcceptedInput`、`Success`、`Rejection` で終わる名前の宣言は、宣言の方に `$` が付く。
+
 ### C#
 
-生成する project は、[TypeModeling `v0.4.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.0) と [EffectSystem `v0.4.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.4.0) の source を参照する。
+生成する project は、[TypeModeling `v0.5.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.5.0) と [EffectSystem `v0.6.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.6.0) の source を参照する。
 二つの checkout は `typemodeling-dotnet/` と `effectsystem-dotnet/` の名前で隣に並べる。
 project の絶対 path は、利用側の `Directory.Build.props` に、MSBuild の property `TypeModelingProjectPath` と `EffectSystemProjectPath` として一度だけ書く。
 `Directory.Build.props` は、MSBuild が各 project の directory から親へたどって最初に見つけた一つを自動で import する。
@@ -295,6 +332,9 @@ codec の内部に型を置くため、契約の最上位名に新しい除外�
 構造体の default 値は無効であり、factory が呼び出し側の collection をコピーして要素を検証する。
 object、配列、union、provider default の走査には private な作業 stack を使い、契約上の深さ制限を設けない。
 既定値を適用した後も子の共有を保ち、値が等しくても別の子は統合せず、変更のない子は再利用する。
+支援コードの型 `Accepted<T>`、`Violation`、`UnknownProperty`、`ContractFailure`、`Presence<T>`、`ExactDecimal`、`CommunicationFailure` は、`<Namespace>.Provider` と `<Namespace>.Client` に並ぶ namespace `<Namespace>.Runtime` にあり、`using <Namespace>.Runtime;` で取り込む。
+生成する project は `ImplicitUsings` を無効にし、framework と支援コードの名前をすべて修飾するので、契約の宣言は `Runtime`、`Provider`、`Client` 以外のどの名前も使える。
+union の case が `Value`、`Create`、`Equals` などその record の member や、union 自身と同じ名前になると、emitter が variant の位置で報告するので、`@friendlyName` で別の名前を付ける。
 object と provider の受理済み model は、再帰的な等価性や `with` による複製を持つ record ではなく、get-only property を持つ sealed class であり、等価性は参照で決まる。
 配列の値は、不変な内部 storage の同一性で比較する。
 union と outcome の record は網羅できる case を保つが、複合 payload の比較・hash・文字列化では object graph を再帰的にたどらない。
@@ -317,6 +357,10 @@ Tauri command は汎用の JSON DOM ではなく文字列を受け取り、frame
 生成した Rust README は、宣言の graph から求めた `recursion_limit` を consumer の各 crate root に指定する。
 この compiler の許容量は実行時の JSON の深さとは別であり、依存先から継承されない。
 生成型を所有する独立した binary や結合 test の root にも指定する。
+types crate は codec の語彙 `Accepted`、`Binding`、`Diagnostic`、`ExactNumber`、`ValidationFailure`、`Violation` を `runtime` module に置き、crate root で `pub use runtime::*` として再公開する。
+同じ名前の契約の宣言はこの glob による再公開より優先されるので、`<prefix>_types::Violation` は契約の宣言、`<prefix>_types::runtime::Violation` は codec の型を指す。
+生成コードは標準 library を `::std` の path で参照するので、契約の宣言は `runtime`、`Self`、`Some`、`None`、`Ok`、`Err` 以外のどの名前も使える。
+provider と client の crate は従来どおり transport crate を再公開し、`Instant` や `CommunicationFailure` のように transport の型と同じ名前の契約の宣言には `<prefix>_types` から届く。
 manifest は architecture-standard の lint を持ち、Rust 1.94.0 以降の互換性のある compiler を要求する。
 サポートの下限は固定した native 受入環境に合わせている。
 edition の下限は、その compiler での動作を確認した値ではないため、サポートの下限にしない。
@@ -343,6 +387,15 @@ edition の下限は、その compiler での動作を確認した値ではな�
 要求 body 自体が bytes の場合は、bytes のまま送る。
 JSON で運ぶ場合は、`model Upload { data: bytes; }` のように object の field に bytes を置く。
 body は JSON になり、その field は宣言した wire encoding に従う。
+
+`@@httpMultipart(op)` は、`"*"` の body の残りの引数を multipart/form-data で送り、引数ごとに wire 名を名前とする part を一つ置く。
+`@filePart` の model はファイルの part で、`contentType` が part の Content-Type、`filename` が Content-Disposition の filename、`contents` が中身の bytes になる。Content-Type の無い part は `text/plain` として読む。
+`@filePart` の model の配列は、要素ごとに同じ名前の part を一つずつ置き、ファイルが無いことは空の配列で表す。
+scalar・literal・enum の引数は query の値と同じ綴りの `text/plain` の part に、それ以外の引数は `application/json` の part になる。
+提供側は、どの引数も名指さない part を無視し、一つだけのはずの part の重複と壊れた form を form の位置で拒否する。
+form は他の body と同じく全体をメモリ上で読み書きし、part ごとの大きさの上限も stream も持たない。要求の大きさは host の transport が縛る。
+同じ操作の IPC binding は引数を JSON で運び、ファイルの part の `contents` は base64 になる。
+body の selector が `"*"` でないとき、`@@httpMultipart` を二度宣言したとき、part 名が引用符・backslash・制御文字を含むとき、text かファイルの part が nullable なとき、繰り返すファイルの part が optional か nullable なとき、`@filePart` の model が別の形のときは、宣言の位置で報告する。
 
 `@providerDefault` の中で入れ子にした binary64 の範囲を越える数値(`#{n: 9007199254740993}` など)は、emitter が動く前に TypeSpec 1.17 の compiler を停止させる。
 
@@ -420,14 +473,20 @@ desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、
 
 リポジトリの root で実行する `npm run verify:push` が受入の入口であり、`develop` へ統合する内容に対して、準備済みの開発環境で一度実行する。
 この入口の成功が受入を決め、同じ入口を pre-push hook や CI で重ねて実行しない。
+受入が判定するのは送る候補の HEAD の commit であり、作業木の未 commit の変更は含めない。
+入口は HEAD を `.devenv/state/accept/` の下の受入専用の worktree へ取り出してそこで走るため、受入の間も作業木で作業を続けられる。
 リリースでは、`npm run verify:summary` がリリースする commit に同じ task graph を実行してから tag の要約を作り、その commit の受入を兼ねるため、先に `verify:push` を実行しない。
 `verify:push` は、build・型・format・lint・module 境界・Small の test、local compiler・公開処理の受入と、生成した TypeScript・C#・最小版の Rust・実 WebView の受入を確認する。
 作業中は変更が触れた検査を実行し、`npm run verify` は言語ごとの受入を除いた受入の task を実行する。
-検査は Nx の task graph の task であり、同じ入力の結果を内容 cache から再利用するため、`npm run verify` の後の受入は変わった task だけを実行する。
+検査は Nx の task graph の task であり、受入専用の worktree は自身の内容 cache を持つため、受入は前回の受入から変わった task だけを実行する。
 C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回実行し、build の増分処理は native の build tool に委ねる。
 必要な tool がなければ skip ではなく失敗する。
 C# の依存準備では、オンラインで package の依存を監査し、隔離した受入で照合する hash を記録する。
-この記録は監査時点の情報であるため、release の検証前には `npm run audit:native` で更新する。
+受入専用の worktree は準備の入力が変わったときに準備と監査をやり直し、この記録は監査時点の情報であるため、release の検証では `npm run verify:summary` が監査をやり直す。
+`npm run audit:registry` は、変更の有無と無関係に、利用者が解決する版がまだ registry にあるかをオンラインで確かめる。
+対象は、生成した `Cargo.toml` が完全一致で固定する crate、上記の版で入れる生成した TypeScript の実行時の npm package、最後の監査が記録した C# の source 依存の NuGet の閉包である。
+yank、deprecate、unpublish、unlist された版、registry に無い版で失敗し、registry へ接続できないときも失敗する。
+受入はこの照合を含めず、保守者の開発機が毎日実行し、`npm run verify:summary` が release の検証の前に実行する。
 `npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。
 この入口は受入ではなく、cache の鍵が入力を漏らしている疑いがあるときに使う。
 同じ一式を重複して実行する `verify:full` の別名は置かない。

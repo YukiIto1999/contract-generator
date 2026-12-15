@@ -1,5 +1,6 @@
 import { checkSupport } from "./runtime-checks.js";
 import { jsonSupport } from "./runtime-json.js";
+import { multipartSupport } from "./runtime-multipart.js";
 import { numericSupport } from "./runtime-numeric.js";
 import { stateSupport } from "./runtime-state.js";
 import type { Support } from "./support.js";
@@ -14,4 +15,5 @@ export const typesSupport: readonly Support[] = [
   ...stateSupport,
   ...checkSupport,
   ...temporalSupport,
+  ...multipartSupport,
 ];

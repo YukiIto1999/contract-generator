@@ -18,27 +18,46 @@ function failureUnion(stem: string): string {
 }
 
 /**
+ * Result cases whose payload is read from the body
+ * @param operation - Resolved operation
+ * @returns The case type without the streamed file cases
+ */
+function payloadCase(operation: Operation): string {
+  const stem = operationStem(operation);
+  const files = operation.outcomes.filter((outcome) => outcome.file);
+  return files.length === 0
+    ? `${stem}Case`
+    : `Exclude<${stem}Case, ${files.map((outcome) => quote(outcome.name)).join(" | ")}>`;
+}
+
+/**
  * Result-case names and the shared classification of a received payload
  * @param operation - Resolved operation
  * @returns Case type and exhaustive classification function
  */
 export function classificationSource(operation: Operation): string {
   const stem = operationStem(operation);
-  const cases = operation.outcomes.map((outcome): SourcePart => {
-    const name = quote(outcome.name);
-    if (outcome.type === undefined)
-      return `case ${name}: return Ok(Object.freeze({ case: ${name} as const }));`;
-    const wrap = outcome.rejection ? "Err" : "Ok";
-    return [
-      `case ${name}: {`,
-      `  const decoded = payload(C.${operation.name}Outcomes[${name}], body, binding, mismatch);`,
-      `  return decoded.isErr() ? decoded : ${wrap}(Object.freeze({ case: ${name} as const, value: decoded.value }));`,
-      "}",
-    ];
-  });
-  return lines(
+  const cases = operation.outcomes
+    .filter((outcome) => !outcome.file)
+    .map((outcome): SourcePart => {
+      const name = quote(outcome.name);
+      if (outcome.type === undefined)
+        return `case ${name}: return Ok(Object.freeze({ case: ${name} as const }));`;
+      const wrap = outcome.rejection ? "Err" : "Ok";
+      return [
+        `case ${name}: {`,
+        `  const decoded = payload(C.${operation.name}Outcomes[${name}], body, binding, mismatch);`,
+        `  return decoded.isErr() ? decoded : ${wrap}(Object.freeze({ case: ${name} as const, value: decoded.value }));`,
+        "}",
+      ];
+    });
+  const caseType = lines(
     tsdoc(`Declared ${operation.name} result cases`),
     `type ${stem}Case = C.${stem}Success["case"] | C.${stem}Rejection["case"];`,
+  );
+  if (cases.length === 0) return caseType;
+  return lines(
+    caseType,
     "",
     tsdoc(`Declared ${operation.name} result of a received payload`, {
       params: [
@@ -49,7 +68,7 @@ export function classificationSource(operation: Operation): string {
       ],
       returns: "Declared success, declared rejection or the classified mismatch",
     }),
-    `function classify${stem}(selected: ${stem}Case, body: unknown, binding: C.WireBinding, mismatch: Mismatch): Result<C.${stem}Success, ${failureUnion(stem)}> {`,
+    `function classify${stem}(selected: ${payloadCase(operation)}, body: unknown, binding: C.WireBinding, mismatch: Mismatch): Result<C.${stem}Success, ${failureUnion(stem)}> {`,
     "  switch (selected) {",
     indent(lines(cases), 2),
     "  }",
@@ -62,11 +81,13 @@ export function classificationSource(operation: Operation): string {
  * @param mapping - Declared response mapping
  * @returns Boolean expression over `response` and `mediaType`
  */
-function selectionCondition(mapping: HttpResult): string {
+function selectionCondition(mapping: HttpResult, file: boolean): string {
   const media =
     mapping.mediaType === undefined
       ? 'response.headers.get("content-type") === null'
-      : `mediaType === ${quote(mediaEssence(mapping.mediaType))}`;
+      : file
+        ? `mediaWithin(mediaType, ${quote(mediaEssence(mapping.mediaType))})`
+        : `mediaType === ${quote(mediaEssence(mapping.mediaType))}`;
   const headers = Object.entries(mapping.headers)
     .sort(([left], [right]) => compareText(left, right))
     .map(([name, value]) => `response.headers.get(${quote(name)}) === ${quote(value)}`);
@@ -97,7 +118,8 @@ function bodyReading(types: Types, http: HttpBinding, outcome: Outcome): string 
 function httpSelectionSource(operation: Operation, http: HttpBinding): string {
   const stem = operationStem(operation);
   const selections = http.results.map(
-    (mapping) => `if (${selectionCondition(mapping)}) return ${quote(mapping.outcome)};`,
+    (mapping) =>
+      `if (${selectionCondition(mapping, operation.outcomes.find((outcome) => outcome.name === mapping.outcome)!.file === true)}) return ${quote(mapping.outcome)};`,
   );
   return lines(
     tsdoc(`Declared ${operation.name} result selected by response metadata`, {
@@ -121,9 +143,10 @@ function httpSelectionSource(operation: Operation, http: HttpBinding): string {
  */
 function httpBodySource(types: Types, operation: Operation, http: HttpBinding): string {
   const stem = operationStem(operation);
-  const readings = operation.outcomes.map(
-    (outcome) => `case ${quote(outcome.name)}: return ${bodyReading(types, http, outcome)};`,
-  );
+  const readings = operation.outcomes
+    .filter((outcome) => !outcome.file)
+    .map((outcome) => `case ${quote(outcome.name)}: return ${bodyReading(types, http, outcome)};`);
+  if (readings.length === 0) return "";
   return lines(
     tsdoc(`Wire body of the selected ${operation.name} result`, {
       params: [
@@ -132,12 +155,41 @@ function httpBodySource(types: Types, operation: Operation, http: HttpBinding): 
       ],
       returns: "Parsed JSON, raw bytes or the absent body, or violations",
     }),
-    `function read${stem}Body(selected: ${stem}Case, bytes: Uint8Array): Result<unknown, readonly C.Violation[]> {`,
+    `function read${stem}Body(selected: ${payloadCase(operation)}, bytes: Uint8Array): Result<unknown, readonly C.Violation[]> {`,
     "  switch (selected) {",
     indent(lines(readings), 2),
     "  }",
     "}",
   );
+}
+
+/**
+ * Statements that finish an exchange once a result is selected
+ * @param operation - Resolved operation
+ * @returns Streamed file returns, then body reading and classification of payload results
+ */
+function selectedResultLines(operation: Operation): readonly string[] {
+  const stem = operationStem(operation);
+  const files = operation.outcomes.filter((outcome) => outcome.file);
+  const payloads = files.length < operation.outcomes.length;
+  const streamed = files.map((outcome, index) => {
+    const value = `${outcome.rejection ? "Err" : "Ok"}(Object.freeze({ case: selected, value: streamedFile(response) }))`;
+    return !payloads && index === files.length - 1
+      ? `  return ${value};`
+      : `  if (selected === ${quote(outcome.name)}) return ${value};`;
+  });
+  return [
+    ...streamed,
+    ...(payloads
+      ? [
+          "  const received = await options.transport.readBody(response, context);",
+          "  if (received.isErr()) return received;",
+          `  const body = read${stem}Body(selected, received.value);`,
+          "  if (body.isErr()) return mismatch(body.error);",
+          `  return classify${stem}(selected, body.value, "http", mismatch);`,
+        ]
+      : []),
+  ];
 }
 
 /**
@@ -150,11 +202,11 @@ function httpBodySource(types: Types, operation: Operation, http: HttpBinding): 
 export function httpExchangeSource(types: Types, operation: Operation, http: HttpBinding): string {
   const stem = operationStem(operation);
   const input = inputName(types, operation);
+  const body = httpBodySource(types, operation, http);
   return lines(
     httpSelectionSource(operation, http),
     "",
-    httpBodySource(types, operation, http),
-    "",
+    ...(body.length === 0 ? [] : [body, ""]),
     tsdoc(`Deferred ${operation.name} HTTP exchange`, {
       params: [
         ["options", "Host origin and transport"],
@@ -177,11 +229,7 @@ export function httpExchangeSource(types: Types, operation: Operation, http: Htt
     "    await discardBody(response);",
     "    return mismatch([]);",
     "  }",
-    "  const received = await options.transport.readBody(response, context);",
-    "  if (received.isErr()) return received;",
-    `  const body = read${stem}Body(selected, received.value);`,
-    "  if (body.isErr()) return mismatch(body.error);",
-    `  return classify${stem}(selected, body.value, "http", mismatch);`,
+    ...selectedResultLines(operation),
     "}",
   );
 }

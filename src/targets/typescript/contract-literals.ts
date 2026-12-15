@@ -33,6 +33,24 @@ export function literalType(literal: Literal): string {
 }
 
 /**
+ * Local representation of a permitted value
+ * @param literal - Permitted value
+ * @param name - Public declaration name owning the value
+ * @returns Expression of the declaration type
+ */
+export function literalValue(literal: Literal, name: string): string {
+  switch (literal.kind) {
+    case "number":
+      return isNativeNumber(literal.text) ? literal.text : `${quote(literal.text)} as ${name}`;
+    case "null":
+      return "null";
+    case "string":
+    case "boolean":
+      return quote(literal.value);
+  }
+}
+
+/**
  * Permitted values of a literal or enumeration declaration
  * @param type - Declaration
  * @returns Values in declaration order

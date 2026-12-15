@@ -1,6 +1,8 @@
+import { compareRoutes } from "../../model/route-precedence.js";
 import { acceptedType } from "./acceptance.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
+import { httpFormProviderSupport } from "./http-form-support.js";
 import { httpCommon, httpProviderSupport } from "./http-support.js";
 import { lines, name, pascal, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
@@ -14,7 +16,7 @@ import { renderDirect, renderIpcProvider } from "./provider-calls.js";
 function handlerInterface(c: CSharpContext): string {
   return lines(
     doc("Contract-side adapter effect requirements"),
-    "public interface IContractHandlers : IEffectRequirements {",
+    "public interface IContractHandlers : global::EffectSystem.Domain.IEffectRequirements {",
     ...c.model.operations.map((operation) =>
       lines(
         doc(
@@ -22,7 +24,7 @@ function handlerInterface(c: CSharpContext): string {
           ["input"],
           "Typed success or declared rejection",
         ),
-        `Effect<NoRequirements, ${opName(operation, "Rejection")}, ${opName(operation, "Success")}> ${name(pascal(operation.name))}(${acceptedType(c, operation)} input);`,
+        `global::EffectSystem.Domain.Effect<global::EffectSystem.Domain.NoRequirements, ${opName(operation, "Rejection")}, ${opName(operation, "Success")}> ${name(pascal(operation.name))}(${acceptedType(c, operation)} input);`,
       ),
     ),
     "}",
@@ -36,7 +38,7 @@ function handlerInterface(c: CSharpContext): string {
 function providerFailure(c: CSharpContext): string {
   return lines(
     doc("Typed provider dispatch failures that the host answers itself"),
-    "[Closed] public abstract record ProviderFailure {",
+    "[global::TypeModeling.Domain.Closed] public abstract record ProviderFailure {",
     doc("Closed provider failure completion"),
     "private ProviderFailure() { }",
     doc("Route or command that no operation declares"),
@@ -64,21 +66,21 @@ function dispatchIpc(c: CSharpContext): string {
       ["command", "parameters"],
       "Resolved response envelope or typed failure that the host answers",
     ),
-    "public static Effect<IContractHandlers, ProviderFailure, string> DispatchIpc(string command, string parameters) {",
+    "public static global::EffectSystem.Domain.Effect<IContractHandlers, ProviderFailure, string> DispatchIpc(string command, string parameters) {",
     ...c.model.operations
       .filter((operation) => operation.ipc)
       .map(
         (operation) =>
           `if (command == ${quote(operation.ipc!.command)}) return ${name(pascal(operation.name) + "Ipc")}(parameters).MapFailure(f => (ProviderFailure)new ProviderFailure.${name(pascal(operation.name))}(f));`,
       ),
-    "return new EffectContext<IContractHandlers, ProviderFailure>().Fail<string>(new ProviderFailure.UnknownOperation());",
+    "return new global::EffectSystem.Domain.EffectContext<IContractHandlers, ProviderFailure>().Fail<string>(new ProviderFailure.UnknownOperation());",
     "}",
   );
 }
 
 /** Route dispatch of the HTTP-published operations
  * @param c - Target context
- * @returns Dispatch method
+ * @returns Dispatch method trying literal route segments before placeholders
  */
 function dispatchHttp(c: CSharpContext): string {
   return lines(
@@ -87,14 +89,15 @@ function dispatchHttp(c: CSharpContext): string {
       ["request"],
       "Native response or typed failure that the host answers",
     ),
-    "public static Effect<IContractHandlers, ProviderFailure, HttpResponseMessage> DispatchHttp(HttpRequestMessage request) {",
+    "public static global::EffectSystem.Domain.Effect<IContractHandlers, ProviderFailure, global::System.Net.Http.HttpResponseMessage> DispatchHttp(global::System.Net.Http.HttpRequestMessage request) {",
     ...c.model.operations
       .filter((operation) => operation.http)
+      .sort((left, right) => compareRoutes(left.http!.path, right.http!.path))
       .map(
         (operation) =>
           `if (request.Method.Method == ${quote(operation.http!.method)} && request.RequestUri is not null && HttpWire.Route(${quote(operation.http!.path)}, request.RequestUri.AbsolutePath, out _)) return ${name(pascal(operation.name) + "Http")}(request).MapFailure(f => (ProviderFailure)new ProviderFailure.${name(pascal(operation.name))}(f));`,
       ),
-    "return new EffectContext<IContractHandlers, ProviderFailure>().Fail<HttpResponseMessage>(new ProviderFailure.UnknownOperation());",
+    "return new global::EffectSystem.Domain.EffectContext<IContractHandlers, ProviderFailure>().Fail<global::System.Net.Http.HttpResponseMessage>(new ProviderFailure.UnknownOperation());",
     "}",
   );
 }
@@ -109,6 +112,8 @@ export function renderProvider(c: CSharpContext): string {
     providerFailure(c),
     httpCommon,
     httpProviderSupport,
+    c.model.operations.some((operation) => operation.http?.body.kind === "multipart") &&
+      httpFormProviderSupport,
     doc("Generated provider acceptance and dispatch"),
     "public static class ContractProvider {",
     ...c.model.operations.map((operation) =>

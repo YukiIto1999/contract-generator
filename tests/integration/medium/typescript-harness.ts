@@ -124,7 +124,7 @@ export async function contractProject(): Promise<string> {
  * @returns Project root directory
  * @throws {@link Error} Sources that do not type-check
  */
-async function standaloneProject(
+export async function standaloneProject(
   prefix: string,
   files: readonly GeneratedFile[],
   consumers: readonly string[],
@@ -177,6 +177,24 @@ export async function numericProject(): Promise<string> {
     "effect.ts",
     "check.ts",
     "numeric-consumer.ts",
+  ]);
+}
+
+/**
+ * Generated contract project whose declarations take the names of the generated support code, type-checked
+ * @returns Project root directory
+ * @throws {@link Error} Model that the target rejects
+ */
+export async function namesProject(): Promise<string> {
+  const generated = renderTypeScript(
+    await modelFrom("tests/fixtures/contracts/names.tsp", "Names"),
+    options,
+  );
+  if (generated.isErr()) throw new Error(JSON.stringify(generated.error));
+  return standaloneProject(".typescript-names-", generated.value, [
+    "effect.ts",
+    "check.ts",
+    "names-consumer.ts",
   ]);
 }
 

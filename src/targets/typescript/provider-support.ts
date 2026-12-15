@@ -177,3 +177,66 @@ function placeParameter(parameters: Record<string, unknown>, member: string, raw
   return undefined;
 }
 `;
+
+/** Streamed file responses, emitted when an HTTP result is a StreamedFile */
+export const providerFileSource = String.raw`/** One media type without parameters or wildcard */
+const mediaToken = /^[!#$%&'+.^_|~0-9a-z-]+\/[!#$%&'+.^_|~0-9a-z-]+$/;
+
+/**
+ * Media type within a declared media range
+ * @param mediaType - Normalized media-type essence
+ * @param range - Normalized declared range: an exact type, a type with any subtype, or any type
+ * @returns Whether the essence is one type and subtype the range covers
+ */
+function mediaWithin(mediaType: string | undefined, range: string): boolean {
+  if (mediaType === undefined || !mediaToken.test(mediaType)) return false;
+  if (range === "*/*") return true;
+  return range.endsWith("/*") ? mediaType.startsWith(range.slice(0, -1)) : mediaType === range;
+}
+
+/**
+ * Attachment disposition that carries a filename
+ * @param filename - Attachment filename
+ * @returns Disposition with filename* in UTF-8, after a quoted filename when the name is printable ASCII without a quote or backslash
+ * @throws URIError A filename with a lone surrogate
+ */
+function attachment(filename: string): string {
+  const plain = /^[\x20-\x7e]*$/.test(filename) && !/["\\]/.test(filename);
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  return (plain ? 'attachment; filename="' + filename + '"; ' : "attachment; ") + "filename*=UTF-8''" + encoded;
+}
+
+/**
+ * Content-Type and Content-Disposition of a handler file
+ * @param headers - Response headers to complete
+ * @param file - Handler file
+ * @param range - Declared media range
+ * @returns Whether the media type lies within the range and both values are sendable header values
+ */
+function fileHeaders(headers: Headers, file: C.StreamedFile, range: string): boolean {
+  if (!mediaWithin(essence(file.contentType), range)) return false;
+  try {
+    headers.set("content-type", file.contentType);
+    if (file.filename !== undefined) headers.set("content-disposition", attachment(file.filename));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Response that streams a handler file as its whole body
+ * @param file - Handler file whose contents pass to the response unread
+ * @param status - Declared status
+ * @param range - Declared media range
+ * @param headers - Declared selector headers
+ * @returns Response with the file's Content-Type and attachment filename
+ * @throws {@link C.ContractDefect} A media type outside the declared range or headers that cannot be sent
+ */
+function fileResponse(file: C.StreamedFile, status: number, range: string, headers: Readonly<Record<string, string>>): Response {
+  const all = new Headers(headers);
+  if (fileHeaders(all, file, range)) return new Response(file.contents, { status, headers: all });
+  file.contents.cancel().catch(() => undefined);
+  throw new C.ContractDefect("Streamed file headers outside the contract");
+}
+`;

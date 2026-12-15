@@ -4,11 +4,24 @@ export const httpCommon = String.raw`
 internal static partial class HttpWire
 {
     /// <summary>Strict UTF-8 conversion without replacement</summary>
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly global::System.Text.UTF8Encoding StrictUtf8 = new(false, true);
     /// <summary>Normalized media-type essence</summary>
     /// <param name="value">Header value, or null when the header is absent</param>
     /// <returns>Case-insensitive essence, empty when the header is absent</returns>
     internal static string Essence(string? value) => (value ?? "").Split(';', 2)[0].Trim().ToLowerInvariant();
+    /// <summary>Media type within a declared media range</summary>
+    /// <param name="essence">Normalized media-type essence</param>
+    /// <param name="range">Normalized declared range: an exact type, type/* or */*</param>
+    /// <returns>Whether the essence is one type/subtype pair the range covers</returns>
+    internal static bool Within(string essence, string range)
+    {
+        int slash = essence.IndexOf('/');
+        if (slash <= 0 || slash == essence.Length - 1 || essence.IndexOf('/', slash + 1) >= 0 || essence.Contains('*')) return false;
+        if (range == "*/*") return true;
+        return range.EndsWith("/*", global::System.StringComparison.Ordinal)
+            ? essence.StartsWith(range[..^1], global::System.StringComparison.Ordinal)
+            : essence == range;
+    }
     /// <summary>Strict UTF-8 boundary without replacement characters</summary>
     /// <param name="bytes">Native message bytes</param>
     /// <param name="text">Decoded JSON text</param>
@@ -16,7 +29,7 @@ internal static partial class HttpWire
     internal static bool Utf8(byte[] bytes, out string text) {
         if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) { text = ""; return false; }
         try { text = StrictUtf8.GetString(bytes); return true; }
-        catch (DecoderFallbackException) { text = ""; return false; }
+        catch (global::System.Text.DecoderFallbackException) { text = ""; return false; }
     }
 }
 `;
@@ -31,7 +44,7 @@ internal static partial class HttpWire
     /// <param name="key">Header name</param>
     /// <param name="value">Required exact value</param>
     /// <returns>Whether the header occurs once with exactly this value</returns>
-    internal static bool Header(HttpResponseMessage response, string key, string value) =>
+    internal static bool Header(global::System.Net.Http.HttpResponseMessage response, string key, string value) =>
         (response.Headers.TryGetValues(key, out var values) || response.Content.Headers.TryGetValues(key, out values)) && values.Count() == 1 && values.First() == value;
     /// <summary>Path segment that carries a parameter text unchanged</summary>
     /// <param name="text">Parameter text</param>
@@ -39,7 +52,7 @@ internal static partial class HttpWire
     /// <returns>Whether one segment can carry the text, which excludes the empty text and the dot segments</returns>
     internal static bool PathSegment(string text, out string segment)
     {
-        segment = text is "" or "." or ".." ? "" : Uri.EscapeDataString(text);
+        segment = text is "" or "." or ".." ? "" : global::System.Uri.EscapeDataString(text);
         return segment.Length != 0;
     }
     /// <summary>Header field value that cannot frame another header or request</summary>
@@ -54,8 +67,19 @@ internal static partial class HttpWire
     /// <param name="origin">Configured service origin</param>
     /// <param name="target">Constructed request URI</param>
     /// <returns>Whether scheme, host and port are those of the service origin</returns>
-    internal static bool SameOrigin(Uri origin, Uri target) =>
+    internal static bool SameOrigin(global::System.Uri origin, global::System.Uri target) =>
         origin.Scheme == target.Scheme && origin.Host == target.Host && origin.Port == target.Port;
+    /// <summary>Attachment filename of a streamed file response</summary>
+    /// <param name="response">Native response</param>
+    /// <returns>The filename* value, else the unquoted filename, else null</returns>
+    internal static string? FileName(global::System.Net.Http.HttpResponseMessage response)
+    {
+        var disposition = response.Content.Headers.ContentDisposition;
+        if (disposition is null) return null;
+        if (disposition.FileNameStar is { } star) return star;
+        string? plain = disposition.FileName;
+        return plain is { Length: >= 2 } && plain[0] == '"' && plain[^1] == '"' ? plain[1..^1] : plain;
+    }
 }
 `;
 
@@ -69,15 +93,15 @@ internal static partial class HttpWire
     /// <param name="path">Escaped request path</param>
     /// <param name="values">Decoded route parameter values</param>
     /// <returns>Whether the path matches the template segment by segment</returns>
-    internal static bool Route(string template, string path, out Dictionary<string, string> values)
+    internal static bool Route(string template, string path, out global::System.Collections.Generic.Dictionary<string, string> values)
     {
-        values = new(StringComparer.Ordinal);
+        values = new(global::System.StringComparer.Ordinal);
         var expected = template.Split('/'); var actual = path.Split('/');
         if (expected.Length != actual.Length) return false;
         for (int i = 0; i < expected.Length; i++)
         {
-            if (expected[i].StartsWith('{') && expected[i].EndsWith('}')) values[expected[i][1..^1]] = Uri.UnescapeDataString(actual[i]);
-            else if (!string.Equals(expected[i], actual[i], StringComparison.Ordinal)) return false;
+            if (expected[i].StartsWith('{') && expected[i].EndsWith('}')) values[expected[i][1..^1]] = global::System.Uri.UnescapeDataString(actual[i]);
+            else if (!string.Equals(expected[i], actual[i], global::System.StringComparison.Ordinal)) return false;
         }
         return true;
     }
@@ -86,15 +110,15 @@ internal static partial class HttpWire
     /// <param name="key">Wire parameter name</param>
     /// <param name="duplicate">Whether the wire name occurs more than once</param>
     /// <returns>Last present scalar text, or null when absent</returns>
-    internal static string? Query(Uri uri, string key, out bool duplicate)
+    internal static string? Query(global::System.Uri uri, string key, out bool duplicate)
     {
         duplicate = false; string? found = null;
-        foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in uri.Query.TrimStart('?').Split('&', global::System.StringSplitOptions.RemoveEmptyEntries))
         {
             var pair = part.Split('=', 2);
-            if (Uri.UnescapeDataString(pair[0].Replace('+', ' ')) != key) continue;
+            if (global::System.Uri.UnescapeDataString(pair[0].Replace('+', ' ')) != key) continue;
             if (found is not null) duplicate = true;
-            found = Uri.UnescapeDataString((pair.Length == 2 ? pair[1] : "").Replace('+', ' '));
+            found = global::System.Uri.UnescapeDataString((pair.Length == 2 ? pair[1] : "").Replace('+', ' '));
         }
         return found;
     }
@@ -102,6 +126,18 @@ internal static partial class HttpWire
     /// <param name="path">Pointer of the offending value</param>
     /// <param name="rule">Semantic rule that the request broke</param>
     /// <returns>Rejection without unknown-member observations</returns>
-    internal static ContractFailure Reject(string path, string rule) => new([new(path, rule)], []);
+    internal static ContractRuntime::ContractFailure Reject(string path, string rule) => new([new(path, rule)], []);
+    /// <summary>Attachment disposition that carries a filename</summary>
+    /// <param name="fileName">Attachment filename</param>
+    /// <returns>Disposition with filename* in UTF-8, plus a quoted filename when the name is printable ASCII without a quote or backslash</returns>
+    internal static global::System.Net.Http.Headers.ContentDispositionHeaderValue Attachment(string fileName)
+    {
+        var disposition = new global::System.Net.Http.Headers.ContentDispositionHeaderValue("attachment");
+        bool plain = true;
+        foreach (char c in fileName) if (c < ' ' || c > '~' || c == '"' || c == '\\') { plain = false; break; }
+        if (plain) disposition.FileName = "\"" + fileName + "\"";
+        disposition.FileNameStar = fileName;
+        return disposition;
+    }
 }
 `;

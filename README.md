@@ -88,16 +88,42 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | Decorator                                                 | Meaning                                                                                              |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `@distinct`                                               | The scalar is a separate nominal role                                                                |
+| `@generic`                                                | The model template is also published as one generic type where the language has structural generics  |
+| `@constant`                                               | The model is published as one named value of the model it extends, not as a type                     |
+| `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance or a union variant's case, not its wire tag         |
 | `@preserveLexical`                                        | The scalar keeps its source spelling in addition to its value                                        |
 | `@outcomes`                                               | The union lists the results of an operation                                                          |
 | `@providerDefault(value)`                                 | The provider uses the value when the optional field is omitted                                       |
 | `@@publish(op, #["http", "ipc"])`                         | The operation must be generated for every listed binding                                             |
 | `@@httpBinding(op, method, path, body?)`                  | The route, with `body` as a parameter name, `"*"` for the remaining parameters, or `"-"` for no body |
+| `@@httpMultipart(op)`                                     | The `"*"` body is multipart/form-data with one part per remaining parameter                          |
+| `@filePart`                                               | The model is a file part: `contentType`, optional `filename`, and base64 `contents`                  |
 | `@@httpParameter(op, parameter, location, wireName)`      | A scalar parameter placed in `path`, `query`, or `header`                                            |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | The status, media type, and exact header values that identify one outcome                            |
 | `@@ipcBinding(op, command)`                               | The command name passed to the host transport                                                        |
 | `@@ipcResult(op, outcome, tag)`                           | The response tag that identifies one outcome                                                         |
 | `@@bindingEncoding(target, binding, encoding)`            | The wire encoding for one binding only                                                               |
+
+Every instance of a model template, such as `Page<Item>`, is generated as its own named declaration with its own codec.
+Without `@friendlyName` its name joins the template and argument names, as in `PageItem`.
+With `@generic` on the template, TypeScript also exports the template as a read-only generic type, such as `Page<T>`, that every instance is assignable to, so a function written once over `Page<T>` reads every instance.
+The generic type has no codec: decode through an instance's codec.
+C# and Rust generate the instances only, because their types are nominal.
+A `@generic` field must be a template parameter, a named declaration, an array of one, or a union of one with `null`; the emitter reports any other field at its declaration.
+
+The case of a discriminated union variant is named after its tag, so the `value` variant of `MatchPolicy` is the case `Value`, the Rust variant `MatchPolicyCase::Value` and the TypeScript type `MatchPolicyValueVariant`.
+`@friendlyName("Literal")` on the variant names the case `Literal` in every language while the wire tag stays `value`; use it when a case name conflicts with a generated member, which the emitter reports at the variant.
+
+A declaration keeps its contract name even when the generated support code uses the same name, as `Violation`, `Accepted`, `Result`, `State` and `Handler` do.
+Each language section below states where the support code then lives and the few names that remain reserved.
+
+A scalar marked `@distinct` is a branded type in TypeScript, its own struct in C#, and a newtype struct in Rust, so two identities over the same representation cannot be mixed up.
+Its value is made only through the scalar's `create` or `decode`, which validate the declared constraints.
+
+A model marked `@constant` extends a base model and fixes each property to a literal, an enum member, or a tuple of them.
+It generates no type of its own: TypeScript exports `const GenerateContentEngineFamily: EngineFamilyDeclaration`, C# a static readonly field of the static class `ContractConstants`, and Rust an associated function `EngineFamilyDeclaration::generate_content_engine_family()`.
+Each value is completed by the base model's reader, so it satisfies the base model's constraints, and the profile rejects a property that is not a literal, an enum member or a tuple of them.
+Every enum also lists its members in declaration order: `ProfileKind.members` in TypeScript, `ProfileKind.Members` (an `ImmutableArray`) in C#, and `ProfileKind::MEMBERS` in Rust.
 
 The built-in constraints, `@doc`, `@encode`, `@discriminator` on models, and `@discriminated` on unions keep their TypeSpec meaning.
 Write a default with `@providerDefault`, because a built-in `= value` default is rejected.
@@ -106,6 +132,10 @@ Write a header selector key that is not a plain identifier in backticks, as in `
 A route is an absolute path of nonempty segments that are neither `.` nor `..`.
 A percent-encoded spelling of either dot segment is rejected too.
 An empty segment is allowed only as a trailing slash, and a placeholder fills a whole segment.
+Two routes of one method that can match the same path are rejected as `ambiguous-http-route`.
+They are distinct when, at the first segment where one has a literal and the other a placeholder, the placeholder's scalar provably rejects the percent-decoded literal: a string through its UUID `@format`, `@pattern`, or length, or an integer type because the literal has no ASCII digit.
+So `GET /runs/{id}` with a UUID `id` and `GET /runs/summary` coexist, while an unconstrained `string` placeholder still collides with any literal.
+Generated providers try a literal segment before a placeholder at the first position where two routes differ, so the literal route serves its own path.
 A generated client never sends a request outside the configured origin.
 Redirects are never followed, including redirects to the same origin; a 3xx response is undeclared and becomes a contract defect. The bundled transports enforce this policy, and custom transports must preserve it.
 A path value that is empty, `.`, or `..`, or a header value with a control character other than a horizontal tab, has no wire form, so the call returns a communication failure before anything is sent.
@@ -211,9 +241,12 @@ Do not rely on the generator's transitive installation: generation emits TypeScr
 Pattern-free modules import no RE2JS.
 The generator also uses RE2JS for pattern preflight and constant validation; `@eslint-community/regexpp` 4.12.3 is a generator-only parser dependency and is not imported by generated code.
 
+A contract declaration named like a support declaration of `contract.ts`, such as `Violation` or `Accepted`, is exported under its own name, and the support declaration is exported with a `$` prefix instead, as `$Violation` and `$Accepted<T>`.
+A declaration named like a JavaScript global that the generated code uses, such as `Error`, `Map` or `String`, or ending in `AcceptedInput`, `Success` or `Rejection`, is exported with the `$` prefix itself.
+
 ### C#
 
-The generated projects require [TypeModeling `v0.4.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.0) and [EffectSystem `v0.4.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.4.0).
+The generated projects require [TypeModeling `v0.5.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.5.0) and [EffectSystem `v0.6.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.6.0).
 Place the source checkouts side by side as `typemodeling-dotnet/` and `effectsystem-dotnet/`.
 Write the absolute project paths once, as the MSBuild properties `TypeModelingProjectPath` and `EffectSystemProjectPath`, in the consuming repository's `Directory.Build.props`.
 MSBuild imports the first `Directory.Build.props` that it finds when it walks up from each project's directory, so every project in that tree receives the same settings.
@@ -263,6 +296,9 @@ The generated global analyzer configuration enables `TYPMOD021`, which rejects e
 Effect-building methods take no deadline argument. The composition root supplies a clock, deadline diagnostics, an absolute `Deadline`, and the deadline-failure factory to `EffectRuntime`; native effects receive that same deadline through `Try`. IPC transports accept `Deadline` with the cancellation token last, and HTTP transports read `HttpRequestOptionsKey<Deadline>` through `ContractClient.DeadlineOption`.
 `IClientRequirements.Http` supplies an `IHttpTransport`, while `ServiceOrigin` supplies the destination. Use the generated `SocketsHttpTransport` for native HTTP: it owns its handler and connection pool, disables redirects after host configuration, and adds neither an `HttpClient` timeout nor response buffering. The host disposes the transport; each response belongs to its caller. A configuration callback must not retain or later mutate the handler. Custom transports implement the same no-redirect contract.
 Arrays have nominal immutable wrappers named `<ArrayName>Codec.Value`, backed by `ImmutableArray<T>`; nesting them in their codecs avoids introducing additional top-level contract-name exclusions. Their default struct value is invalid, and their factories copy and validate caller-owned collections. Private work stacks handle object, array, union, and provider-default traversal without a contract depth quota. Defaults preserve shared-child identity, do not merge distinct equal-valued children, and reuse unchanged children. JSON acceptance rejects duplicate names, a leading BOM, and ill-formed Unicode even inside unknown values, while preserving valid character and numeric spellings. Byte and output-size limits remain the host's responsibility.
+The support types `Accepted<T>`, `Violation`, `UnknownProperty`, `ContractFailure`, `Presence<T>`, `ExactDecimal` and `CommunicationFailure` live in the namespace `<Namespace>.Runtime`, next to `<Namespace>.Provider` and `<Namespace>.Client`; import it with `using <Namespace>.Runtime;`.
+The generated projects disable `ImplicitUsings` and qualify every framework and support name, so a contract declaration may take any name except `Runtime`, `Provider` and `Client`.
+A union case named `Value`, `Create`, `Equals` or like another member of its record, or like its union, is reported at the variant; give it another name with `@friendlyName`.
 Object and provider-accepted models are sealed get-only classes with reference equality, not records with recursive equality or `with` cloning. Array values compare their immutable backing-storage identity. Union and outcome records retain exhaustive cases, but their composite payload observations do not recursively traverse object graphs. These observations are not wire-equivalence checks; use generated construction and codecs rather than depending on deep record equality.
 
 ### Rust
@@ -273,6 +309,10 @@ For native HTTP, construct `ReqwestTransport` with `ReqwestTransport::new(reqwes
 IPC hosts pass the original UTF-8 JSON `String` directly to `dispatch_ipc` and return its generated envelope text; `IpcTransport` uses the same text boundary. Tauri commands receive that string instead of a generic JSON DOM, so framework parsing cannot impose an earlier nesting limit or normalize exact numbers.
 Construction, decoding, encoding, defaults, equality, debugging, cloning, and destruction of recursive values do not recurse with value depth. Immutable composite payloads are shared; borrowed access and cloning do not copy descendant graphs. Native string and UTF-8 byte decoding enforce the strict JSON profile above, including duplicate names in unknown subtrees.
 The generated Rust README supplies a declaration-graph-derived `recursion_limit` for each consumer crate root. This compiler allowance is separate from runtime JSON depth, is not inherited through dependencies, and must also be applied to independent binary and integration-test roots that own the generated types.
+The types crate keeps its codec vocabulary, `Accepted`, `Binding`, `Diagnostic`, `ExactNumber`, `ValidationFailure` and `Violation`, in its `runtime` module and re-exports it at the crate root with `pub use runtime::*`.
+A contract declaration of the same name takes precedence over that glob re-export, so `<prefix>_types::Violation` is the contract's declaration and `<prefix>_types::runtime::Violation` the codec's.
+Generated code names the standard library through `::std` paths, so a contract declaration may take any name except `runtime`, `Self`, `Some`, `None`, `Ok` and `Err`.
+The provider and client crates re-export the transport crate as before; a contract declaration named like a transport type, such as `Instant` or `CommunicationFailure`, is reached through `<prefix>_types`.
 The manifests carry the lints of the architecture standard and require Rust 1.94.0 or a newer compatible compiler.
 The supported floor follows the pinned native acceptance toolchain, not the edition floor, which does not establish compiler support.
 The minimum-version proof is the existing native Rust collection run once with `RUST_CONTRACT_EXACT_MINIMUM=1`, which fails unless rustc and Cargo are exactly 1.94.0.
@@ -297,6 +337,36 @@ The emitter reports each of these at the declaration and generates nothing.
 
 A top-level bytes request body is sent as raw bytes.
 To send bytes as JSON, put a bytes field inside an object body, such as `model Upload { data: bytes; }`; the body is JSON and the field uses its declared wire encoding.
+
+`@@httpMultipart(op)` sends the remaining parameters of a `"*"` body as multipart/form-data, one part per parameter named by its wire name.
+A `@filePart` model is a file part, with `contentType` as the part's Content-Type, `filename` as its Content-Disposition filename, and `contents` as its bytes; a part without a Content-Type is `text/plain`.
+An array of `@filePart` models is one part per element under the same name, so zero files are the empty array.
+A scalar, literal, or enum parameter is a `text/plain` part spelled like a query value, and any other parameter is an `application/json` part.
+The provider ignores a part that no parameter names, and rejects a duplicated single part or a malformed form at the form's position.
+`@@httpMultipart(op, #{ pages: 20000000, note: 64000 })` limits the body of each named part to that many bytes; for a repeated part the limit applies to each element, and `@maxItems` on the array limits their number.
+The generated provider in every language rejects a larger part as invalid input with the rule `maxBytes` at the part's position, such as `/note` or `/pages/1`, before the handler runs.
+The whole form is still read and written in memory like every other request body; the host's transport bounds the request size.
+The IPC binding of the same operation carries the parameters as JSON, with a file part's `contents` in base64.
+A multipart operation is reported when its body selector is not `"*"`, when it declares `@@httpMultipart` twice, when a part name contains a quote, backslash, or control character, when a text or file part is nullable, when a repeated file part is optional or nullable, and when a `@filePart` model has another shape.
+A part limit is reported when it names no part (`unknown-part-limit`) or is not a positive integer (`invalid-part-limit`).
+
+An outcome whose whole payload is `ContractGenerator.StreamedFile` is a binary file streamed as the response body instead of being held in memory:
+
+```typespec
+@outcomes union Downloaded { file: StreamedFile, missing: void }
+op download(id: string): Downloaded;
+@@publish(download, #["http"]);
+@@httpBinding(download, "GET", "/records/{id}/download");
+@@httpParameter(download, "id", "path", "id");
+@@httpResult(download, "file", 200, "application/*");
+@@httpResult(download, "missing", 204);
+```
+
+The handler returns the file's Content-Type, an optional filename and its contents as a stream: `{ contentType, filename?, contents: ReadableStream<Uint8Array> }` in TypeScript and `StreamedFile(ContentType, FileName, Contents)` with a `Stream` in C#.
+The provider sends the contents as they are read, with Content-Disposition `attachment` carrying the filename as `filename*` in UTF-8, preceded by a quoted `filename` when the name is printable ASCII without a quote or backslash.
+The client returns the file as soon as the headers arrive, without reading the body; the caller reads `contents` once, and the filename is recovered from `filename*` before `filename`.
+The result's media type may be a range such as `image/*` or `*/*`, and a Content-Type outside it is a contract defect on both sides.
+`StreamedFile` is reported elsewhere than as the whole payload of an outcome (`misplaced-streamed-file`), on an operation with an IPC binding (`unsupported-ipc-file`), with a Content-Type or Content-Disposition selector (`file-header-selector`), and by the Rust target, which has no stream representation for it; a media range on a non-file result is reported as `media-range-result`.
 
 A nested number beyond the binary64 range inside `@providerDefault`, as in `#{n: 9007199254740993}`, stops the TypeSpec 1.17 compiler before the emitter runs.
 
@@ -364,11 +434,13 @@ That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a clai
 ## Verification
 
 From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop`. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
+Acceptance judges the commit to send, HEAD, and never the working tree's uncommitted changes: the entry checks HEAD out into a dedicated worktree under `.devenv/state/accept/` and runs there, so editing may continue during the run.
 For a release, `npm run verify:summary` runs the same task graph on the release commit and then writes the tag summary, so it is that commit's acceptance; do not run `verify:push` on it first.
 `verify:push` checks build, types, format and lint, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
 While working, run the checks that the change touches; `npm run verify` runs every acceptance task except the per-language acceptance.
-The checks are tasks of an Nx task graph. Its content cache reuses results for the same inputs, so acceptance after `npm run verify` reruns only what changed; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
-Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; refresh this point-in-time audit with `npm run audit:native` before release verification.
+The checks are tasks of an Nx task graph. The acceptance worktree keeps its own content cache, so an acceptance reruns only what changed since the previous one there; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
+Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; the acceptance worktree prepares and audits again when the preparation inputs change, and `npm run verify:summary` refreshes this point-in-time audit before release verification.
+`npm run audit:registry` checks online, independently of any change, that every version a consumer resolves is still offered: the exact crate pins of the generated `Cargo.toml` files, the npm runtime packages of the generated TypeScript at the versions above, and the NuGet closure of the C# source dependencies recorded by the last audit. A yanked, deprecated, unpublished, unlisted or missing version fails it, and so does a registry that cannot be reached. Acceptance does not include it; the maintainer's workstation runs it daily, and `npm run verify:summary` runs it before release verification.
 `npm test` rebuilds and runs every test collection through its size runner without reusing cached results; use it when a cache key is suspected to miss an input, not as acceptance.
 There is no separate `verify:full` alias for the same suite.
 [CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, the task graph and the inputs of its cache, and resource limits.

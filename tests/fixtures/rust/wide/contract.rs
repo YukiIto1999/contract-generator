@@ -33,6 +33,15 @@ impl provider::Handler for Adapter {
         }
     }
 
+    async fn form(&self, input: types::FormInput, token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::FormSuccess, HandlerFailure<types::FormRejection>> {
+        record("form", types::encode_form_input(&input, Binding::Http));
+        let (outcome, _) = configured(&self.reply, "form", token).await.ok_or(HandlerFailure::Cancelled)?;
+        match outcome.as_str() {
+            "Filed" => Ok(types::FormSuccess::Filed),
+            _ => panic!("configured outcome is undeclared"),
+        }
+    }
+
     async fn batch(&self, input: types::BatchAccepted, token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::BatchSuccess, HandlerFailure<types::BatchRejection>> {
         record("batch", format!("{{\"cursor\":{},\"mode\":{},\"note\":{},\"rows\":{}}}", json!(input.cursor()), types::encode_mode(input.mode(), Binding::Ipc), json!(input.note()), types::encode_page_rows(input.rows(), Binding::Ipc)));
         let (outcome, body) = configured(&self.reply, "batch", token).await.ok_or(HandlerFailure::Cancelled)?;
@@ -42,6 +51,21 @@ impl provider::Handler for Adapter {
             "Refused" => Err(HandlerFailure::Rejected(types::BatchRejection::Refused(fixture(types::decode_batch_refused(&body, Binding::Ipc))))),
             _ => panic!("configured outcome is undeclared"),
         }
+    }
+
+    async fn fetch_run(&self, input: types::FetchRunInput, _token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::FetchRunSuccess, HandlerFailure<types::FetchRunRejection>> {
+        record("fetchRun", types::encode_fetch_run_input(&input, Binding::Ipc));
+        Ok(types::FetchRunSuccess::Viewed)
+    }
+
+    async fn summary(&self, input: types::SummaryInput, _token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::SummarySuccess, HandlerFailure<types::SummaryRejection>> {
+        record("summary", types::encode_summary_input(&input, Binding::Ipc));
+        Ok(types::SummarySuccess::Viewed)
+    }
+
+    async fn scope_view(&self, input: types::ScopeViewInput, _token: &CancellationToken, _deadline: Option<Instant>) -> Result<types::ScopeViewSuccess, HandlerFailure<types::ScopeViewRejection>> {
+        record("scopeView", types::encode_scope_view_input(&input, Binding::Ipc));
+        Ok(types::ScopeViewSuccess::Viewed)
     }
 }
 
@@ -60,6 +84,13 @@ fn observe_store(result: Result<Accepted<types::StoreSuccess>, OperationFailure<
     observe!(result,
         Ok(Accepted { value: types::StoreSuccess::Stored, diagnostics }) => ("success", "Stored", "null".to_owned(), true, diagnostics),
         Err(OperationFailure::Rejected(Accepted { value: types::StoreRejection::Conflict(v), diagnostics })) => ("rejected", "Conflict", types::encode_store_conflict(&v, Binding::Ipc), false, diagnostics),
+    )
+}
+
+/// Protocol observation of a form result
+fn observe_form(result: Result<Accepted<types::FormSuccess>, OperationFailure<types::FormRejection>>) -> String {
+    observe!(result,
+        Ok(Accepted { value: types::FormSuccess::Filed, diagnostics }) => ("success", "Filed", "null".to_owned(), true, diagnostics),
     )
 }
 
@@ -90,6 +121,14 @@ pub async fn run(call: &Call) -> String {
                 Kind::Http => observe_store(client::store_http(call.http.as_ref().expect("HTTP transport"), input, token, deadline).await),
                 Kind::Ipc => observe_store(client::store_ipc(call.ipc.as_ref().expect("IPC transport"), input, token, deadline).await),
                 Kind::Direct => observe_store(provider::store_direct(&Adapter { reply: call.reply.clone() }, input, token, deadline).await),
+            }
+        }
+        "form" => {
+            let input = match types::decode_form_input(&call.parameters, call.wire()) { Ok(accepted) => accepted.value, Err(error) => return invalid(error) };
+            match call.kind {
+                Kind::Http => observe_form(client::form_http(call.http.as_ref().expect("HTTP transport"), input, token, deadline).await),
+                Kind::Ipc => panic!("form is published only over HTTP"),
+                Kind::Direct => observe_form(provider::form_direct(&Adapter { reply: call.reply.clone() }, input, token, deadline).await),
             }
         }
         "batch" => {

@@ -2,6 +2,36 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.0 - 2026-12-15
+
+### Added
+
+- `@generic` on a model template additionally exports the template as one read-only TypeScript generic type, such as `Page<T>`, that every generated instance is assignable to. C# and Rust output is unchanged.
+- `npm run audit:registry` checks, independently of any change, that every version consumers resolve is still offered: the exact crate pins of generated Rust, the npm runtime packages of generated TypeScript, and the audited NuGet closure of the C# source dependencies. Yanked, deprecated, unpublished, unlisted and missing versions fail it, as does an unreachable registry. The maintainer's workstation runs it daily, and `npm run verify:summary` runs it before release verification, so a pin withdrawn after it was chosen, as `serde` 1.0.229 was, no longer goes unnoticed until a consumer fails to resolve it.
+- `@@httpMultipart(op)` sends the remaining parameters of a `"*"` HTTP body as multipart/form-data in TypeScript, C# and Rust, one part per parameter, and `@filePart` marks a model of `contentType`, optional `filename` and base64 `contents` as a file part; an array of such models is a repeated part. The generated provider reads forms that browsers send, and the generated client writes forms that standard readers recover. The OpenAPI projection describes the body as `multipart/form-data`.
+- `@@httpMultipart(op, #{ part: maxBytes })` limits the body of each part, or of each element of a repeated part, and the generated providers in TypeScript, C# and Rust reject a larger part as invalid input with the rule `maxBytes` at its position before the handler runs.
+- An outcome whose whole payload is `ContractGenerator.StreamedFile` streams a binary file as the HTTP response body in TypeScript and C#: the handler returns a Content-Type within the result's media range, such as `image/*`, an optional filename and a stream; the provider sends the filename in Content-Disposition, and the client returns the file before reading its body. Rust and IPC bindings report it at generation. The OpenAPI projection describes the result as binary.
+- `@friendlyName` names a template instance in every language, as in `@friendlyName("{name}Page", T)` giving `ItemPage` for `Page<Item>`, instead of the joined name `PageItem`.
+- `@constant` on a model that extends a base model publishes it as one named value of the base model instead of a type: an exported `const` in TypeScript, a field of the static class `ContractConstants` in C#, and an associated function of the base type in Rust. Its properties are literals, enum members or tuples of them, completed by the base model's reader.
+- Every enum lists its members in declaration order: `members` in TypeScript, `Members` in C#, and `MEMBERS` in Rust.
+- A placeholder route and a literal route of the same shape, such as `GET /runs/{id}` with a UUID `id` and `GET /runs/summary`, are accepted when the placeholder's UUID format, pattern, length or integer type provably rejects the literal. They were rejected as `ambiguous-http-route` regardless of the placeholder's type. An unconstrained string placeholder still collides with any literal. Generated providers in every language now try a literal segment before a placeholder at the first position where two routes differ, instead of following the operation name order, so the literal route serves its own path.
+- `@friendlyName` on a discriminated union variant names its case in every language while the wire tag stays the same, so `@friendlyName("Literal")` on the `value` variant of `MatchPolicy` gives the C# case `MatchPolicy.Literal`, the Rust variant `MatchPolicyCase::Literal` and the TypeScript type `MatchPolicyLiteralVariant`. The emitter reports a case that conflicts with a generated member at the variant and suggests this decorator.
+
+### Fixed
+
+- `package.json` and `package-lock.json` declare the latest released version, 0.1.1, instead of 0.1.0. A consumer installing the `v0.1.1` tag still records 0.1.0, because the tag is not moved.
+- Generated Rust manifests pin `serde` 1.0.230 instead of 1.0.229, which crates.io yanked; Cargo refused to resolve generated crates under the earlier exact pin. Consumers regenerate and update their `Cargo.lock`.
+
+### Changed
+
+- Breaking: a contract declaration keeps its name in every language even when the generated support code uses the same name, such as `Violation`, `Accepted`, `Result`, `State` or `Handler`, which the emitter used to reject or rename.
+- Breaking for C#: the support types `Accepted<T>`, `Violation`, `UnknownProperty`, `ContractFailure`, `Presence<T>`, `ExactDecimal` and `CommunicationFailure` move from `<Namespace>` to `<Namespace>.Runtime`; add `using <Namespace>.Runtime;` where a consumer names them. The generated projects disable `ImplicitUsings` and qualify every framework name, so only `Runtime`, `Provider` and `Client` remain reserved declaration names.
+- Breaking for Rust: the types crate keeps `Accepted`, `Binding`, `Diagnostic`, `ExactNumber`, `ValidationFailure` and `Violation` in its `runtime` module and re-exports them at the crate root with `pub use runtime::*`. A contract declaration of the same name takes precedence at the crate root, where the codec type stays reachable as `<prefix>_types::runtime::<Name>`. Only `runtime`, `Self`, `Some`, `None`, `Ok` and `Err` remain reserved declaration names.
+- Breaking for TypeScript: a contract declaration named like a support declaration of `contract.ts` is exported under its own name instead of `$`-prefixed, and the support declaration is exported `$`-prefixed instead, as `$Violation` and `$Accepted<T>`.
+- The whole-run ceiling of `verify:push`, `verify:summary` and `npm test` is 3600 seconds instead of 1200, so an acceptance that shares the CPU with other builds and tests is no longer stopped partway; the ceiling still stops a run that does not end.
+- `verify:push` and `verify:summary` accept the commit to send, HEAD, in a dedicated worktree under `.devenv/state/accept/` instead of the working tree, so uncommitted changes never enter an acceptance and editing may continue while it runs. That worktree installs npm dependencies and prepares and audits the native sources when their inputs change, keeps its own Nx cache, and shares the working tree's Rust target. `verify:summary` audits the native packages online again and writes the tag text to that worktree's `work/verification/release-summary.txt`.
+- The generated C# projects are built and tested against TypeModeling `v0.5.0` and EffectSystem `v0.6.0`, which the development shell pins and the README names, instead of TypeModeling `v0.4.0` and EffectSystem `v0.4.0`. The generated code is unchanged.
+
 ## 0.1.1 - 2026-12-09
 
 ### Fixed

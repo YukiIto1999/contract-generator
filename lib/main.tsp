@@ -11,6 +11,18 @@ namespace ContractGenerator;
 extern dec distinct(target: Scalar);
 
 /**
+ * Model template additionally published as one generic type in targets with structural generics (TypeScript), while every instance stays its own named declaration
+ * @param target Model template whose fields are template parameters, named declarations, arrays of them or unions of one with null
+ */
+extern dec generic(target: Model);
+
+/**
+ * Model published as one named value of the model it extends rather than as a type, in every target
+ * @param target Model extending its value's type whose properties are literals, enum members or tuples of them
+ */
+extern dec constant(target: Model);
+
+/**
  * Named operation result paths rather than a payload union
  * @param target Named exhaustive operation result union
  */
@@ -38,6 +50,22 @@ extern dec publish(target: Operation, bindings: valueof ("http" | "ipc")[]);
  */
 extern dec httpBinding(target: Operation, method: valueof string, path: valueof string, body?: valueof string);
 
+/**
+ * multipart/form-data request body of the remaining parameters, one part per parameter named by its wire name: a @filePart model is a file part and an array of them is one file part per element, a primitive value is a text/plain part spelled like a nonbody parameter, and any other value is an application/json part
+ * @param target Operation whose @httpBinding body selector is *
+ * @param limits Part wire name mapped to the largest accepted part body in bytes, checked per element of a repeated file part; the provider rejects a larger part at its position with the maxBytes rule
+ */
+extern dec httpMultipart(target: Operation, limits?: valueof Record<int32>);
+/**
+ * File part of a multipart/form-data request body: the part Content-Type is contentType, its Content-Disposition filename is filename and its body is contents
+ * @param target Model with exactly a required string contentType, an optional or required string filename and a required base64-encoded bytes contents
+ */
+extern dec filePart(target: Model);
+
+/**
+ * Binary file result of an HTTP outcome whose body is streamed rather than held in memory: the response Content-Type is contentType, which lies in the media range of the result, its Content-Disposition is attachment with filename when present, and its body is contents. Only the whole payload of an outcome of an operation without an IPC binding may be a StreamedFile, and each target gives contents its own stream type
+ */
+model StreamedFile {}
 /**
  * Nonbody scalar parameter placement
  * @param target Operation owning the input parameter

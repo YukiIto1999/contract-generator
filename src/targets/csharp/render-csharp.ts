@@ -7,10 +7,12 @@ import type {
 } from "../../model/contract-model.js";
 import { renderAcceptance } from "./acceptance.js";
 import { renderClient } from "./client-unit.js";
+import { wireConstant } from "./constants.js";
 import { CSharpContext } from "./context.js";
+import { doc } from "./docs.js";
 import { collectIssues } from "./issues.js";
-import { lines, name } from "./naming.js";
-import { renderOperationTypes } from "./outcomes.js";
+import { lines, name, quote } from "./naming.js";
+import { communicationFailure, renderOperationTypes, streamedFile } from "./outcomes.js";
 import { renderPatterns } from "./patterns.js";
 import { analysisConfig, analysisProps, effectAnalysisProps, project } from "./project-files.js";
 import { acceptanceNodes } from "./provider-default-plan.js";
@@ -18,9 +20,11 @@ import { renderProviderDefaults } from "./provider-defaults.js";
 import { renderProvider } from "./provider-unit.js";
 import { renderType } from "./render-type.js";
 import { runtime } from "./runtime.js";
+import { runtimeAlias, runtimeNamespace } from "./reserved-names.js";
+import { readUse } from "./use-codec.js";
 
-/** Namespaces that every generated source file imports */
-const baseUsings = [
+/** Namespaces that the runtime namespace imports for its fixed support source */
+const runtimeUsings = [
   "System",
   "System.Collections.Generic",
   "System.Collections.Immutable",
@@ -34,33 +38,100 @@ const baseUsings = [
   "TypeModeling.Domain",
 ];
 
+/** Classes whose extension members generated code calls; a static import brings no type name into scope */
+const extensionClasses = [
+  "System.Linq.Enumerable",
+  "System.MemoryExtensions",
+  "System.Collections.Immutable.ImmutableArray",
+  "System.Collections.Generic.CollectionExtensions",
+  "TypeModeling.Domain.ResultAccumulation",
+  "TypeModeling.Domain.ResultFailureHandling",
+  "TypeModeling.Domain.ResultMapping",
+  "TypeModeling.Domain.ResultSequencing",
+];
+
+/** Effect extension classes that the provider and client units call */
+const effectExtensionClasses = [
+  "EffectSystem.Domain.EffectFailureHandling",
+  "EffectSystem.Domain.EffectMapping",
+  "EffectSystem.Domain.EffectProvision",
+  "EffectSystem.Domain.EffectSequencing",
+];
+
 /** Header of one generated source file
- * @param extraUsings - Namespaces beyond the shared ones
- * @returns Nullable context and using directives
+ *
+ * Generated code names every type through `global::` or the `ContractRuntime::` alias, so a contract declaration of any name hides nothing it uses.
+ * Only extension members come from static imports, which bring no type name into scope.
+ * @param namespace - Escaped root namespace
+ * @param extensions - Classes whose extension members the file calls
+ * @returns Nullable context, runtime alias and static imports
  */
-function header(extraUsings: readonly string[] = []): string {
+function header(namespace: string, extensions: readonly string[]): string {
   return lines(
     "#nullable enable",
-    ...[...baseUsings, ...extraUsings].map((namespace) => `using ${namespace};`),
+    `using ${runtimeAlias} = global::${namespace}.${runtimeNamespace};`,
+    ...extensions.map((owner) => `using static global::${owner};`),
   );
 }
 
-/** Pure types unit with the runtime, every declaration and provider acceptance
+/** Values of the `@constant` models, completed by the readers of the models they extend
+ * @param c - Target context
+ * @returns Static class, or nothing when the contract declares no constant
+ */
+function renderConstants(c: CSharpContext): string {
+  const constants = c.model.constants ?? [];
+  if (constants.length === 0) return "";
+  return lines(
+    doc("Values of the contract's @constant models"),
+    "public static class ContractConstants {",
+    ...constants.map((constant) => {
+      const t = c.use(constant.type);
+      const json = quote(wireConstant(c, constant.type, constant.value));
+      return lines(
+        doc(constant.description || `Contract constant of ${c.node(constant.type.id).name}`),
+        `public static readonly ${t} ${name(constant.name)} = ${runtimeAlias}::Wire.Constant<${t}>(${json}, (element, c, path, binding, encoding) => ${readUse(c, constant.type, "element", "path")});`,
+      );
+    }),
+    "}",
+  );
+}
+
+/** Runtime unit: fixed support, pattern matchers, provider defaults and the communication failure
+ *
+ * The runtime has a namespace of its own, so a contract declaration may take any of its names.
+ * Its imports sit inside that namespace and are found before the contract declarations of the enclosing namespace.
  * @param c - Target context
  * @param namespace - Escaped root namespace
- * @returns Source of the types assembly
+ * @returns Source of the runtime part of the types assembly
+ */
+function runtimeSource(c: CSharpContext, namespace: string): string {
+  return lines(
+    header(namespace, []),
+    `namespace ${namespace}.${runtimeNamespace};`,
+    ...runtimeUsings.map((imported) => `using global::${imported};`),
+    runtime,
+    renderPatterns(c),
+    renderProviderDefaults(c, acceptanceNodes(c)),
+    communicationFailure,
+    c.model.operations.some((operation) => operation.outcomes.some((outcome) => outcome.file)) &&
+      streamedFile,
+  );
+}
+
+/** Pure types unit with every declaration and provider acceptance
+ * @param c - Target context
+ * @param namespace - Escaped root namespace
+ * @returns Source of the contract declarations of the types assembly
  */
 function typesSource(c: CSharpContext, namespace: string): string {
   const needs = acceptanceNodes(c);
   return lines(
-    header(),
+    header(namespace, extensionClasses),
     `namespace ${namespace};`,
-    runtime,
-    renderPatterns(c),
     ...c.model.types.map((node) => renderType(c, node, needs)),
-    renderProviderDefaults(c, needs),
     renderAcceptance(c, needs),
     renderOperationTypes(c),
+    renderConstants(c),
   );
 }
 
@@ -72,13 +143,7 @@ function typesSource(c: CSharpContext, namespace: string): string {
  */
 function unitSource(namespace: string, unit: "Provider" | "Client", body: string): string {
   return lines(
-    header([
-      "System.Net.Http",
-      "System.Threading",
-      "System.Threading.Tasks",
-      "EffectSystem.Domain",
-      namespace,
-    ]),
+    header(namespace, [...extensionClasses, ...effectExtensionClasses]),
     `namespace ${namespace}.${unit};`,
     body,
   );
@@ -102,6 +167,7 @@ export function renderCSharp(
     { path: "csharp/Contract.Analysis.globalconfig", content: analysisConfig() },
     { path: "csharp/Contract.EffectAnalysis.props", content: effectAnalysisProps() },
     { path: "csharp/types/Contract.Types.csproj", content: project("Types") },
+    { path: "csharp/types/ContractRuntime.cs", content: runtimeSource(c, namespace) + "\n" },
     { path: "csharp/types/ContractTypes.cs", content: typesSource(c, namespace) + "\n" },
     { path: "csharp/provider/Contract.Provider.csproj", content: project("Provider") },
     {

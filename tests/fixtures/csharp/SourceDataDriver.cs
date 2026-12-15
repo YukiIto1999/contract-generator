@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using SourceData;
+using SourceData.Runtime;
 using TypeModeling.Domain;
 
 /// <summary>JSON-lines observations of the generated public boundaries of the source-data contract</summary>

@@ -11,7 +11,7 @@ export const checkSupport: readonly Support[] = [
 /// - maximum: optional inclusive maximum
 /// - path: member pointer
 /// - state: boundary-local sink
-fn check_text(value: &str, minimum: Option<usize>, maximum: Option<usize>, path: _Path, state: &mut State) {
+pub(crate) fn check_text(value: &str, minimum: Option<usize>, maximum: Option<usize>, path: _Path, state: &mut _State) {
     let length = value.chars().count();
     if minimum.is_some_and(|minimum| length < minimum) { state.reject(path, "minLength"); }
     if maximum.is_some_and(|maximum| length > maximum) { state.reject(path, "maxLength"); }
@@ -27,7 +27,7 @@ fn check_text(value: &str, minimum: Option<usize>, maximum: Option<usize>, path:
 /// - maximum: optional inclusive maximum
 /// - path: member pointer
 /// - state: boundary-local sink
-fn check_items(length: usize, minimum: Option<usize>, maximum: Option<usize>, path: _Path, state: &mut State) {
+pub(crate) fn check_items(length: usize, minimum: Option<usize>, maximum: Option<usize>, path: _Path, state: &mut _State) {
     if minimum.is_some_and(|minimum| length < minimum) { state.reject(path, "minItems"); }
     if maximum.is_some_and(|maximum| length > maximum) { state.reject(path, "maxItems"); }
 }
@@ -55,12 +55,12 @@ macro_rules! pattern {
   ),
   support(
     "base64_engine",
-    String.raw`use base64::Engine as _;
+    String.raw`pub(crate) use base64::Engine as _;
 /// Binding-local binary representation
 ///
 /// - encoding: normalized encoding name
 /// - Return: adopted base64 alphabet
-fn base64_engine(encoding: &str) -> &'static base64::engine::general_purpose::GeneralPurpose {
+pub(crate) fn base64_engine(encoding: &str) -> &'static base64::engine::general_purpose::GeneralPurpose {
     if encoding == "base64url" { &base64::engine::general_purpose::URL_SAFE_NO_PAD } else { &base64::engine::general_purpose::STANDARD }
 }
 `,

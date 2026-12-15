@@ -29,8 +29,8 @@ function defaultDeclaration(c: CSharpContext, node: ObjectType, plan: FieldPlan)
   const json = quote(wireConstant(c, field.type, field.default!));
   return lines(
     doc(`Unexpanded provider default of the ${field.wireName} member of ${node.name}`),
-    `private static readonly Lazy<${use}> ${defaultField(node, plan)} = new(() =>`,
-    `Build<${use}>(${json}, (element, c, path, binding, encoding) => {`,
+    `private static readonly global::System.Lazy<${use}> ${defaultField(node, plan)} = new(() =>`,
+    `ContractRuntime::Wire.Constant<${use}>(${json}, (element, c, path, binding, encoding) => {`,
     `var value = ${readUse(c, field.type, "element", "path")};`,
     verify,
     "return value;",
@@ -81,7 +81,7 @@ function applyNode(c: CSharpContext, needs: ReadonlySet<string>, node: ContractT
       ["work", "Private traversal state"],
       ["complete", "Typed completion receiving the changed flag"],
     ]),
-    `private static void ${scheduleMethod(c, node.id)}(${t} value, Traversal work, Action<${t}, bool> complete) {`,
+    `private static void ${scheduleMethod(c, node.id)}(${t} value, Traversal work, global::System.Action<${t}, bool> complete) {`,
     settledLookup(c, node.id),
     node.kind === "object"
       ? applyObject(c, needs, node)
@@ -109,26 +109,6 @@ export function renderProviderDefaults(c: CSharpContext, needs: ReadonlySet<stri
   return lines(
     doc("Provider-only default application that clients and plain codecs never perform"),
     "internal static class ProviderDefaults {",
-    doc(
-      "Default construction from its exact constant",
-      [
-        ["json", "HTTP-encoded constant accepted by the profile"],
-        ["read", "Generated reader of the member"],
-      ],
-      "Completed default",
-      {
-        typeParams: [["T", "Member representation"]],
-        throws: [
-          ["InvalidOperationException", "A generated default that its own contract rejects"],
-        ],
-      },
-    ),
-    "private static T Build<T>(string json, Func<JsonElement, ReadContext, Wire.Path, string, string?, T> read) {",
-    "using var document = Wire.Parse(json);",
-    "var context = new ReadContext();",
-    `var value = read(document.RootElement, context, "", "http", null);`,
-    `return context.IsValid ? value : throw new InvalidOperationException("Invalid generated provider default");`,
-    "}",
     renderTraversal(c, nodes),
     renderSettlement(nodes, needs),
     ...nodes.map((node) =>

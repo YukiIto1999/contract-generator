@@ -26,7 +26,7 @@ const integerRange: Readonly<Record<string, readonly [bigint, bigint]>> = {
  */
 function exactNumber(constant: Constant): string | undefined {
   return constant.kind === "number" && jsonNumber(constant.text)
-    ? `ExactNumber(${quote(constant.text)}.into())`
+    ? `runtime::ExactNumber(${quote(constant.text)}.into())`
     : undefined;
 }
 

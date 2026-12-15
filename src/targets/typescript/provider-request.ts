@@ -73,7 +73,7 @@ export function placedMembers(input: ObjectType, http: HttpBinding): readonly st
  * @param field - Input field of the parameter
  * @returns Whether the wire value is the text itself
  */
-function isTextual(types: Types, field: Field): boolean {
+export function isTextual(types: Types, field: Field): boolean {
   const type = types.get(field.type.id)!;
   switch (type.kind) {
     case "scalar": {
@@ -148,7 +148,36 @@ function bodyReading(types: Types, input: ObjectType, http: HttpBinding): Source
         "return Ok(parameters);",
       ];
     }
+    case "multipart":
+      return formReading(types, input, body.parts, media);
   }
+}
+
+/**
+ * multipart/form-data body reading of one operation
+ * @param types - Declarations by stable identity
+ * @param input - Operation parameter object
+ * @param formParts - Parts of the form body
+ * @param media - Quoted request media type essence
+ * @returns Statements producing the wire parameter object from the form
+ */
+function formReading(
+  types: Types,
+  input: ObjectType,
+  formParts: Extract<HttpBinding["body"], { kind: "multipart" }>["parts"],
+  media: string,
+): SourcePart {
+  const readings = formParts.map((part) => {
+    const field = fieldOf(input, part.parameter);
+    const kind = part.kind === "text" ? (isTextual(types, field) ? "text" : "token") : part.kind;
+    const limit = part.maxBytes === undefined ? "" : `, ${part.maxBytes}`;
+    return `${quote(field.wireName)}: [${quote(kind)}, ${part.repeated}${limit}]`;
+  });
+  return [
+    `const bytes = await requestBytes(parts, request, context, ${media});`,
+    "if (bytes.isErr()) return bytes;",
+    `return readForm(request.headers.get("content-type"), bytes.value, { ${readings.join(", ")} });`,
+  ];
 }
 
 /**

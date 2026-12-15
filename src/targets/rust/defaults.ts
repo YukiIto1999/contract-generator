@@ -20,7 +20,7 @@ type DefaultTask =
  * @param constant - Exact finite default value
  * @returns Rust statement expression or undefined for an unbuildable default
  */
-function buildUse(ctx: RustContext, use: TypeUse, constant: Constant): string | undefined {
+export function buildUse(ctx: RustContext, use: TypeUse, constant: Constant): string | undefined {
   const pending: DefaultTask[] = [{ kind: "visit", use, constant, slot: 0 }];
   const active = new Map<Constant, Set<string>>();
   const statements: string[] = [];

@@ -38,11 +38,14 @@ function patterned(id: string, pattern: string): ScalarType {
 /**
  * Source of the generated types assembly
  * @param model - Contract that renders
- * @returns Content of `ContractTypes.cs`
+ * @returns Content of every source file of the types assembly
  */
 function typesSource(model: ContractModel): string {
-  const files = renderCSharp(model, options).unwrap();
-  return files.find((file) => file.path === "csharp/types/ContractTypes.cs")!.content;
+  return renderCSharp(model, options)
+    .unwrap()
+    .filter((file) => file.path.startsWith("csharp/types/") && file.path.endsWith(".cs"))
+    .map((file) => file.content)
+    .join("");
 }
 
 test("an ECMAScript pattern outside the common profile is rejected at its declaration with the original position", () => {
@@ -53,15 +56,17 @@ test("an ECMAScript pattern outside the common profile is rejected at its declar
 test("an admitted pattern becomes a linear-time matcher that the text check receives", () => {
   const source = typesSource(modelOf([patterned("Code", "^[a-z]+$")]));
   expect(source).toContain(
-    String.raw`internal static readonly Regex DeclaredPattern0 = new("\\A(?:[\\u0061-\\u007A])+\\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);`,
+    String.raw`internal static readonly global::System.Text.RegularExpressions.Regex DeclaredPattern0 = new("\\A(?:[\\u0061-\\u007A])+\\z", global::System.Text.RegularExpressions.RegexOptions.CultureInvariant | global::System.Text.RegularExpressions.RegexOptions.NonBacktracking);`,
   );
-  expect(source).toContain("Wire.Text(value, null, null, false, Wire.DeclaredPattern0, c, path);");
+  expect(source).toContain(
+    "ContractRuntime::Wire.Text(value, null, null, false, ContractRuntime::Wire.DeclaredPattern0, c, path);",
+  );
 });
 
 test("a contract without a pattern generates no matcher and passes none to the text check", () => {
   const source = typesSource(modelOf([scalarOf("Plain", "string")]));
   expect(source).not.toContain("DeclaredPattern");
-  expect(source).toContain("Wire.Text(value, null, null, false, null, c, path);");
+  expect(source).toContain("ContractRuntime::Wire.Text(value, null, null, false, null, c, path);");
 });
 
 test("each distinct pattern has one matcher named by its source, never by declaration order", () => {
@@ -84,7 +89,9 @@ test("each distinct pattern has one matcher named by its source, never by declar
 test("a pattern at a use site reaches the text check of that position", () => {
   const code = field("code", { ...use("Plain"), constraints: { pattern: "^x$" } });
   const source = typesSource(modelOf([scalarOf("Plain", "string"), objectOf("Item", [code])]));
-  expect(source).toContain("Wire.Text(value!, null, null, false, Wire.DeclaredPattern0, c, path);");
+  expect(source).toContain(
+    "ContractRuntime::Wire.Text(value!, null, null, false, ContractRuntime::Wire.DeclaredPattern0, c, path);",
+  );
 });
 
 test("a pattern that the .NET engine cannot build is rejected at its declaration", () => {
@@ -135,6 +142,7 @@ test("an enumeration of several JSON kinds is emitted rather than rejected", () 
       { name: "one", value: { kind: "number", text: "1" } },
       { name: "yes", value: { kind: "boolean", value: true } },
     ],
+    listed: ["a", "one", "yes"],
     exported: true,
     description: "",
     origin,

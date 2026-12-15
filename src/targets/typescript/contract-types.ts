@@ -1,8 +1,8 @@
-import type { ContractType } from "../../model/contract-model.js";
+import type { ContractType, EnumType } from "../../model/contract-model.js";
 import { arrayParts, objectParts, unionParts } from "./contract-composites.js";
 import type { ContractContext } from "./contract-context.js";
 import { declarationSource } from "./contract-declarations.js";
-import { literalParts } from "./contract-literals.js";
+import { literalParts, literalValue } from "./contract-literals.js";
 import { scalarParts } from "./contract-scalars.js";
 import type { Declared, Parts } from "./contract-shapes.js";
 import { tsdoc } from "./source-text.js";
@@ -39,6 +39,24 @@ function partsOf(context: ContractContext, type: ContractType, declared: Declare
 }
 
 /**
+ * Codec of an enumeration extended with its members in declaration order
+ * @param type - Enumeration
+ * @param declared - Generated names
+ * @returns Exported codec statement
+ */
+function enumEntrypoint(type: EnumType, declared: Declared): string {
+  const values = type.listed.map((member) =>
+    literalValue(type.members.find((candidate) => candidate.name === member)!.value, type.name),
+  );
+  return [
+    tsdoc(
+      `Validated ${type.name} construction and codec without provider defaults, with every member in declaration order`,
+    ),
+    `export const ${type.name}: Codec<${type.name}> & { readonly members: readonly ${type.name}[] } = Object.freeze({ ...codec(${declared.reader}, ${declared.writer}), members: Object.freeze<${type.name}[]>([${values.join(", ")}]) });`,
+  ].join("\n");
+}
+
+/**
  * Complete generated text of one declaration
  * @param context - Generation state
  * @param type - Declaration
@@ -50,10 +68,13 @@ export function typeSource(context: ContractContext, type: ContractType): TypeSo
     reader: context.readers.get(type.id)!,
     writer: context.writers.get(type.id)!,
   };
-  const entrypoint = [
-    tsdoc(`Validated ${type.name} construction and codec without provider defaults`),
-    `export const ${type.name}: Codec<${type.name}> = codec(${declared.reader}, ${declared.writer});`,
-  ].join("\n");
+  const entrypoint =
+    type.kind === "enum"
+      ? enumEntrypoint(type, declared)
+      : [
+          tsdoc(`Validated ${type.name} construction and codec without provider defaults`),
+          `export const ${type.name}: Codec<${type.name}> = codec(${declared.reader}, ${declared.writer});`,
+        ].join("\n");
   return {
     declaration: declarationSource(context, type),
     ...partsOf(context, type, declared),

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using EffectSystem.Domain;
 using Sample;
+using Sample.Runtime;
 using Sample.Provider;
 using TypeModeling.Domain;
 

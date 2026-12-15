@@ -123,7 +123,7 @@ pub async fn ${plan.op}_http<H: Handler>(handler: &H, request: axum::http::Reque
     let (parts, body) = request.into_parts();
     ${requestHead(plan)}
     ${assembly(plan, operation)}
-    let accepted = decode_${plan.op}_http_request(${plan.binding.body.kind === "none" ? "None" : "has_body.then_some(bytes)"}, placements).map_err(ProviderFailure::InvalidInput)?;
+    let accepted = decode_${plan.op}_http_request(${plan.binding.body.kind === "multipart" ? "parts.headers.get(axum::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()), " : ""}${plan.binding.body.kind === "none" ? "None" : "has_body.then_some(bytes)"}, placements).map_err(ProviderFailure::InvalidInput)?;
     let outcome = handler.${plan.op}(accept_${plan.op}(accepted.value), token, deadline).await;
     let response = match outcome { ${responseArms(ctx, plan, operation)}
       Err(HandlerFailure::Cancelled) => return Err(ProviderFailure::Cancelled),

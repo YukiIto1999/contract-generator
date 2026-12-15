@@ -4,6 +4,7 @@ import {
   validateDecoratorUniqueOnNode,
   type DecoratorContext,
   type JSONSchemaType,
+  type Model,
   type ModelProperty,
   type Operation,
   type Scalar,
@@ -46,6 +47,25 @@ export const $lib = createTypeSpecLibrary({
 function $distinct(context: DecoratorContext, target: Scalar): void {
   validateDecoratorUniqueOnNode(context, target, $distinct);
   context.program.stateSet(stateKeys.distinct).add(target);
+}
+
+/**
+ * Generic shape publication of a model template
+ * @param context - Compiler decorator application
+ * @param target - Model template whose instances remain separate declarations
+ */
+function $generic(context: DecoratorContext, target: Model): void {
+  validateDecoratorUniqueOnNode(context, target, $generic);
+}
+
+/**
+ * Value declaration of the model a model extends
+ * @param context - Compiler decorator application
+ * @param target - Model whose properties fix one value of its base model
+ */
+function $constant(context: DecoratorContext, target: Model): void {
+  validateDecoratorUniqueOnNode(context, target, $constant);
+  context.program.stateSet(stateKeys.constant).add(target);
 }
 
 /**
@@ -100,6 +120,33 @@ function $httpBinding(
     value: { method, path, ...(body === undefined ? {} : { body }) },
     target: context.decoratorTarget,
   });
+}
+
+/**
+ * multipart/form-data request body declaration retained for whole-operation validation
+ * @param context - Compiler decorator application
+ * @param target - Operation whose remaining parameters become parts
+ * @param limits - Part wire name mapped to the largest accepted part body in bytes
+ */
+function $httpMultipart(
+  context: DecoratorContext,
+  target: Operation,
+  limits: Record<string, number> = {},
+): void {
+  operationMetadata(context.program, target).multipart.push({
+    value: limits,
+    target: context.decoratorTarget,
+  });
+}
+
+/**
+ * File part shape declaration
+ * @param context - Compiler decorator application
+ * @param target - Model carried as one multipart file part
+ */
+function $filePart(context: DecoratorContext, target: Model): void {
+  validateDecoratorUniqueOnNode(context, target, $filePart);
+  context.program.stateSet(stateKeys.filePart).add(target);
 }
 
 /**
@@ -210,10 +257,14 @@ function $providerDefault(context: DecoratorContext, target: ModelProperty): voi
 export const $decorators = {
   ContractGenerator: {
     distinct: $distinct,
+    generic: $generic,
+    constant: $constant,
     outcomes: $outcomes,
     preserveLexical: $preserveLexical,
     publish: $publish,
     httpBinding: $httpBinding,
+    httpMultipart: $httpMultipart,
+    filePart: $filePart,
     httpParameter: $httpParameter,
     httpResult: $httpResult,
     ipcBinding: $ipcBinding,

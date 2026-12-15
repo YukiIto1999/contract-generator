@@ -1,4 +1,5 @@
 import type { ContractType, ObjectType, ScalarType } from "../../model/contract-model.js";
+import type { GenericShape, GenericUse } from "../../model/generic-model.js";
 import { literalType } from "./contract-literals.js";
 import { preservesUnix, referenceType, type ContractContext } from "./contract-context.js";
 import { docText, indent, lines, quote, tsdoc } from "./source-text.js";
@@ -93,4 +94,49 @@ export function declarationSource(context: ContractContext, type: ContractType):
   const summary = docText(type.description, "Immutable public contract value");
   const doc = tsdoc(summary, preserved ? { remarks } : {});
   return lines(doc, `export type ${type.name} = ${shapeOf(context, type)};`);
+}
+
+/**
+ * Type expression of a generic shape field
+ * @param context - Generation state
+ * @param shape - Generic shape owning the parameters
+ * @param use - Field value written over the parameters
+ * @returns Type expression accepting the field of every instance
+ */
+function genericType(context: ContractContext, shape: GenericShape, use: GenericUse): string {
+  switch (use.kind) {
+    case "parameter":
+      return shape.parameters[use.index]!;
+    case "declaration":
+      return context.byId.get(use.id)!.name;
+    case "array":
+      return `ReadonlyArray<${genericType(context, shape, use.element)}>`;
+    case "nullable":
+      return `${genericType(context, shape, use.value)} | null`;
+  }
+}
+
+/**
+ * Documented generic type that every instance of a template is assignable to
+ * @param context - Generation state
+ * @param shape - Generic shape of a `@generic` template
+ * @returns Exported generic type alias without a declaration identity
+ */
+export function genericSource(context: ContractContext, shape: GenericShape): string {
+  const members = shape.fields.map((field) =>
+    lines(
+      `/** ${docText(field.description, "Contract field value")} */`,
+      `readonly ${quote(field.name)}${field.optional ? "?" : ""}: ${genericType(context, shape, field.type)};`,
+    ),
+  );
+  const summary = docText(
+    shape.description,
+    "Structural supertype of every instance of the template",
+  );
+  return lines(
+    tsdoc(summary),
+    `export type ${shape.name}<${shape.parameters.join(", ")}> = {`,
+    indent(lines(members)),
+    "};",
+  );
 }

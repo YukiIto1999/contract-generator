@@ -40,7 +40,7 @@ function plan(ctx: RustContext, type: ScalarType): ScalarPlan {
  * @returns Rust expression of the encoding name
  */
 function encodingChoice(type: ScalarType): string {
-  return `encoding.unwrap_or(match binding { Binding::Http => ${quote(type.encodings.http)}, Binding::Ipc => ${quote(type.encodings.ipc)} })`;
+  return `encoding.unwrap_or(match binding { runtime::Binding::Http => ${quote(type.encodings.http)}, runtime::Binding::Ipc => ${quote(type.encodings.ipc)} })`;
 }
 
 /** Constructor body validating owned storage through the shared base checks
@@ -50,8 +50,8 @@ function encodingChoice(type: ScalarType): string {
 function construct(p: ScalarPlan): string {
   const wrapped = p.role === undefined ? "value" : `${p.role}(value)`;
   return p.checks === ""
-    ? `State::default().finish(Some(${wrapped}))`
-    : `let mut state = State::default(); ${p.role === undefined ? "" : `let value = ${wrapped};`} _check_${p.id}(&value, 0, &mut state); state.finish(Some(value))`;
+    ? `_State::default().finish(Some(${wrapped}))`
+    : `let mut state = _State::default(); ${p.role === undefined ? "" : `let value = ${wrapped};`} _check_${p.id}(&value, 0, &mut state); state.finish(Some(value))`;
 }
 
 /** Public type and constructor of a scalar declaration
@@ -70,7 +70,7 @@ pub type ${type.name} = ${p.role ?? p.raw};
 /// - Return: validated scalar
 /// # Errors
 /// Normal scalar violations
-pub fn try_new_${p.id}(value: ${p.raw}) -> Result<Accepted<${type.name}>, ValidationFailure> { ${construct(p)} }`;
+pub fn try_new_${p.id}(value: ${p.raw}) -> ::std::result::Result<runtime::Accepted<${type.name}>, runtime::ValidationFailure> { ${construct(p)} }`;
   return `${head}
 #[derive(Debug, Clone, PartialEq)]
 pub struct ${type.name}(${p.raw});
@@ -81,7 +81,7 @@ impl ${type.name} {
 /// - Return: validated role value
 /// # Errors
 /// Normal scalar violations
-pub fn try_new(value: ${p.raw}) -> Result<Accepted<Self>, ValidationFailure> { ${construct(p)} }
+pub fn try_new(value: ${p.raw}) -> ::std::result::Result<runtime::Accepted<Self>, runtime::ValidationFailure> { ${construct(p)} }
 /// Borrowed immutable role storage
 ///
 /// - self: accepted role
@@ -112,7 +112,7 @@ function parseFunction(type: ScalarType, p: ScalarPlan, name: string): string {
 /// - path: diagnostic pointer
 /// - state: incomplete graph state
 /// - Return: storage candidate in its role
-fn ${name}${p.id}(json: &mut _Json, node: usize, ${aware ? "binding" : "_binding"}: Binding, ${aware ? "encoding" : "_encoding"}: Option<&str>, path: _Path, state: &mut State) -> Option<${type.name}> {
+fn ${name}${p.id}(json: &mut _Json, node: usize, ${aware ? "binding" : "_binding"}: runtime::Binding, ${aware ? "encoding" : "_encoding"}: ::std::option::Option<&str>, path: _Path, state: &mut _State) -> ::std::option::Option<${type.name}> {
     let value = json.take(node);
     ${aware ? `let encoding = ${encodingChoice(type)};` : ""}
     ${body}
@@ -132,7 +132,7 @@ function checkedFunctions(type: ScalarType, p: ScalarPlan): string {
 /// - value: storage candidate in its role
 /// - path: diagnostic pointer
 /// - state: incomplete graph state
-fn _check_${p.id}(value: &${type.name}, path: _Path, state: &mut State) {
+fn _check_${p.id}(value: &${type.name}, path: _Path, state: &mut _State) {
     ${p.checks}
 }
 /// Internal scalar decoding with validation
@@ -143,7 +143,7 @@ fn _check_${p.id}(value: &${type.name}, path: _Path, state: &mut State) {
 /// - path: diagnostic pointer
 /// - state: incomplete graph state
 /// - Return: validated candidate
-fn _decode_${p.id}(json: &mut _Json, node: usize, binding: Binding, encoding: Option<&str>, path: _Path, state: &mut State) -> Option<${type.name}> {
+fn _decode_${p.id}(json: &mut _Json, node: usize, binding: runtime::Binding, encoding: ::std::option::Option<&str>, path: _Path, state: &mut _State) -> ::std::option::Option<${type.name}> {
     let value = _parse_${p.id}(json, node, binding, encoding, path, state)?;
     _check_${p.id}(&value, path, state);
     Some(value)
@@ -164,7 +164,7 @@ function encodeFunction(type: ScalarType, p: ScalarPlan): string {
 /// - binding: wire selection
 /// - encoding: use-site override
 /// - writer: unpublished JSON event output
-fn _write_${p.id}(value: &${type.name}, ${aware ? "binding" : "_binding"}: Binding, ${aware ? "encoding" : "_encoding"}: Option<&str>, writer: &mut _JsonWriter) {
+fn _write_${p.id}(value: &${type.name}, ${aware ? "binding" : "_binding"}: runtime::Binding, ${aware ? "encoding" : "_encoding"}: ::std::option::Option<&str>, writer: &mut _JsonWriter) {
     ${aware ? `let encoding = ${encodingChoice(type)};` : ""}
     ${type.role === null ? "" : "let value = &value.0;"}
     ${p.codec.encode}

@@ -2,7 +2,7 @@ import type { Operation, Outcome } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
 import { doc } from "./docs.js";
 import type { CSharpContext } from "./context.js";
-import { isJsonMediaType, lines, name, pascal, quote } from "./naming.js";
+import { essenceOf, isJsonMediaType, lines, name, pascal, quote } from "./naming.js";
 import { opName } from "./outcome-codecs.js";
 import { requireValue } from "./result-helpers.js";
 
@@ -21,7 +21,7 @@ export function outcomeSwitch(
 ): string {
   const outcomes = operation.outcomes.filter((outcome) => outcome.rejection === rejection);
   if (outcomes.length === 0)
-    return 'throw new InvalidOperationException("Invalid handler rejection")';
+    return 'throw new global::System.InvalidOperationException("Invalid handler rejection")';
   const family = opName(operation, rejection ? "Rejection" : "Success");
   return lines(
     `${subject} switch {`,
@@ -54,14 +54,29 @@ function responseContent(
   return lines(
     raw
       ? lines(
-          `if (${codecs}.Validate${outcome.name}(value.Value).IsFailed(out _, out _)) throw new InvalidOperationException("Invalid handler byte payload before wire output");`,
-          `response.Content = new ReadOnlyMemoryContent(${bytes}.AsMemory());`,
+          `if (${codecs}.Validate${outcome.name}(value.Value).IsFailed(out _, out _)) throw new global::System.InvalidOperationException("Invalid handler byte payload before wire output");`,
+          `response.Content = new global::System.Net.Http.ReadOnlyMemoryContent(${bytes}.AsMemory());`,
         )
       : lines(
           requireValue(`${codecs}.Encode${outcome.name}(value.Value, "http")`, "body"),
-          "response.Content = new StringContent(body, Encoding.UTF8);",
+          "response.Content = new global::System.Net.Http.StringContent(body, global::System.Text.Encoding.UTF8);",
         ),
-    `response.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(${quote(mediaType)});`,
+    `response.Content.Headers.ContentType = global::System.Net.Http.Headers.MediaTypeHeaderValue.Parse(${quote(mediaType)});`,
+  );
+}
+
+/** Content of a response whose result is a streamed file
+ *
+ * The handler's media type must lie within the declared range; the stream becomes the body unread, and a filename becomes an attachment disposition.
+ * @param mediaType - Declared media range
+ * @returns Statements that assign `response.Content` and its headers
+ */
+function fileContent(mediaType: string): string {
+  return lines(
+    `if (!global::System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(value.Value.ContentType, out var media) || !HttpWire.Within(HttpWire.Essence(media.MediaType), ${quote(essenceOf(mediaType))})) { value.Value.Contents.Dispose(); throw new global::System.InvalidOperationException("Streamed file media type outside the declared range"); }`,
+    "response.Content = new global::System.Net.Http.StreamContent(value.Value.Contents);",
+    "response.Content.Headers.ContentType = media;",
+    "if (value.Value.FileName is { } fileName) response.Content.Headers.ContentDisposition = HttpWire.Attachment(fileName);",
   );
 }
 
@@ -74,8 +89,9 @@ function responseContent(
 function httpResponse(c: CSharpContext, operation: Operation, outcome: Outcome): string {
   const mapping = operation.http!.results.find((m) => m.outcome === outcome.name)!;
   return lines(
-    `var response = new HttpResponseMessage((System.Net.HttpStatusCode)${mapping.status});`,
+    `var response = new global::System.Net.Http.HttpResponseMessage((global::System.Net.HttpStatusCode)${mapping.status});`,
     outcome.type && responseContent(c, operation, outcome, mapping.mediaType!),
+    outcome.file && fileContent(mapping.mediaType!),
     ...Object.entries(mapping.headers)
       .sort(([left], [right]) => compareText(left, right))
       .map(
@@ -108,12 +124,17 @@ export function renderResponseMethods(
   operation: Operation,
   binding: "Http" | "Ipc",
 ): string {
-  const response = binding === "Http" ? "HttpResponseMessage" : "string";
+  const response = binding === "Http" ? "global::System.Net.Http.HttpResponseMessage" : "string";
   return lines(
     ...operation.outcomes.map((outcome) =>
       lines(
         doc("Validated handler outcome output", ["value"], "Resolved response", {
-          throws: [["InvalidOperationException", "A handler payload that breaks the contract"]],
+          throws: [
+            [
+              "global::System.InvalidOperationException",
+              "A handler payload that breaks the contract",
+            ],
+          ],
         }),
         `private static ${response} ${opName(operation, binding + "Response")}(${opName(operation, outcome.rejection ? "Rejection" : "Success")}.${name(pascal(outcome.name))} value) {`,
         binding === "Http" ? httpResponse(c, operation, outcome) : ipcResponse(operation),

@@ -1,7 +1,7 @@
 # C# generated-code fixtures
 
 These drivers consume the actual generated `Sample` contract with `csharpNamespace: "Sample"`.
-A second contract, `features.tsp` with `csharpNamespace: "Features"`, reaches the emitter paths that `Sample` does not: path, query and header parameters, a binary request body, same-status results selected by a header, a declared 503 rejection, a bodyless result at 200, provider defaults below the operation input (nested object, array element and union variant) in bytes, string-encoded boolean and number, duration and date-time form, a request body member that repeats a placed parameter, `int64`, `uint64`, `integer`, `bytes`, `float32`, `float64`, `boolean`, `plainDate`, `plainTime`, `duration`, `utcDateTime`, enumerated, literal and mixed-kind members, optional nullable members and collections.
+A second contract, `features.tsp` with `csharpNamespace: "Features"`, reaches the emitter paths that `Sample` does not: path, query and header parameters, a binary request body, same-status results selected by a header, a declared 503 rejection, a bodyless result at 200, provider defaults below the operation input (nested object, array element and union variant) in bytes, string-encoded boolean and number, duration and date-time form, a request body member that repeats a placed parameter, `int64`, `uint64`, `integer`, `bytes`, `float32`, `float64`, `boolean`, `plainDate`, `plainTime`, `duration`, `utcDateTime`, enumerated, literal and mixed-kind members, optional nullable members and collections, and literal routes sharing their shape with a UUID or pattern placeholder route that dispatch tries first.
 None of the drivers implements a second validator or an echo transport.
 The codec driver references only the generated types project.
 The operation driver connects the generated provider to handwritten fixture handlers through a real HTTP listener or an actual child process.
@@ -36,7 +36,7 @@ The current source cutover requires native verification against compatible depen
 
 ## Running
 
-From the repository root inside `devenv shell`, after `npm run prepare:native`, which also runs the online package audit and therefore needs network access:
+From the repository root inside `devenv shell`:
 
 ```sh
 npm run verify:push
@@ -57,7 +57,7 @@ Without a runnable `dotnet` 10, without both project-path variables, or without 
 
 The generated projects and these fixtures declare no `PackageReference`. The only packages of a build are those of the TypeModeling and EffectSystem source projects and of their analyzers, which restore the same packages in every test directory.
 The medium sandbox has no route to a NuGet source, so a restore inside it cannot obtain vulnerability data and would report `NU1900`.
-`npm run prepare:native` therefore owns the audit and runs outside the sandbox with network access; `npm run audit:native` repeats only the audit to refresh its receipt, and a release reruns it online before `npm run verify:push`.
+`npm run prepare:native` therefore owns the audit and runs outside the sandbox with network access; `npm run audit:native` repeats only the audit to refresh its receipt.
 Both run the `Restore` target through `dotnet msbuild -target:Restore` for each of `TypeModelingProjectPath` and `EffectSystemProjectPath` into its own fresh artifacts directory (`-p:ArtifactsPath`, `RestoreForce`, `RestoreNoHttpCache`), because only `dotnet msbuild` documents the `-getProperty` and `-getResultOutputFile` switches that they need.
 The restore sets `NuGetAudit=true`, `NuGetAuditMode=all`, `NuGetAuditLevel=low` and `RestoreUseStaticGraphEvaluation=false`, makes `NU1900` to `NU1905` errors instead of warnings, and fails on a failed restore or on any such diagnostic in its output; nothing is suppressed.
 A restore with no diagnostic is not proof of an audit: with no `auditSources`, NuGet falls back to the package sources and stays silent when none of them publishes vulnerability data.
@@ -68,6 +68,7 @@ Each restore inside a test directory runs with `NuGetAudit=false`, then fails th
 Only these isolated duplicate restores opt out; the library and repository builds keep the default audit.
 A conditional or added package reference, a changed version or a different archive is therefore rejected rather than restored unaudited.
 The receipt is a point-in-time record of the advisories known at its audit time, not a claim that the packages are currently free of vulnerabilities; it does not expire, and rerunning the audit refreshes it.
+`npm run verify:push` prepares and audits in its acceptance worktree of the committed candidate whenever the preparation inputs differ from the previous acceptance there, and a release's `npm run verify:summary` audits online again before its acceptance.
 The `test-csharp` task of `verify:push` lists the receipt as a cache input, so a new audit or a missing receipt invalidates earlier C# results.
 
 ## Build inputs and manual commands
@@ -174,15 +175,18 @@ The no-default download operation reuses `DownloadInput` rather than generating 
 
 `FeaturesDriver.dll` reads JSON lines of three kinds.
 `{"type":...,"payload":...,"binding":...}` is the codec protocol for `Numbers`, `ExactInteger`, `ExactAmount`, `ExactOffset`, `NonemptyCustomer`, `Kinds` and `MergeRequest`, whose payload carries the placed parameters text and the request body text of the `merge` operation.
-`{"operation":"choose"|"route"|"upload"|"image"|"ping"|"archive",...}` runs the generated client; without `url` it dispatches into the generated provider through an in-memory `IHttpTransport` that records the request the client sent (method, origin, target, `X-Token` and body) and the response the provider produced, and with `url` it talks to a raw TCP peer through the bundled `SocketsHttpTransport`.
+`{"operation":"choose"|"route"|"upload"|"form"|"image"|"ping"|"archive",...}` runs the generated client; without `url` it dispatches into the generated provider through an in-memory `IHttpTransport` that records the request the client sent (method, origin, target, `X-Token` and body) and the response the provider produced, and with `url` it talks to a raw TCP peer through the bundled `SocketsHttpTransport`.
 The `archive` operation places `tenant` and `item` in a route that starts with a placeholder and `token` in a header, so its scenarios observe the empty and dot path values and the framing header values that the client must refuse before any send.
 The `upload` operation carries a request body, so its scenarios point `url` at a raw peer that answers 301, 302, 303, 307 or 308 with a `Location` on a second raw peer or on the same origin: the second peer receives no request, the same-origin target is never requested, and the redirect is an undeclared response, which is a defect.
+The `form` operation carries its `input` JSON as a multipart/form-data body, and its handler reports the accepted input in its JSON form.
 `{"operation":"provider","method":...,"target":...,"headers":...,"contentType":...,"body":<base64>}` hands a hand-written request to `ContractProvider.DispatchHttp`.
 `{"operation":"providerIpc","command":...,"parameters":...}` hands a hand-written command to `ContractProvider.DispatchIpc`, and `{"operation":"direct","payload":...}` calls the generated provider directly for the defaults operation.
 The `defaults` handler reports the effective branch through the public properties that a handler reads.
 `UnixInstant` with an `unixTimestamp` binding and a model named like a generated operation type are rejected at generation with source-addressed issues, which `csharp-diagnostics.test.ts` and `src/targets/csharp/render-csharp.test.ts` assert without needing `dotnet`.
 
 A third contract, namespace `SourceData`, has no operations. `csharp-source-data.test.ts` writes its TypeSpec inline from `hostile-source.ts` instead of reading a `.tsp` file, because its descriptions, wire name, closed values and tag carry NEL, LS, PS, CR, direction controls and control characters that a source file would hide in diffs. `SourceDataDriver` references only the generated types project and prints, for each JSON-lines request with a `type` and a `payload`, `accepted`, `encoded` and the violations. The test reads the XML documentation that the compiler wrote for the types assembly, so a description that left its documentation line fails by its text.
+
+A fourth contract, namespace `Names`, is `tests/fixtures/contracts/names.tsp`, shared with the Rust and TypeScript tests. Its declarations take the names of the generated support code and of framework types, such as `Violation`, `Accepted`, `Result`, `State` and `Handler`, and one variant of `MatchPolicy` takes the case name `Literal` through `@friendlyName` while its wire tag stays `value`. `csharp-names.test.ts` builds `NamesDriver.csproj` without a compiler diagnostic, and the driver reports, for each wire value, whether it was accepted, the full name of the generated type that holds it and its encoding, so the test sees that each contract name and wire tag reaches the public surface unchanged and that the friendly name is no wire tag.
 
 ## Deep native boundaries
 
@@ -203,6 +207,11 @@ The `dag` request builds 20,000-level chains whose every level refers to the lev
 Every level must hold the default, both references must be one accepted instance, and the input chain must be untouched.
 The driver gives the acceptance a five-second wall-clock allowance and reports `completed: false` instead of waiting, because a child that is unfolded once per path does not finish.
 The last test removes the case label or switch arm of `Tagged.Plain`, one variant of a closed union, from the generated provider-default region of the types source and builds the driver again. The actual compiler must reject it with exactly one error, `CS8509`; the source is restored afterward.
+
+## Constants
+
+`csharp-constants.test.ts` generates `constants.tsp` and runs `ConstantsDriver.cs`, which encodes each `ContractConstants` field and every enum's `Members` through the public codecs and prints the wire JSON.
+The expectations in `constants-expected.ts` are written by hand and shared with the TypeScript and Rust tests, so a reversed member order or a dropped tuple element fails all three.
 
 ## Pattern boundaries
 

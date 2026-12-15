@@ -6,41 +6,19 @@ import type {
   TypeUse,
 } from "../../model/contract-model.js";
 import type { Report } from "./issue-report.js";
-import { checkDefaults, checkHttp, checkOperationNames } from "./operation-issues.js";
+import {
+  checkConstants,
+  checkDefaults,
+  checkHttp,
+  checkOperationNames,
+  checkStreamedFiles,
+} from "./operation-issues.js";
 import { snake } from "./naming.js";
 import { rustPattern } from "./patterns.js";
 
-/** Generated names that a contract declaration must not reuse */
-const reservedNames = new Set([
-  "Self",
-  "Accepted",
-  "Binding",
-  "Diagnostic",
-  "Violation",
-  "ValidationFailure",
-  "ExactNumber",
-  "State",
-  "String",
-  "Vec",
-  "Option",
-  "Result",
-  "Number",
-  "BigInt",
-  "Ordering",
-  "Box",
-  "CommunicationFailure",
-  "OperationFailure",
-  "HandlerFailure",
-  "ProviderFailure",
-  "IpcTransport",
-  "CancellationToken",
-  "Instant",
-  "HttpTransport",
-  "HttpResponse",
-  "ReqwestTransport",
-  "Handler",
-  "Future",
-]);
+/** Names that a contract declaration cannot take at the crate root: the codec module and the
+ * prelude constructors that generated code calls without qualification */
+const reservedNames = new Set(["Self", "runtime", "Some", "None", "Ok", "Err"]);
 
 /** Scalar meanings that have no source spelling beyond their value */
 const spellingless = new Set(["boolean", "bytes"]);
@@ -95,6 +73,12 @@ function checkSelf(type: ContractType, report: Report): void {
   const cases = type.kind === "union" ? type.variants : type.kind === "enum" ? type.members : [];
   if (cases.some((entry) => entry.name === "Self"))
     report(type.origin, type.id, "The Rust-reserved Self case name requires another portable name");
+  if (type.kind === "enum" && type.members.some((entry) => entry.name === "MEMBERS"))
+    report(
+      type.origin,
+      type.id,
+      "The MEMBERS case name collides with the generated member list and requires another portable name",
+    );
 }
 
 /** Union cases whose payload cannot carry the discriminator Rust checks at construction
@@ -236,7 +220,11 @@ export function rustIssues(model: ContractModel, prefix: string): GenerationIssu
         "The expression exceeds the faithfully translated Rust Unicode ECMAScript pattern subset",
       );
   }
-  for (const operation of model.operations) checkHttp(operation, nodes, report);
+  for (const operation of model.operations) {
+    checkHttp(operation, nodes, report);
+    checkStreamedFiles(operation, report);
+  }
   checkDefaults(model, report);
+  checkConstants(model, report);
   return result;
 }

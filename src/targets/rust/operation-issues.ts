@@ -1,6 +1,6 @@
 import type { ContractModel, ContractType, Operation } from "../../model/contract-model.js";
 import { createContext } from "./context.js";
-import { buildable } from "./defaults.js";
+import { buildable, buildUse } from "./defaults.js";
 import type { Report } from "./issue-report.js";
 import { snake, stem } from "./naming.js";
 import { literalJson } from "./storage.js";
@@ -92,6 +92,20 @@ export function checkOperationNames(model: ContractModel, report: Report): void 
   }
 }
 
+/** Streamed file outcomes, which have no Rust stream representation
+ * @param operation - Canonical operation
+ * @param report - Issue sink
+ */
+export function checkStreamedFiles(operation: Operation, report: Report): void {
+  for (const outcome of operation.outcomes)
+    if (outcome.file)
+      report(
+        outcome.origin,
+        operation.id,
+        "A StreamedFile outcome has no Rust stream representation",
+      );
+}
+
 /** HTTP bindings whose method, headers or parameter spellings Rust cannot send faithfully
  * @param operation - Canonical operation
  * @param nodes - Declarations by identity
@@ -143,6 +157,41 @@ export function checkHttp(
         result.origin,
         operation.id,
         "A declared response header is not valid in a Rust response",
+      );
+  }
+}
+
+/** Constants that cannot become associated functions of the Rust model they extend
+ * @param model - Complete normalized contract
+ * @param report - Issue sink
+ */
+export function checkConstants(model: ContractModel, report: Report): void {
+  const ctx = createContext(model, "check");
+  const taken = new Map<string, Set<string>>();
+  for (const constant of model.constants ?? []) {
+    const base = model.types.find((type) => type.id === constant.type.id);
+    let members = taken.get(constant.type.id);
+    if (members === undefined) {
+      members = new Set([
+        "try_new",
+        "into_parts",
+        ...(base?.kind === "object" ? base.fields.map((field) => snake(field.name)) : []),
+      ]);
+      taken.set(constant.type.id, members);
+    }
+    const member = snake(constant.name);
+    if (members.has(member))
+      report(
+        constant.origin,
+        constant.id,
+        `Rust constant function ${member} collides with another member of ${base?.name ?? constant.type.id}`,
+      );
+    members.add(member);
+    if (buildUse(ctx, constant.type, constant.value) === undefined)
+      report(
+        constant.origin,
+        constant.id,
+        "The constant cannot be built into the Rust storage of its model without a run-time failure",
       );
   }
 }

@@ -1,3 +1,6 @@
+import { formScenarios } from "./csharp-features-form-cases.js";
+import { precedenceScenarios } from "./csharp-features-precedence-cases.js";
+
 /** Driver request, expected observation pair with its name */
 export type Scenario = readonly [
   name: string,
@@ -110,6 +113,7 @@ function binaryAndRoutingScenarios(): readonly Scenario[] {
       upload({ ...json, body: encode("[]") }),
       { exit: "input", violations: [{ path: "", rule: "type" }] },
     ],
+    ...formScenarios(),
     [
       "the image result carries its declared media type",
       plain("GET", "/image"),
@@ -227,6 +231,7 @@ export function providerScenarios(): readonly Scenario[] {
   return [
     ...routeScenarios(),
     ...binaryAndRoutingScenarios(),
+    ...precedenceScenarios(),
     ...mergeScenarios(),
     ...defaultScenarios(),
   ];

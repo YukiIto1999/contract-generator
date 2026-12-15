@@ -16,7 +16,7 @@ export function renderArray(ctx: RustContext, type: ArrayType): string {
 #[derive(Clone)]
 pub struct ${type.name}(
 /// Private immutable element ownership
-Option<std::sync::Arc<Vec<${element}>>>
+::std::option::Option<std::sync::Arc<::std::vec::Vec<${element}>>>
 );
 impl ${type.name} {
 /// Collection ownership transfer without descendant revalidation
@@ -25,8 +25,8 @@ impl ${type.name} {
 /// - Return: complete immutable array
 /// # Errors
 /// Cardinality or immediate element use-site violations
-pub fn try_new(value: Vec<${element}>) -> Result<Accepted<Self>, ValidationFailure> {
-    let mut state = State::default();
+pub fn try_new(value: ::std::vec::Vec<${element}>) -> ::std::result::Result<runtime::Accepted<Self>, runtime::ValidationFailure> {
+    let mut state = _State::default();
     let value = _complete_${key(type)}(value, 0, &mut state);
     state.finish(Some(value))
 }
@@ -56,7 +56,7 @@ pub fn as_slice(&self) -> &[${element}] { match self.0.as_deref() { Some(value) 
 /// - Return: moved unique vector or copied shared element shell
 /// # Panics
 /// Broken internal canonical ownership invariant
-pub fn into_vec(mut self) -> Vec<${element}> {
+pub fn into_vec(mut self) -> ::std::vec::Vec<${element}> {
     let value = match self.0.take() { Some(value) => value, None => panic!("broken canonical ownership invariant") };
     match std::sync::Arc::try_unwrap(value) { Ok(value) => value, Err(value) => { let result = (*value).clone(); _drop_graph(_Drop::${type.name}(value)); result } }
 }
@@ -81,7 +81,7 @@ ${member ? `for (index, member) in value.iter().enumerate() { let member_path = 
 /// - path: array path index
 /// - state: validation accumulator
 /// - Return: immutable canonical collection
-fn _complete_${key(type)}(value: Vec<${element}>, ${bounded || member ? "path" : "_path"}: _Path, ${bounded || member ? "state" : "_state"}: &mut State) -> ${type.name} {
+fn _complete_${key(type)}(value: ::std::vec::Vec<${element}>, ${bounded || member ? "path" : "_path"}: _Path, ${bounded || member ? "state" : "_state"}: &mut _State) -> ${type.name} {
     ${check}
     ${type.name}(Some(std::sync::Arc::new(value)))
 }`;

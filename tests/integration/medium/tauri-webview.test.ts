@@ -5,11 +5,12 @@ import { expect, test } from "vite-plus/test";
 /** Checkout owning the actual published emitter and desktop fixture */
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 
+// The child gets no timeout of its own and the test gets the acceptance ceiling of tiergate.json: run.ts bounds each step, and the
+// ceiling stops a run that does not end. A tighter bound would fail a correct run whose full rebuild shares the CPU with other builds.
 test("connects a real Wry webview generated consumer to the Rust provider and drains shutdown", () => {
   const result = spawnSync(process.execPath, ["tests/fixtures/tauri/run.ts", "smoke"], {
     cwd: repository,
     encoding: "utf8",
-    timeout: 900_000,
     maxBuffer: 1 << 28,
   });
   expect({
@@ -46,4 +47,4 @@ test("connects a real Wry webview generated consumer to the Rust provider and dr
     cancelled: 1,
   });
   expect(events).toContainEqual({ event: "host-exit", passed: true });
-}, 900_000);
+});

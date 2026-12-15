@@ -90,6 +90,19 @@ internal static partial class Wire
         }
         catch (JsonException) { c.Add("", "json"); return c.Finish(default(T)!); }
     }
+    /// <summary>Generated constant construction from the exact HTTP JSON text that the profile accepted</summary>
+    /// <typeparam name="T">Contract representation</typeparam>
+    /// <param name="json">HTTP-encoded constant</param>
+    /// <param name="read">Generated reader of the constant's type</param>
+    /// <returns>Completed constant</returns>
+    /// <exception cref="InvalidOperationException">A generated constant that its own contract rejects</exception>
+    internal static T Constant<T>(string json, Func<JsonElement, ReadContext, Wire.Path, string, string?, T> read)
+    {
+        using var document = Parse(json);
+        var context = new ReadContext();
+        var value = read(document.RootElement, context, "", "http", null);
+        return context.IsValid ? value : throw new InvalidOperationException("Invalid generated constant");
+    }
     /// <summary>Standard JSON output boundary</summary>
     /// <typeparam name="T">Contract representation</typeparam>
     /// <param name="value">Completed value</param>

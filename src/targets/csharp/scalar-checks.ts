@@ -27,15 +27,15 @@ function temporalCheck(scalar: ScalarType["scalar"], value: string): string {
   const format = (valid: string): string => `if (!${valid}) c.Add(path, "format");`;
   switch (scalar) {
     case "offsetDateTime":
-      return format(`Wire.DateTimeText(${value}, false)`);
+      return format(`ContractRuntime::Wire.DateTimeText(${value}, false)`);
     case "utcDateTime":
-      return format(`Wire.DateTimeText(${value}, true)`);
+      return format(`ContractRuntime::Wire.DateTimeText(${value}, true)`);
     case "plainDate":
-      return format(`Wire.DateTimeText(${value} + "T00:00:00Z", false)`);
+      return format(`ContractRuntime::Wire.DateTimeText(${value} + "T00:00:00Z", false)`);
     case "plainTime":
-      return format(`Wire.DateTimeText("2000-01-01T" + ${value} + "Z", false)`);
+      return format(`ContractRuntime::Wire.DateTimeText("2000-01-01T" + ${value} + "Z", false)`);
     case "duration":
-      return format(`Wire.DurationText(${value})`);
+      return format(`ContractRuntime::Wire.DurationText(${value})`);
     case "string":
     case "boolean":
     case "int32":
@@ -59,9 +59,9 @@ function temporalCheck(scalar: ScalarType["scalar"], value: string): string {
 function finiteCheck(c: CSharpContext, node: ScalarType, value: string): string {
   const storage = c.storage(node);
   const native = node.scalar === "float32" ? "float" : "double";
-  if (storage !== "ExactDecimal")
+  if (storage !== "ContractRuntime::ExactDecimal")
     return `if (!${storage}.IsFinite(${value})) c.Add(path, "format");`;
-  return `if (!${native}.TryParse(${value}.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var finite) || !${native}.IsFinite(finite)) c.Add(path, "format");`;
+  return `if (!${native}.TryParse(${value}.Text, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var finite) || !${native}.IsFinite(finite)) c.Add(path, "format");`;
 }
 
 /** Integral and range checks of an exact-decimal stored integer
@@ -72,9 +72,9 @@ function finiteCheck(c: CSharpContext, node: ScalarType, value: string): string 
 function exactIntegerCheck(node: ScalarType, value: string): string {
   const domain = integerDomain(node.scalar);
   return lines(
-    `if (!Wire.IsInteger(${value}.Text)) c.Add(path, "format");`,
+    `if (!ContractRuntime::Wire.IsInteger(${value}.Text)) c.Add(path, "format");`,
     domain &&
-      `Wire.Range(${value}.Text, ${quote(domain[0])}, false, ${quote(domain[1])}, false, c, path);`,
+      `ContractRuntime::Wire.Range(${value}.Text, ${quote(domain[0])}, false, ${quote(domain[1])}, false, c, path);`,
   );
 }
 
@@ -85,7 +85,7 @@ function exactIntegerCheck(node: ScalarType, value: string): string {
  * @returns Validation statements
  */
 function numericCheck(c: CSharpContext, node: ScalarType, value: string): string {
-  const exact = c.storage(node) === "ExactDecimal";
+  const exact = c.storage(node) === "ContractRuntime::ExactDecimal";
   const floating = node.scalar === "float32" || node.scalar === "float64";
   return lines(
     floating && finiteCheck(c, node, value),
@@ -107,7 +107,7 @@ function guarded(c: CSharpContext, node: ScalarType, value: string, inner: strin
   const storage = c.storage(node);
   if (storage === "string")
     return `if (${value} is null) { c.Add(path, "null"); } else {\n${inner}\n}`;
-  if (storage === "ExactDecimal")
+  if (storage === "ContractRuntime::ExactDecimal")
     return `if (!${value}.IsInitialized) { c.Add(path, "required"); } else {\n${inner}\n}`;
   if (node.scalar === "bytes")
     return `if (${value}.IsDefault) { c.Add(path, "required"); } else {\n${inner}\n}`;

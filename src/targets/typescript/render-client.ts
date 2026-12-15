@@ -1,5 +1,6 @@
 import type { ContractModel, Operation } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
+import { clientFileSource } from "./client-file-support.js";
 import {
   headerHelperSource,
   httpHelperSource,
@@ -8,6 +9,7 @@ import {
   queryHelperSource,
   transportSource,
 } from "./client-support.js";
+import { clientMultipartSource } from "./multipart-support.js";
 import {
   classificationSource,
   httpExchangeSource,
@@ -92,6 +94,9 @@ export function renderClient(model: ContractModel, effectModule: string): string
     http.length > 0 && httpHelperSource,
     placed.includes("query") && queryHelperSource,
     placed.includes("header") && headerHelperSource,
+    http.some((operation) => operation.http!.body.kind === "multipart") && clientMultipartSource,
+    http.some((operation) => operation.outcomes.some((outcome) => outcome.file)) &&
+      clientFileSource,
     ipc.length > 0 && ipcHelperSource,
     ...operations.map(classificationSource),
     ...http.map((operation) => requestSource(types, operation, operation.http!)),

@@ -17,10 +17,10 @@ export function publicCodec(type: ContractType, guard = ""): string {
 /// - Return: complete value with diagnostics
 /// # Errors
 /// Invalid UTF-8, ambiguous JSON text, syntax or contract violations
-pub fn decode_${id}(source: impl std::convert::AsRef<[u8]>, binding: Binding) -> Result<Accepted<${type.name}>, ValidationFailure> {
+pub fn decode_${id}(source: impl std::convert::AsRef<[u8]>, binding: runtime::Binding) -> ::std::result::Result<runtime::Accepted<${type.name}>, runtime::ValidationFailure> {
     let mut json = parse_json_bytes(source.as_ref())?;
     let root = json.root;
-    let mut state = State::default();
+    let mut state = _State::default();
     let value = _decode_${id}(&mut json, root, binding, None, 0, &mut state);
     state.finish(value)
 }
@@ -31,14 +31,14 @@ pub fn decode_${id}(source: impl std::convert::AsRef<[u8]>, binding: Binding) ->
 /// - Return: complete exact binding JSON
 /// # Panics
 /// A value that bypassed validated construction
-pub fn encode_${id}(value: &${type.name}, binding: Binding) -> String {
+pub fn encode_${id}(value: &${type.name}, binding: runtime::Binding) -> ::std::string::String {
     ${guard}
     _encode_${id}(value, binding, None)
 }
 ${
   leaf
     ? `/// Private scalar JSON document encoding through library events
-fn _encode_${id}(value: &${type.name}, binding: Binding, encoding: Option<&str>) -> String {
+fn _encode_${id}(value: &${type.name}, binding: runtime::Binding, encoding: ::std::option::Option<&str>) -> ::std::string::String {
     let mut writer = _JsonWriter::new();
     _write_${id}(value, binding, encoding, &mut writer);
     writer.finish()

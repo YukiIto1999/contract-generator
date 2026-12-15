@@ -58,6 +58,18 @@ function codec<T>(reader: Reader<T>, writer: Writer<T>): Codec<T> {
 }
 
 /**
+ * Contract constant completed by its own declaration reader
+ * @typeParam T - Completed declaration
+ * @param reader - Specialized declaration reader
+ * @param input - Normalized constant that the profile accepted
+ * @returns Immutable value
+ * @throws Error when the generated constant violates its own contract, which the profile rules out
+ */
+function constantOf<T>(reader: Reader<T>, input: unknown): T {
+  return accept(input, "constant", false, reader).unwrap().value;
+}
+
+/**
  * Acceptance of the absent payload of a result without a value
  * @param input - Candidate payload
  * @returns Absent payload or a shape violation

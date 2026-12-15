@@ -84,10 +84,21 @@ test("accepts a type that recurses through a union case", () => {
 });
 
 test("refuses a declaration that collides with a generated name and addresses it at its source", () => {
-  const collision = contract([text("Accepted")], [], []);
+  const collision = contract([text("runtime")], [], []);
   expect(refusals(collision)).toEqual([
-    "rust-unsupported@1: Rust declaration Accepted collides with another generated declaration",
+    "rust-unsupported@1: Rust declaration runtime collides with another generated declaration",
   ]);
+});
+
+test("accepts declarations named like the codec vocabulary, the transport and the standard library", () => {
+  const model = contract(
+    ["Accepted", "Violation", "State", "Result", "String", "Handler", "Instant", "Option"].map(
+      (name) => text(name),
+    ),
+    [],
+    [],
+  );
+  expect(refusals(model)).toEqual([]);
 });
 
 test("does not reserve private parser spellings or removed DOM names", () => {

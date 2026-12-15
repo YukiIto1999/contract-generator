@@ -51,7 +51,7 @@ function integrationSuite(name: string): Suite | undefined {
   if (name === "tauri-webview.test.ts") return "tauri";
   if (name.startsWith("csharp-")) return "csharp";
   if (name.startsWith("rust-")) return "rust";
-  if (name === "typescript-target.test.ts") return "typescript";
+  if (name.startsWith("typescript-")) return "typescript";
   const local =
     /^(publication(?:-[a-z]+)?|safe-pattern-publication|emitter|prepare-native-fixtures|verification-entry|small-worker)\.test\.ts$/;
   return local.test(name) ? "local" : undefined;

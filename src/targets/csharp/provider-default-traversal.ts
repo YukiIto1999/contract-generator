@@ -43,7 +43,7 @@ export function renderTraversal(c: CSharpContext, nodes: readonly ContractType[]
     doc("Private state of one default application with its work stack and settled child results"),
     "private sealed class Traversal {",
     doc("Private traversal work stack", [], undefined, { value: "Deferred traversal steps" }),
-    "internal global::System.Collections.Generic.Stack<Action> Pending { get; } = new();",
+    "internal global::System.Collections.Generic.Stack<global::System.Action> Pending { get; } = new();",
     ...nodes.map((node) => {
       const type = knownType(c, node.id);
       const field = name("_" + node.name + "Known");
@@ -85,7 +85,7 @@ export function renderSettlement(
       undefined,
       { typeParams: [["T", "Child representation"]] },
     ),
-    "private static void Settle<T>(global::System.Collections.Generic.Dictionary<T, (T Applied, bool Changed)> known, T value, T applied, bool changed, Action<T, bool> complete) where T : notnull {",
+    "private static void Settle<T>(global::System.Collections.Generic.Dictionary<T, (T Applied, bool Changed)> known, T value, T applied, bool changed, global::System.Action<T, bool> complete) where T : notnull {",
     "known[value] = (applied, changed);",
     "complete(applied, changed);",
     "}",
@@ -100,7 +100,7 @@ export function renderSettlement(
           "Completed variant step",
           { typeParams: [["T", "Union representation"]] },
         ),
-        "private static global::TypeModeling.Domain.Unit Unchanged<T>(Action<T, bool> complete, T value) {",
+        "private static global::TypeModeling.Domain.Unit Unchanged<T>(global::System.Action<T, bool> complete, T value) {",
         "complete(value, false);",
         "return global::TypeModeling.Domain.Unit.Value;",
         "}",

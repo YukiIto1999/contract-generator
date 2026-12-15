@@ -66,11 +66,18 @@ export const numericChecks = [
   "header-values-with-control-framing-are-communication-failures-before-the-transport",
   "body-member-duplicating-a-placed-parameter-is-reported-and-never-fills-it",
   "raw-binary-request-bodies-keep-every-byte",
+  "multipart-form-roundtrips-text-json-and-file-parts",
+  "multipart-form-from-a-browser-reports-unknown-parts-and-defaults-file-content-type",
+  "multipart-form-rejects-a-missing-boundary-and-a-duplicated-part",
+  "multipart-part-limits-reject-an-oversized-part-and-an-oversized-repeated-element",
+  "streamed-file-download-round-trips-its-filename-and-media-type",
+  "streamed-file-download-delivers-a-large-body-as-it-is-read",
   "non-json-media-bytes-result-is-the-raw-bytes",
   "json-media-bytes-result-is-a-json-string-in-the-binding-encoding",
   "wrong-selector-header-is-a-contract-defect",
   "undeclared-body-behind-a-gateway-status-is-a-communication-failure",
   "ipc-keeps-null-and-void-results-distinct",
+  "a-literal-route-wins-over-a-placeholder-whose-domain-excludes-it",
 ] as const;
 
 /** Guarantees the source-data consumer program reports one result line for each */
@@ -79,4 +86,12 @@ export const sourceDataChecks = [
   "closed-value-lookalikes-are-rejected",
   "object-with-hostile-member-names-round-trips",
   "union-with-a-hostile-tag-round-trips",
+] as const;
+
+/** Guarantees the names consumer program reports one result line for each */
+export const namesChecks = [
+  "contract-violation-keeps-its-name-beside-the-support-violation",
+  "contract-result-accepted-state-and-handler-keep-their-names",
+  "union-cases-keep-their-wire-tags",
+  "friendly-name-is-no-wire-tag",
 ] as const;

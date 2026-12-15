@@ -139,6 +139,8 @@ export function createContext(model: ContractModel): ContractContext {
   const operations = [...model.operations].sort((a, b) => compareText(a.id, b.id));
   const names = new Namer([
     ...types.map((type) => type.name),
+    ...(model.generics ?? []).map((shape) => shape.name),
+    ...(model.constants ?? []).map((constant) => constant.name),
     ...operations.flatMap(operationPublicNames),
   ]);
   const stem = (name: string): string => name.replace(/^\$/, "");

@@ -80,6 +80,18 @@ function bodyStatements(
         `if (body !== undefined) headers.set("content-type", ${quote(http.requestMediaType)});`,
       ];
     }
+    case "multipart": {
+      const parts = body.parts.map((part) => {
+        const field = input.fields.find((candidate) => candidate.name === part.parameter)!;
+        return `[${quote(field.wireName)}, ${quote(field.name)}, ${quote(part.kind)}, ${part.repeated}]`;
+      });
+      return [
+        `const form = multipartForm(wire, accepted.value.value as unknown as Record<string, unknown>, [${parts.join(", ")}]);`,
+        "if (form === undefined) return noWireForm();",
+        'headers.set("content-type", form.contentType);',
+        "const body = form.bytes;",
+      ];
+    }
   }
 }
 

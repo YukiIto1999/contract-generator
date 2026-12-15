@@ -1,8 +1,9 @@
 import type { HttpBinding } from "../../model/binding-model.js";
 import type { ContractType, Operation, Outcome } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
+import { compareRoutes } from "../../model/route-precedence.js";
 import { operationStem } from "./operation-names.js";
-import { carriesRawBytes, inputOf } from "./operation-plan.js";
+import { carriesRawBytes, inputOf, mediaEssence } from "./operation-plan.js";
 import {
   inputReadingSource,
   placedMembers,
@@ -30,6 +31,8 @@ function responseCase(
   outcome: Outcome,
 ): string {
   const mapping = http.results.find((entry) => entry.outcome === outcome.name)!;
+  if (outcome.file)
+    return `case ${quote(outcome.name)}: return fileResponse(outcome.value, ${mapping.status}, ${quote(mediaEssence(mapping.mediaType!))}, ${quote(mapping.headers)});`;
   const headers = {
     ...mapping.headers,
     ...(mapping.mediaType === undefined ? {} : { "content-type": mapping.mediaType }),
@@ -93,7 +96,7 @@ function responseSource(types: Types, operation: Operation, http: HttpBinding): 
  */
 function dropSource(types: Types, operation: Operation, http: HttpBinding): string {
   const members = placedMembers(inputOf(types, operation)!, http);
-  return http.body.kind === "parameters" && members.length > 0
+  return (http.body.kind === "parameters" || http.body.kind === "multipart") && members.length > 0
     ? `const dropped = dropPlacedMembers(parameters, [${members.map((member) => quote(member)).join(", ")}]);`
     : "const dropped: readonly C.Diagnostic[] = [];";
 }
@@ -180,11 +183,11 @@ export function httpOperationSource(types: Types, operation: Operation, http: Ht
 /**
  * Route dispatch statements of the HTTP operations
  * @param operations - Operations published over HTTP in stable order
- * @returns One guarded delegation per operation
+ * @returns One guarded delegation per operation, literal route segments before placeholders
  */
 export function httpDispatchStatements(operations: readonly Operation[]): readonly string[] {
   return [...operations]
-    .sort((a, b) => compareText(a.id, b.id))
+    .sort((a, b) => compareRoutes(a.http!.path, b.http!.path) || compareText(a.id, b.id))
     .flatMap((operation) => {
       const http = operation.http!;
       const names = routeInputs(http).map(([, name]) => name);

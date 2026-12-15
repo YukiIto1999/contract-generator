@@ -82,7 +82,7 @@ function structuralEvents(shape: TraversalShape): { variants: string; arms: stri
 function valueVariant(type: ContractType): string {
   const fields: [string, string][] = [[`&'a ${type.name}`, "Borrowed canonical value"]];
   if (type.kind === "scalar" || type.kind === "enum" || type.kind === "literal")
-    fields.push(["Option<&'a str>", "Scalar wire encoding override"]);
+    fields.push(["::std::option::Option<&'a str>", "Scalar wire encoding override"]);
   return tupleVariant(`Value${type.name}`, `Borrowed ${type.name} encoding`, fields);
 }
 
@@ -98,7 +98,7 @@ function traversal(ctx: RustContext, shape: TraversalShape, events: string): str
 /// - root: canonical root task
 /// - binding: wire interpretation
 /// - Return: complete JSON text
-fn __encode_graph(root: _Write<'_>, ${shape.leaves ? "binding" : "_binding"}: Binding) -> String {
+fn __encode_graph(root: _Write<'_>, ${shape.leaves ? "binding" : "_binding"}: runtime::Binding) -> ::std::string::String {
   let mut writer = _JsonWriter::new();
   let mut pending = vec![root];
   while let Some(task) = pending.pop() { match task {
@@ -121,7 +121,7 @@ function entrypoint(type: ContractType): string {
 /// - binding: wire interpretation
 /// - encoding: irrelevant composite encoding override
 /// - Return: complete JSON text
-fn _encode_${key(type)}(value: &${type.name}, binding: Binding, _encoding: Option<&str>) -> String {
+fn _encode_${key(type)}(value: &${type.name}, binding: runtime::Binding, _encoding: ::std::option::Option<&str>) -> ::std::string::String {
   __encode_graph(_Write::Value${type.name}(value), binding)
 }
 `;

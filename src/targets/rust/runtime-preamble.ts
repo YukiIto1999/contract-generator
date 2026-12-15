@@ -44,7 +44,7 @@ pub struct ValidationFailure {
 }
 /// Exact JSON numeric token with arbitrary precision
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExactNumber(String);
+pub struct ExactNumber(pub(crate) String);
 impl ExactNumber {
     /// Construction from an exact JSON numeric spelling
     ///
@@ -62,9 +62,9 @@ impl ExactNumber {
     pub fn as_str(&self) -> &str { &self.0 }
 }
 /// Exact-number construction rejection for a non-numeric or malformed token
-fn number_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "type".into() }], diagnostics: vec![] } }
+pub(crate) fn number_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "type".into() }], diagnostics: vec![] } }
 /// Validate exactly one numeric spelling without allocating a transient JSON document
-fn valid_number(text: &str) -> bool {
+pub(crate) fn valid_number(text: &str) -> bool {
     use json_event_parser::{JsonEvent, LowLevelJsonParser};
     let mut parser = LowLevelJsonParser::new().with_max_stack_size(usize::MAX);
     let result = parser.parse_next(text.as_bytes(), true);

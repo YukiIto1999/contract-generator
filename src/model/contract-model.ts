@@ -1,4 +1,6 @@
 import type { HttpBinding, IpcBinding } from "./binding-model.js";
+import type { ContractConstant } from "./constant-model.js";
+import type { GenericShape } from "./generic-model.js";
 
 /** Supported output languages */
 export type Target = "typescript" | "csharp" | "rust";
@@ -150,6 +152,8 @@ export interface ObjectType extends Declaration {
   readonly kind: "object";
   /** Stable canonical field order */
   readonly fields: readonly Field[];
+  /** Declared multipart file part shape */
+  readonly filePart?: true;
 }
 
 /** Array shape with owned immutable elements */
@@ -190,6 +194,8 @@ export interface EnumType extends Declaration {
   readonly kind: "enum";
   /** Named literal cases */
   readonly members: readonly { readonly name: string; readonly value: Literal }[];
+  /** Case names in the order the source declares them, which the published member list keeps */
+  readonly listed: readonly string[];
 }
 
 /** Single permitted primitive value */
@@ -209,8 +215,10 @@ export interface Outcome {
   readonly name: string;
   /** Expected rejection rather than a successful return */
   readonly rejection: boolean;
-  /** Result payload absent only for a void result */
+  /** Result payload absent for a void result and for a streamed file */
   readonly type?: TypeUse;
+  /** Payload is a streamed binary file carried as the whole HTTP response body rather than a contract value */
+  readonly file?: true;
   /** Source result documentation */
   readonly description: string;
   /** Original result declaration */
@@ -247,6 +255,10 @@ export interface ContractModel {
   readonly types: readonly ContractType[];
   /** Operations sorted by stable identity */
   readonly operations: readonly Operation[];
+  /** Templates marked `@generic`, sorted by stable identity, absent when none is marked */
+  readonly generics?: readonly GenericShape[];
+  /** Values of `@constant` models, sorted by stable identity, absent when none is declared */
+  readonly constants?: readonly ContractConstant[];
 }
 
 /** User-owned language integration without runtime policy defaults */

@@ -59,7 +59,7 @@ function releaseArm(ctx: RustContext, type: ArrayType | ObjectType): string {
 export function renderRelease(ctx: RustContext, shared: (ArrayType | ObjectType)[]): string {
   if (shared.length === 0) return "";
   return `/// Pending last-owner payloads without recursive canonical destructors
-enum _Drop { ${shared.map((type) => tupleVariant(type.name, `Released ${type.name} payload ownership`, [[`std::sync::Arc<${type.kind === "array" ? `Vec<${useType(ctx, type.element)}>` : `_${type.name}Data`}>`, "Released strong payload reference"]])).join("\n")} }
+enum _Drop { ${shared.map((type) => tupleVariant(type.name, `Released ${type.name} payload ownership`, [[`std::sync::Arc<${type.kind === "array" ? `::std::vec::Vec<${useType(ctx, type.element)}>` : `_${type.name}Data`}>`, "Released strong payload reference"]])).join("\n")} }
 /// Iterative reclamation of private shared payloads
 ///
 /// - root: released canonical ownership

@@ -83,6 +83,15 @@ op upload(binary: bytes): Uploaded;
 @@httpBinding(upload, "POST", "/upload", "binary");
 @@httpResult(upload, "stored", 200, "application/json");
 
+@filePart
+model Attachment { contentType: string; filename?: string; contents: bytes; }
+@outcomes union Formed { filed: Payload }
+op form(title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[]): Formed;
+@@publish(form, #["http"]);
+@@httpBinding(form, "POST", "/form", "*");
+@@httpResult(form, "filed", 200, "application/json");
+@@httpMultipart(form, #{ title: 16, pages: 4 });
+
 model Codec { value: string; }
 
 @outcomes union ImageOutcomes { loaded: bytes }
@@ -90,6 +99,15 @@ op image(): ImageOutcomes;
 @@publish(image, #["http"]);
 @@httpBinding(image, "GET", "/image");
 @@httpResult(image, "loaded", 200, "image/png");
+
+@outcomes union Downloaded { file: StreamedFile, missing: void }
+op download(name: string, size: int32): Downloaded;
+@@publish(download, #["http"]);
+@@httpBinding(download, "GET", "/download/{name}");
+@@httpParameter(download, "name", "path", "name");
+@@httpParameter(download, "size", "query", "size");
+@@httpResult(download, "file", 200, "application/*");
+@@httpResult(download, "missing", 204);
 
 scalar FlagText extends boolean;
 @@bindingEncoding(FlagText, "http", "string");
@@ -139,3 +157,26 @@ op ping(): Pinged;
 @@publish(ping, #["http"]);
 @@httpBinding(ping, "GET", "/ping");
 @@httpResult(ping, "pong", 200);
+
+@format("uuid")
+scalar RunId extends string;
+@pattern("^[A-Z]{3}$")
+scalar Scope extends string;
+
+@outcomes union RunViewed { viewed: Payload }
+op fetchRun(id: RunId): RunViewed;
+@@publish(fetchRun, #["http"]);
+@@httpBinding(fetchRun, "GET", "/runs/{id}", "-");
+@@httpParameter(fetchRun, "id", "path", "id");
+@@httpResult(fetchRun, "viewed", 200, "application/json");
+
+op summary(): RunViewed;
+@@publish(summary, #["http"]);
+@@httpBinding(summary, "GET", "/runs/summary", "-");
+@@httpResult(summary, "viewed", 200, "application/json");
+
+op scopeView(scope: Scope): RunViewed;
+@@publish(scopeView, #["http"]);
+@@httpBinding(scopeView, "GET", "/{scope}/view", "-");
+@@httpParameter(scopeView, "scope", "path", "scope");
+@@httpResult(scopeView, "viewed", 200, "application/json");

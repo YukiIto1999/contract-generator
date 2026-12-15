@@ -1,4 +1,4 @@
-import type { RustContext } from "./context.js";
+import { typesCrate, type RustContext } from "./context.js";
 
 /** Failures reported by an injected mechanism, with the termination reasons the host owns */
 const communicationFailure = String.raw`/// Expected inability to get or finish a response, reported by an injected transport
@@ -108,9 +108,8 @@ pub fn essence(value: &str) -> &str { value.split_once(';').map_or(value, |(esse
  * @returns Standard Future and Result transport interfaces
  */
 export function renderTransport(ctx: RustContext): string {
-  const types = `${ctx.prefix.replace(/-/g, "_")}_types`;
   return `//! Host-owned communication failures and cancellation metadata
-use ${types}::{Accepted, ValidationFailure};
+use ${typesCrate(ctx)}::runtime::{Accepted, ValidationFailure};
 use std::future::Future;
 pub use tokio::time::Instant;
 pub use tokio_util::sync::CancellationToken;

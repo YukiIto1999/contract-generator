@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { AsyncResult, Ok, Err, type Result } from "ts-results-es";
 import * as C from "./contract.js";
 import {
@@ -121,7 +122,7 @@ function numericChecks(): readonly Check[] {
     [
       "declarations-named-like-infrastructure-are-escaped-and-reachable",
       () => {
-        assert.equal(C.$Codec.create({ value: "escaped contract name" }).isOk(), true);
+        assert.equal(C.Codec.create({ value: "escaped contract name" }).isOk(), true);
         assert.equal(C.$ChooseSuccess.create({ value: "escaped operation suffix" }).isOk(), true);
       },
     ],
@@ -140,6 +141,31 @@ function numericChecks(): readonly Check[] {
 
 /** Outcome that the fixture handler returns next */
 type Selected = "First" | "Second" | "Nil" | "Done" | "Refused";
+
+/** Bytes that download handlers have produced so far */
+const streamed = { produced: 0 };
+
+/**
+ * Lazily produced download contents whose byte at offset i is i modulo 251
+ * @param size - Total length
+ * @returns Stream that produces a 64 KiB chunk only when its reader pulls
+ */
+function patterned(size: number): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const chunk = new Uint8Array(Math.min(65_536, size - offset));
+        for (let index = 0; index < chunk.length; index += 1) chunk[index] = (offset + index) % 251;
+        offset += chunk.length;
+        streamed.produced += chunk.length;
+        controller.enqueue(chunk);
+        if (offset === size) controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
 
 /**
  * Handlers whose result is chosen by the checks
@@ -204,8 +230,42 @@ function handlersOf(select: () => Selected): Handlers<unknown> {
           value: payload(`${input.binary.length}:${input.binary.at(0) ?? "empty"}`),
         }),
       ),
+    form: (input) =>
+      effect(() =>
+        Ok({
+          case: "Filed" as const,
+          value: payload(
+            [
+              input.token,
+              input.title,
+              input.count,
+              input.labels.join("+"),
+              ...[input.cover, ...input.pages].map(
+                (file) =>
+                  `${file.contentType};${file.filename ?? "-"};${Array.from(file.contents.toUint8Array()).join(".")}`,
+              ),
+            ].join("|"),
+          ),
+        }),
+      ),
+    download: (input) =>
+      effect((): Result<C.DownloadSuccess, never> =>
+        input.name === "absent"
+          ? Ok({ case: "Missing" as const })
+          : Ok({
+              case: "File" as const,
+              value: {
+                contentType: "application/pdf",
+                filename: input.name,
+                contents: patterned(input.size),
+              },
+            }),
+      ),
     image: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([137, 80, 78, 71]) })),
     inline: () => effect(() => Ok({ case: "Loaded" as const, value: bytesOf([1, 2, 3]) })),
+    fetchRun: () => effect(() => Ok({ case: "Viewed" as const, value: payload("run") })),
+    summary: () => effect(() => Ok({ case: "Viewed" as const, value: payload("summary") })),
+    scopeView: () => effect(() => Ok({ case: "Viewed" as const, value: payload("scope") })),
   };
 }
 
@@ -259,9 +319,14 @@ async function serve(provider: NumericProvider, faults: Faults) {
     const responseHeaders = Object.fromEntries(served.headers);
     if (faults.selector) responseHeaders["x-case"] = "wrong";
     outgoing.writeHead(served.status, responseHeaders);
-    outgoing.end(
-      faults.gateway ? '{"not":"declared"}' : new Uint8Array(await served.arrayBuffer()),
-    );
+    if (faults.gateway || served.body === null) {
+      outgoing.end(faults.gateway ? '{"not":"declared"}' : undefined);
+      return;
+    }
+    const reader = served.body.getReader();
+    for (let read = await reader.read(); !read.done; read = await reader.read())
+      if (!outgoing.write(read.value)) await once(outgoing, "drain");
+    outgoing.end();
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -362,6 +427,172 @@ function operationChecks(
             content.length === 0 ? "0:empty" : "2:0",
           );
         }
+      },
+    ],
+    [
+      "multipart-form-roundtrips-text-json-and-file-parts",
+      async () => {
+        const created = C.FormInput.create({
+          token: "Secret",
+          title: "a\u00e9 b",
+          count: 7,
+          labels: ["x", "y"],
+          cover: {
+            contentType: "image/png",
+            filename: "c.png",
+            contents: new Uint8Array([0, 255]),
+          },
+          pages: [
+            { contentType: "text/plain", contents: new Uint8Array() },
+            {
+              contentType: "application/octet-stream",
+              filename: "p.bin",
+              contents: new TextEncoder().encode("--contract-generator-0"),
+            },
+          ],
+        });
+        if (created.isErr()) throw new Error("Fixture form");
+        const result = await client.form(created.value.value)(undefined, signal, Infinity);
+        assert.equal(
+          result.isOk() && result.value.value.value,
+          "Secret|a\u00e9 b|7|x+y|image/png;c.png;0.255|text/plain;-;|application/octet-stream;p.bin;45.45.99.111.110.116.114.97.99.116.45.103.101.110.101.114.97.116.111.114.45.48",
+        );
+      },
+    ],
+    [
+      "multipart-form-from-a-browser-reports-unknown-parts-and-defaults-file-content-type",
+      async () => {
+        const body = [
+          "--b",
+          'Content-Disposition: form-data; name="title"',
+          "",
+          "T",
+          "--b",
+          'Content-Disposition: form-data; name="count"',
+          "",
+          "2",
+          "--b",
+          'Content-Disposition: form-data; name="labels"',
+          "Content-Type: application/json",
+          "",
+          "[]",
+          "--b",
+          'Content-Disposition: form-data; name="cover"; filename="a"',
+          "",
+          "z",
+          "--b",
+          'Content-Disposition: form-data; name="extra"',
+          "",
+          "e",
+          "--b--",
+          "",
+        ].join("\r\n");
+        const request = new Request("http://127.0.0.1/form", {
+          method: "POST",
+          headers: { "content-type": 'multipart/form-data; boundary="b"', "x-token": "K" },
+          body,
+        });
+        const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+        assert.equal(result.isOk(), true);
+        if (result.isErr()) return;
+        assert.equal(await result.value.value.text(), '{"value":"K|T|2||text/plain;a;122"}');
+        assert.deepEqual(result.value.diagnostics, [{ path: "", key: "extra" }]);
+      },
+    ],
+    [
+      "multipart-form-rejects-a-missing-boundary-and-a-duplicated-part",
+      async () => {
+        const part = (name: string, value: string): string =>
+          `--b\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+        const complete = `${part("title", "T")}${part("count", "2")}${part("labels", "[]")}${part("cover", "z")}`;
+        for (const [contentType, body, path] of [
+          ["multipart/form-data", `${complete}--b--\r\n`, ""],
+          [
+            "multipart/form-data; boundary=b",
+            `${part("title", "U")}${complete}--b--\r\n`,
+            "/title",
+          ],
+        ] as const) {
+          const request = new Request("http://127.0.0.1/form", {
+            method: "POST",
+            headers: { "content-type": contentType, "x-token": "K" },
+            body,
+          });
+          const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+          assert.deepEqual(
+            result.isErr() &&
+              result.error.kind === "invalid-input" && [result.error.kind, result.error.violations],
+            ["invalid-input", [{ path, rule: "format" }]],
+          );
+        }
+      },
+    ],
+    [
+      "multipart-part-limits-reject-an-oversized-part-and-an-oversized-repeated-element",
+      async () => {
+        const part = (name: string, value: string): string =>
+          `--b\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+        const rest = `${part("count", "2")}${part("labels", "[]")}${part("cover", "z")}`;
+        for (const [title, pages, expected] of [
+          ["t".repeat(16), part("pages", "p".repeat(32)), undefined],
+          ["t".repeat(17), "", "/title"],
+          ["T", `${part("pages", "p")}${part("pages", "p".repeat(33))}`, "/pages/1"],
+        ] as const) {
+          const request = new Request("http://127.0.0.1/form", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data; boundary=b", "x-token": "K" },
+            body: `${part("title", title)}${rest}${pages}--b--\r\n`,
+          });
+          const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+          assert.deepEqual(
+            result.isErr() ? result.error.kind === "invalid-input" && result.error.violations : [],
+            expected === undefined ? [] : [{ path: expected, rule: "maxBytes" }],
+          );
+        }
+      },
+    ],
+    [
+      "streamed-file-download-round-trips-its-filename-and-media-type",
+      async () => {
+        for (const name of ["plain.pdf", 'r\u00e9sum\u00e9 "1"\\%.pdf']) {
+          const result = await client.download(
+            accepted(C.DownloadInput.create({ name, size: 1000 })),
+          )(undefined, signal, Infinity);
+          if (result.isErr() || result.value.case !== "File") throw new Error(String(result));
+          const file = result.value.value;
+          assert.deepEqual([file.contentType, file.filename], ["application/pdf", name]);
+          const bytes = new Uint8Array(await new Response(file.contents).arrayBuffer());
+          assert.deepEqual(
+            Array.from(bytes),
+            Array.from({ length: 1000 }, (_, index) => index % 251),
+          );
+        }
+        const absent = await client.download(
+          accepted(C.DownloadInput.create({ name: "absent", size: 1 })),
+        )(undefined, signal, Infinity);
+        assert.equal(absent.isOk() && absent.value.case, "Missing");
+      },
+    ],
+    [
+      "streamed-file-download-delivers-a-large-body-as-it-is-read",
+      async () => {
+        const size = 64 * 1024 * 1024;
+        streamed.produced = 0;
+        const result = await client.download(
+          accepted(C.DownloadInput.create({ name: "large.bin", size })),
+        )(undefined, signal, Infinity);
+        if (result.isErr() || result.value.case !== "File") throw new Error(String(result));
+        await delay(200);
+        assert.ok(streamed.produced < size / 4, `produced ${streamed.produced} before reading`);
+        const reader = result.value.value.contents.getReader();
+        let total = 0;
+        for (let read = await reader.read(); !read.done; read = await reader.read()) {
+          for (let index = 0; index < read.value.length; index += 1)
+            if (read.value[index] !== (total + index) % 251)
+              throw new Error(`byte ${total + index}`);
+          total += read.value.length;
+        }
+        assert.equal(total, size);
       },
     ],
     [
@@ -540,6 +771,45 @@ function archiveChecks(base: string): readonly Check[] {
 }
 
 /**
+ * Real HTTP dispatch of routes that share a shape and are told apart by placeholder domains
+ * @param base - Service origin of the served provider
+ * @param provider - Generated provider
+ * @returns Named checks
+ */
+function precedenceChecks(base: string, provider: NumericProvider): readonly Check[] {
+  const client = createHttpClient({ baseUrl: base, transport: createFetchTransport(fetch) });
+  const signal = new AbortController().signal;
+  const served = async (path: string) =>
+    await provider.handleHttp(new Request(`http://127.0.0.1${path}`))(undefined, signal, Infinity);
+  return [
+    [
+      "a-literal-route-wins-over-a-placeholder-whose-domain-excludes-it",
+      async () => {
+        const summary = await client.summary(accepted(C.SummaryInput.create({})))(
+          undefined,
+          signal,
+          Infinity,
+        );
+        assert.equal(summary.isOk() && summary.value.value.value, "summary");
+        const id = "2f1c4a5e-0b7d-4c1e-9a3f-6d8e2b1c0a9f";
+        const run = await client.fetchRun(accepted(C.FetchRunInput.create({ id })))(
+          undefined,
+          signal,
+          Infinity,
+        );
+        assert.equal(run.isOk() && run.value.value.value, "run");
+        const scoped = await served("/ABC/x");
+        assert.equal(scoped.isOk() && (await scoped.value.value.text()), '{"value":"scope"}');
+        for (const outside of ["/runs/other", "/abc/x"]) {
+          const rejected = await served(outside);
+          assert.equal(rejected.isErr(), true, outside);
+        }
+      },
+    ],
+  ];
+}
+
+/**
  * Every named numeric, selector and placement guarantee
  * @param write - Sink of one JSON result line per check
  * @returns Completion after every check reported and the host closed
@@ -563,6 +833,7 @@ export async function runNumericChecks(write: (line: string) => void): Promise<v
         ...numericChecks(),
         ...operationChecks(base, provider, selection, faults),
         ...archiveChecks(base),
+        ...precedenceChecks(base, provider),
       ],
       write,
     );

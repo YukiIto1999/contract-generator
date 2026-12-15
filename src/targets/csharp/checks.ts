@@ -20,12 +20,13 @@ const integerScalars: Readonly<Record<string, true>> = {
  */
 function numericText(c: CSharpContext, id: string, value: string): string {
   const node = c.node(id);
-  if (node.kind !== "scalar") return `${value}.ToString("R", CultureInfo.InvariantCulture)`;
+  if (node.kind !== "scalar")
+    return `${value}.ToString("R", global::System.Globalization.CultureInfo.InvariantCulture)`;
   const storage = c.storage(node);
-  if (storage === "ExactDecimal") return `${value}.Text`;
+  if (storage === "ContractRuntime::ExactDecimal") return `${value}.Text`;
   return integerScalars[node.scalar] === true
-    ? `${value}.ToString(CultureInfo.InvariantCulture)`
-    : `${value}.ToString("R", CultureInfo.InvariantCulture)`;
+    ? `${value}.ToString(global::System.Globalization.CultureInfo.InvariantCulture)`
+    : `${value}.ToString("R", global::System.Globalization.CultureInfo.InvariantCulture)`;
 }
 
 /** Length restrictions on array elements or bytes
@@ -62,7 +63,7 @@ function rangeConstraint(
   if (minimum === undefined && maximum === undefined) return "";
   const bound = (limit: typeof minimum): string =>
     `${limit === undefined ? "null" : quote(limit.value)}, ${limit?.exclusive === true}`;
-  return `Wire.Range(${numericText(c, id, value)}, ${bound(minimum)}, ${bound(maximum)}, c, ${path});`;
+  return `ContractRuntime::Wire.Range(${numericText(c, id, value)}, ${bound(minimum)}, ${bound(maximum)}, c, ${path});`;
 }
 
 /** Constraint source generation
@@ -86,7 +87,7 @@ export function constraints(
   const countable = node.kind === "array" || scalar?.scalar === "bytes";
   return lines(
     textual &&
-      `Wire.Text(${value}, ${rules.minLength ?? "null"}, ${rules.maxLength ?? "null"}, ${rules.format === "uuid"}, ${patternReference(c, rules.pattern)}, c, ${path});`,
+      `ContractRuntime::Wire.Text(${value}, ${rules.minLength ?? "null"}, ${rules.maxLength ?? "null"}, ${rules.format === "uuid"}, ${patternReference(c, rules.pattern)}, c, ${path});`,
     countable && itemConstraints(rules, value, path),
     rangeConstraint(c, id, rules, value, path),
   );
@@ -135,7 +136,7 @@ function checkMethod(c: CSharpContext, method: string, use: TypeUse, subject: st
       "path",
       "decoded",
     ]),
-    `internal static void ${method}(${c.use(use)} value, ReadContext c, Wire.Path path, bool decoded) {`,
+    `internal static void ${method}(${c.use(use)} value, ContractRuntime::ReadContext c, ContractRuntime::Wire.Path path, bool decoded) {`,
     use.nullable && `if (${absent}) return;`,
     "int before = c.ViolationCount;",
     `if (!decoded) ${c.codec(use.id)}.Check(${c.unwrap(use, "value")}, c, path);`,

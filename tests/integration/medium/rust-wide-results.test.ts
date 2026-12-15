@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import { acceptedInputs, call, drive, provider } from "./rust/drivers.js";
 import { build, dispose, type Native } from "./rust/native.js";
-import { peer, respond, stopChildren } from "./rust/protocol.js";
+import { field, peer, respond, stopChildren } from "./rust/protocol.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 1_800_000 });
 const native = test;
@@ -194,5 +194,32 @@ native(
       kind: "rejected",
       outcome: "Refused",
     });
+  },
+);
+
+native(
+  "dispatches a literal route before a placeholder route whose domain excludes the literal",
+  async () => {
+    const server = await provider(built, "{}");
+    const id = "2f1c4a5e-0b7d-4c1e-9a3f-6d8e2b1c0a9f";
+    for (const [path, operation, accepted] of [
+      ["/runs/summary", "summary", {}],
+      [`/runs/${id}`, "fetchRun", { id }],
+      ["/ABC/x", "scopeView", { scope: "ABC", view: "x" }],
+    ] as const) {
+      const served = await fetch(`${server.origin}${path}`);
+      expect(served.status, path).toBe(204);
+      expect(
+        await server.stderr.find((line) => field(line.json, "operation") === operation),
+      ).toMatchObject({ json: { accepted } });
+    }
+    for (const [path, violation] of [
+      ["/runs/other", { path: "/id", rule: "format" }],
+      ["/abc/x", { path: "/scope", rule: "format" }],
+    ] as const) {
+      const refused = await fetch(`${server.origin}${path}`);
+      expect(refused.status, path).toBe(400);
+      expect(field(await refused.json(), "violations"), path).toEqual([violation]);
+    }
   },
 );

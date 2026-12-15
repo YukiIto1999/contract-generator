@@ -33,7 +33,7 @@ function ownedFactory(c: CSharpContext, node: ObjectType): string {
       fieldDocs(node),
       "Immutable object or positioned violations",
     ),
-    `public static Result<Accepted<${c.type(node.id)}>, ContractFailure> Create(${parameterList(c, node, replace)}) => ${c.codec(node.id)}.Create(${node.fields.map((f) => name(f.name)).join(", ")});`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${c.type(node.id)}>, ContractRuntime::ContractFailure> Create(${parameterList(c, node, replace)}) => ${c.codec(node.id)}.Create(${node.fields.map((f) => name(f.name)).join(", ")});`,
   );
 }
 
@@ -69,7 +69,7 @@ export function objectDeclaration(
       fieldDocs(node),
       "Object or positioned violations",
     ),
-    `public static Result<Accepted<${t}>, ContractFailure> Create(${parameters}) => ${c.codec(node.id)}.Create(${names});`,
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Create(${parameters}) => ${c.codec(node.id)}.Create(${names});`,
     ownedFactory(c, node),
     "}",
   );

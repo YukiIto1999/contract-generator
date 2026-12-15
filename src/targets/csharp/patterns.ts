@@ -6,7 +6,8 @@ import { doc } from "./docs.js";
 import { lines, quote } from "./naming.js";
 
 /** Options of every generated matcher: culture-independent, and linear in the length of the text */
-const matcherOptions = "RegexOptions.CultureInvariant | RegexOptions.NonBacktracking";
+const matcherOptions =
+  "global::System.Text.RegularExpressions.RegexOptions.CultureInvariant | global::System.Text.RegularExpressions.RegexOptions.NonBacktracking";
 
 /**
  * Distinct patterns that a contract applies to text
@@ -57,7 +58,7 @@ export function patternReason(
  * @returns The shared matcher, or null without a pattern
  */
 export function patternReference(c: CSharpContext, pattern: string | undefined): string {
-  return pattern === undefined ? "null" : `Wire.${c.patternNames.get(pattern)!}`;
+  return pattern === undefined ? "null" : `ContractRuntime::Wire.${c.patternNames.get(pattern)!}`;
 }
 
 /**
@@ -75,7 +76,7 @@ export function renderPatterns(c: CSharpContext): string {
     ...[...c.patternNames].map(([source, name], index) =>
       lines(
         doc(`Linear-time matcher of the declared pattern ${index}`),
-        `internal static readonly Regex ${name} = new(${quote(prepareDotNetPattern(source).unwrap().source)}, ${matcherOptions});`,
+        `internal static readonly global::System.Text.RegularExpressions.Regex ${name} = new(${quote(prepareDotNetPattern(source).unwrap().source)}, ${matcherOptions});`,
       ),
     ),
     "}",

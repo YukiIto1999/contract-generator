@@ -66,6 +66,16 @@ export interface ByteSequence {
   toUint8Array(): Uint8Array<ArrayBuffer>;
 }
 
+/** Binary file streamed as the whole HTTP response body without being held in memory */
+export interface StreamedFile {
+  /** Content-Type of the contents, within the media range the result declares */
+  readonly contentType: string;
+  /** Attachment filename of Content-Disposition, absent without one */
+  readonly filename?: string;
+  /** Contents read once by their receiver */
+  readonly contents: ReadableStream<Uint8Array>;
+}
+
 /** Shared contract mismatch rather than expected remote rejection */
 export class ContractDefect extends Error {
   /** Contract failure details without unknown property values */

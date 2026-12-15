@@ -31,7 +31,7 @@ const textualScalars: Readonly<Record<string, true>> = {
  * @param field - Parameter field
  * @returns String token marker
  */
-function isTextParameter(c: CSharpContext, field: Field): boolean {
+export function isTextParameter(c: CSharpContext, field: Field): boolean {
   const node = c.node(field.type.id);
   switch (node.kind) {
     case "scalar":
@@ -86,17 +86,17 @@ function projectBody(
     const member = inputOf(c, operation).fields.find((field) => field.name === body.parameter)!;
     return `if (root.TryGetProperty(${quote(member.wireName)}, out var member)) body = member.GetRawText();`;
   }
-  if (shape !== "parameters") return "";
+  if (shape !== "parameters" && shape !== "multipart") return "";
   return lines(
-    "using var stream = new MemoryStream();",
-    "using (var writer = new Utf8JsonWriter(stream, Wire.WriterOptions)) {",
+    "using var stream = new global::System.IO.MemoryStream();",
+    "using (var writer = new global::System.Text.Json.Utf8JsonWriter(stream, ContractRuntime::Wire.WriterOptions)) {",
     "writer.WriteStartObject();",
     "foreach (var property in root.EnumerateObject()) {",
     `if (${parameters.map(({ field }) => `property.Name != ${quote(field.wireName)}`).join(" && ") || "true"}) { writer.WritePropertyName(property.Name); writer.WriteRawValue(property.Value.GetRawText(), skipInputValidation: true); }`,
     "}",
     "writer.WriteEndObject();",
     "}",
-    "body = Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));",
+    "body = global::System.Text.Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));",
   );
 }
 
@@ -120,18 +120,18 @@ function projectMethod(
       ["value"],
       "Placed parameter texts and JSON body or positioned violations",
     ),
-    `public static Result<Projection, ContractFailure> Project(${c.type(input.id)} value) {`,
+    `public static global::TypeModeling.Domain.Result<Projection, ContractRuntime::ContractFailure> Project(${c.type(input.id)} value) {`,
     `var encoded = ${shape === "binary" ? "EncodeParameters(value)" : `${c.codec(input.id)}.Encode(value, "http")`};`,
     "if (encoded.IsFailed(out var failed, out var json)) return failed;",
-    "using var document = Wire.Parse(json);",
+    "using var document = ContractRuntime::Wire.Parse(json);",
     "var root = document.RootElement;",
     ...parameters.map(
       ({ field, property }) =>
-        `string? ${property} = root.TryGetProperty(${quote(field.wireName)}, out var e${property}) ? (e${property}.ValueKind == JsonValueKind.String ? e${property}.GetString() : e${property}.GetRawText()) : null;`,
+        `string? ${property} = root.TryGetProperty(${quote(field.wireName)}, out var e${property}) ? (e${property}.ValueKind == global::System.Text.Json.JsonValueKind.String ? e${property}.GetString() : e${property}.GetRawText()) : null;`,
     ),
     "string? body = null;",
     projectBody(c, operation, shape, parameters),
-    `return Result.Succeeded(new Projection(${[...parameters.map(({ property }) => property), "body"].join(", ")}));`,
+    `return global::TypeModeling.Domain.Result.Succeeded(new Projection(${[...parameters.map(({ property }) => property), "body"].join(", ")}));`,
     "}",
   );
 }
@@ -146,11 +146,11 @@ function decodeParameter(c: CSharpContext, parameter: TransportParameter): strin
   return lines(
     `if (${argument} is not null) {`,
     "try {",
-    `string token = ${isTextParameter(c, field) ? `Wire.Quote(${argument})` : argument};`,
-    "using var parameter = Wire.Parse(token);",
+    `string token = ${isTextParameter(c, field) ? `ContractRuntime::Wire.Quote(${argument})` : argument};`,
+    "using var parameter = ContractRuntime::Wire.Parse(token);",
     `writer.WritePropertyName(${quote(field.wireName)});`,
     "writer.WriteRawValue(parameter.RootElement.GetRawText(), skipInputValidation: true);",
-    `} catch (Exception exception) when (exception is JsonException or EncoderFallbackException) { c.Add(Wire.At("", ${quote(field.wireName)}), "format"); }`,
+    `} catch (global::System.Exception exception) when (exception is global::System.Text.Json.JsonException or global::System.Text.EncoderFallbackException) { c.Add(ContractRuntime::Wire.At("", ${quote(field.wireName)}), "format"); }`,
     "}",
   );
 }
@@ -199,7 +199,7 @@ function decodeMethod(
   const t = c.type(input.id);
   const bodyArgs =
     shape === "binary"
-      ? ["ImmutableArray<byte> body", "bool hasBody"]
+      ? ["global::System.Collections.Immutable.ImmutableArray<byte> body", "bool hasBody"]
       : shape === "none"
         ? []
         : [shape === "member" ? "string? body" : "string body"];
@@ -209,16 +209,16 @@ function decodeMethod(
       : `Decode(mapped, body${shape === "binary" ? ", hasBody" : ""})`;
   return lines(
     decodeDocumentation(shape, parameters),
-    `public static Result<Accepted<${t}>, ContractFailure> DecodeRequest(${[...parameters.map(({ argument }) => `string? ${argument}`), ...bodyArgs].join(", ")}) {`,
-    "var c = new ReadContext();",
-    "using var stream = new MemoryStream();",
-    "using (var writer = new Utf8JsonWriter(stream, Wire.WriterOptions)) {",
+    `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> DecodeRequest(${[...parameters.map(({ argument }) => `string? ${argument}`), ...bodyArgs].join(", ")}) {`,
+    "var c = new ContractRuntime::ReadContext();",
+    "using var stream = new global::System.IO.MemoryStream();",
+    "using (var writer = new global::System.Text.Json.Utf8JsonWriter(stream, ContractRuntime::Wire.WriterOptions)) {",
     "writer.WriteStartObject();",
     ...parameters.map((parameter) => decodeParameter(c, parameter)),
     "writer.WriteEndObject();",
     "}",
     `if (!c.IsValid) return c.Finish(default(${t})!);`,
-    "string mapped = Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));",
+    "string mapped = global::System.Text.Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));",
     `return ${accepted};`,
     "}",
   );
