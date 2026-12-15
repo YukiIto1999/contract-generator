@@ -261,7 +261,7 @@ pattern のない module は RE2JS を import しない。
 
 ### C#
 
-生成する project は、[TypeModeling `v0.4.2`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.2) と [EffectSystem `v0.5.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.5.0) の source を参照する。
+生成する project は、[TypeModeling `v0.5.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.5.0) と [EffectSystem `v0.6.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.6.0) の source を参照する。
 二つの checkout は `typemodeling-dotnet/` と `effectsystem-dotnet/` の名前で隣に並べる。
 project の絶対 path は、利用側の `Directory.Build.props` に、MSBuild の property `TypeModelingProjectPath` と `EffectSystemProjectPath` として一度だけ書く。
 `Directory.Build.props` は、MSBuild が各 project の directory から親へたどって最初に見つけた一つを自動で import する。

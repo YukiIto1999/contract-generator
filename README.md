@@ -246,7 +246,7 @@ A declaration named like a JavaScript global that the generated code uses, such 
 
 ### C#
 
-The generated projects require [TypeModeling `v0.4.2`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.4.2) and [EffectSystem `v0.5.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.5.0).
+The generated projects require [TypeModeling `v0.5.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.5.0) and [EffectSystem `v0.6.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.6.0).
 Place the source checkouts side by side as `typemodeling-dotnet/` and `effectsystem-dotnet/`.
 Write the absolute project paths once, as the MSBuild properties `TypeModelingProjectPath` and `EffectSystemProjectPath`, in the consuming repository's `Directory.Build.props`.
 MSBuild imports the first `Directory.Build.props` that it finds when it walks up from each project's directory, so every project in that tree receives the same settings.
