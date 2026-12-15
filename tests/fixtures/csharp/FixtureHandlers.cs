@@ -31,6 +31,8 @@ internal sealed class FixtureHandlers : IContractHandlers
             return fx.Succeed(Required(SubmitSuccess.Created.Create(Required(Receipt.Create(value: "pid:" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture))))));
         if (input.Input.Label == "zzz")
             return fx.Try(async (_, deadline, token) => { await Task.Delay(200, token); return Required(SubmitSuccess.Completed.Create()); }, exception => throw exception);
+        if (input.Input.Label == "hld")
+            return fx.Try(async (_, deadline, token) => { await Task.Delay(5000, token); return Required(SubmitSuccess.Completed.Create()); }, exception => throw exception);
         var receipt = Required(Receipt.Create(value: "limit:" + input.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         if (input.Input.Count == 2) return fx.Succeed(Required(SubmitSuccess.Queued.Create(receipt)));
         if (input.Input.Count == 3) return fx.Succeed(Required(SubmitSuccess.Completed.Create()));

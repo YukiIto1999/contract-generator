@@ -149,7 +149,7 @@ For `submit`, the payload is `{"input":<Envelope>,"limit":<optional 1..3>}`.
 
 The handwritten fixture handler selects `Created` for `input.count=1`, `Queued` for `2`, and `Completed` for `3`.
 For the first two results its receipt is `limit:N`, exposing provider default application to `3` without client-side repair.
-The label `rej` selects the declared rejection; `zzz` introduces a cancellable 200 ms handler wait; `dl` returns the absolute instant received by the native effect as `deadline:<ISO instant>`; `pid` returns the handler's process id.
+The label `rej` selects the declared rejection; `zzz` introduces a cancellable 200 ms handler wait that completes; `hld` holds the handler for a cancellable 5 s, far beyond the 50 ms cancellation and deadline of the running-call scenarios, so a loaded machine cannot let it complete first; `dl` returns the absolute instant received by the native effect as `deadline:<ISO instant>`; `pid` returns the handler's process id.
 The adapter calls generated factories for receipts and rejections rather than recreating validation.
 
 IPC requests start the same executable with `--ipc-worker` in a separate process, pass the generated command and parameters, and return the provider's resolved tagged envelope.

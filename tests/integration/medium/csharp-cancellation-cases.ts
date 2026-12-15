@@ -37,12 +37,12 @@ export function cancellationScenarios(
     ],
     [
       "cancellation while the handler or transport is running",
-      call("zzz", { cancelAfterMs: 50 }),
+      call("hld", { cancelAfterMs: 50 }),
       canceled("parent"),
     ],
     [
       "a host deadline that expires while running",
-      call("zzz", { deadlineAfterMs: 50 }),
+      call("hld", { deadlineAfterMs: 50 }),
       { exit: "transport", reason: "deadline" },
     ],
     [
