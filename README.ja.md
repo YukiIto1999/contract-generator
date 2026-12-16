@@ -100,6 +100,9 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 | `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ      |
 | `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                              |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                      |
+| `@httpApiKeyAuth(location, name)`                         | 空の model を、`header`・`query`・`cookie` のいずれかで key を示す認証の方式にする                      |
+| `@httpBearerAuth`                                         | 空の model を、bearer token で示す認証の方式にする                                                      |
+| `@@httpSecurity(op, ...schemes)`                          | 経路を満たす資格情報の組を一つ定める。付けるたびに選択肢が増え、方式のない組は認証なしを表す            |
 | `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                             |
 | `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                                 |
 | `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                       |
@@ -199,6 +202,7 @@ emitter は印を削除せず競合を報告し、復旧には所有者が残っ
 標準の `@typespec/openapi3` と `@typespec/json-schema` はそれらの宣言を読まない。
 同じ契約に対してこの emitter と並べて実行できるが、出力は別の HTTP の面を表し、束縛ごとの表現を持たない。
 契約駆動の test と交換には `http/openapi.json` を使い、標準の emitter の出力で代えない。
+`@@httpSecurity` はそこにだけ、操作の `security` と、方式の model の名前を持つ `components.securitySchemes` として現れる。生成した client と提供側は資格情報を送らず検証もせず、それは host の transport と認証が持つ。
 
 生成する handler の Interface は、接続のうち契約側の口である。
 手書きの adapter がそれを実装して application を呼ぶので、application は生成コードに依存しない。

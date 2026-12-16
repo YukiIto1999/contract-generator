@@ -86,6 +86,27 @@ extern dec httpParameter(target: Operation, parameter: valueof string, location:
 extern dec httpResult(target: Operation, outcomeName: valueof string, status: valueof int32, mediaType?: valueof string, headers?: valueof Record<string>);
 
 /**
+ * API key credential scheme named after the model in HTTP security requirements, whose doc comment describes it
+ * @param target Model without properties naming the scheme with letters, digits, dot, hyphen or underscore
+ * @param location Where the client presents the key
+ * @param name Header, query parameter or cookie name: an HTTP token for a header or cookie, and text without whitespace or control characters for a query parameter
+ */
+extern dec httpApiKeyAuth(target: Model, location: valueof ("header" | "query" | "cookie"), name: valueof string);
+
+/**
+ * Bearer token credential scheme of the Authorization header named after the model in HTTP security requirements, whose doc comment describes it
+ * @param target Model without properties naming the scheme with letters, digits, dot, hyphen or underscore
+ */
+extern dec httpBearerAuth(target: Model);
+
+/**
+ * One alternative set of credentials the HTTP route requires: a request satisfies the alternative by presenting every listed scheme, each declaration adds another alternative, and an alternative without schemes admits a request without credentials. Generated clients and providers neither present nor verify credentials; the host transport and authentication own them
+ * @param target Operation with an HTTP publication
+ * @param schemes Models marked @httpApiKeyAuth or @httpBearerAuth
+ */
+extern dec httpSecurity(target: Operation, ...schemes: Model[]);
+
+/**
  * Host supplied IPC command
  * @param target Operation exposed through the host transport
  * @param command Transport command name

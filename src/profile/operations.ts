@@ -58,6 +58,7 @@ export function operationOf(state: CompileState, operation: CompilerOperation): 
     outcomes,
     outcomeNames,
     types: state.types,
+    securitySchemes: state.securitySchemes,
     origin: (target) => state.origin(target),
     issue: (code, target, reason, subject) => state.issue(code, target, reason, subject ?? id),
   });

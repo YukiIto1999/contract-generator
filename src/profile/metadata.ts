@@ -1,6 +1,7 @@
 import {
   getNamespaceFullName,
   type DiagnosticTarget,
+  type Model,
   type ModelProperty,
   type Operation,
   type Program,
@@ -42,11 +43,28 @@ export interface OperationMetadata {
     readonly mediaType?: string;
     readonly headers: Readonly<Record<string, string>>;
   }>[];
+  /** Credential alternatives of the HTTP route, one per declaration, each naming its scheme models */
+  readonly security: Applied<readonly Model[]>[];
   /** Explicit IPC command declarations */
   readonly ipc: Applied<string>[];
   /** Explicit IPC result tags */
   readonly ipcResults: Applied<{ readonly outcome: string; readonly tag: string }>[];
 }
+
+/** Credential scheme declared on a model that HTTP security requirements name */
+export type AuthSchemeDeclaration =
+  | {
+      /** Key presented in a header, query parameter or cookie */
+      readonly kind: "apiKey";
+      /** Location written by the author */
+      readonly location: string;
+      /** Header, query parameter or cookie name */
+      readonly name: string;
+    }
+  | {
+      /** Bearer token of the Authorization header */
+      readonly kind: "bearer";
+    };
 
 /** Binding-local scalar encoding declaration */
 export interface BindingEncoding {
@@ -65,6 +83,7 @@ export const stateKeys = {
   filePart: Symbol.for("@yukiito1999/contract-generator.filePart"),
   operations: Symbol.for("@yukiito1999/contract-generator.operations"),
   encodings: Symbol.for("@yukiito1999/contract-generator.encodings"),
+  authSchemes: Symbol.for("@yukiito1999/contract-generator.authSchemes"),
 } as const;
 
 /**
@@ -97,12 +116,45 @@ export function operationMetadata(program: Program, operation: Operation): Opera
       multipart: [],
       parameters: [],
       httpResults: [],
+      security: [],
       ipc: [],
       ipcResults: [],
     };
     map.set(operation, metadata);
   }
   return metadata;
+}
+
+/**
+ * Credential scheme declarations of a model without last-writer-wins behavior
+ * @param program - Compiler program with isolated decorator state
+ * @param target - Model naming the scheme
+ * @returns Every scheme declaration of the model for conflict validation
+ */
+export function authSchemeMetadata(
+  program: Program,
+  target: Model,
+): Applied<AuthSchemeDeclaration>[] {
+  const map = program.stateMap(stateKeys.authSchemes) as Map<
+    Type,
+    Applied<AuthSchemeDeclaration>[]
+  >;
+  let entries = map.get(target);
+  if (!entries) {
+    entries = [];
+    map.set(target, entries);
+  }
+  return entries;
+}
+
+/**
+ * Whether a model names a credential scheme rather than a payload type
+ * @param program - Compiler program with isolated decorator state
+ * @param type - Compiler type to classify
+ * @returns Whether a scheme decorator was applied to the type
+ */
+export function isAuthScheme(program: Program, type: Type): boolean {
+  return (program.stateMap(stateKeys.authSchemes) as Map<Type, unknown>).has(type);
 }
 
 /**
