@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Breaking: the emitter requires `@typespec/compiler` 1.19.0 instead of 1.17.0 as its exact peer dependency. Compiler 1.17.0 installs `tar` 7.5.22, which has known path traversal and file overwrite vulnerabilities fixed only in `tar` 8; 1.19.0 installs `tar` 8. Consumers update their `@typespec/compiler` to 1.19.0. The generated code is unchanged. A `typeref(...)` value, which compiler 1.19.0 adds behind its `typeref` feature, is reported as `unsupported-default` when used as a provider default.
+
 ## 0.2.0 - 2026-12-15
 
 ### Added

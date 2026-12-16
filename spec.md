@@ -105,7 +105,7 @@ engineのcompile能力を越える`a{1001}`や`(a{40}){40}`なども拒否し、
 正規化を経ないモデルのTypeScript直接renderでも同じ適格性を調べ、失敗を`typescript-pattern`とする。
 既定値とliteral・enumの値域検査にも同じ安全な実行器を使い、契約に書かれたpatternをnative `RegExp`で実行しない。
 この保証は生成器が所有する処理に限る。
-TypeSpec 1.17.0の`@pattern` decoratorは、emitterの事前検査より前にnative `RegExp(pattern)`を構築して構文を検査し、元のsourceを保持するが、そのdecoratorでは照合しない。
+TypeSpec 1.19.0の`@pattern` decoratorは、emitterの事前検査より前にnative `RegExp(pattern)`を構築して構文を検査し、元のsourceを保持するが、そのdecoratorでは照合しない。
 生成器の照合の置換によってfrontendのnative正規表現のparseまで除去したと扱わず、任意の悪意あるcompiler入力に対する処理全体のresource上限を保証しない。
 
 patternを含むTypeScript moduleだけがRE2JSをimportし、異なるsourceごとに一度compileして元の文字列に同期的な`.test`を行う。全文一致の`.matches`へ置き換えない。

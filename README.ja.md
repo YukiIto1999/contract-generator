@@ -32,7 +32,7 @@ npm ci
 npm run build
 ```
 
-Node は 24.11 以降の 24 系か 26 以降を使い、`@typespec/compiler` は 1.17.0 を使う。
+Node は 24.11 以降の 24 系か 26 以降を使い、`@typespec/compiler` は 1.19.0 を使う。
 
 ## 契約の記述
 
@@ -428,7 +428,7 @@ TypeScript の直接 render も、同じ適格性検査に失敗した式を `ty
 受理した固定の式に対する破局的なバックトラッキングを除く保証であり、任意に長い入力、多数の field、多数の式に対する総作業量の上限を保証するものではない。
 要求サイズの制限、scheduling、resource budget は host が所有する。
 保証の境界は生成器が所有する profile と実行経路から始まる。
-emitter の事前検査より前に、TypeSpec 1.17.0 の `@pattern` decorator は native `RegExp(pattern)` を構築して構文を調べ、元の source を保存する。
+emitter の事前検査より前に、TypeSpec 1.19.0 の `@pattern` decorator は native `RegExp(pattern)` を構築して構文を調べ、元の source を保存する。
 この decorator 自体は照合しない。
 生成器が所有する照合を置き換えても、frontend の native 正規表現の parse はなくならず、任意の悪意ある compiler 入力に対する処理全体の resource 上限を保証するものではない。
 

@@ -32,7 +32,7 @@ npm ci
 npm run build
 ```
 
-It requires Node 24.11 or later within 24.x, or Node 26 or later, and `@typespec/compiler` 1.17.0.
+It requires Node 24.11 or later within 24.x, or Node 26 or later, and `@typespec/compiler` 1.19.0.
 
 ## Authoring a contract
 
@@ -394,7 +394,7 @@ Generator-owned default and literal/enum domain checks use the same safe executo
 For a fixed admitted pattern, this removes catastrophic backtracking, but does **not** bound total work across arbitrarily large input, many fields, or many patterns.
 Host request limits, scheduling, and resource budgets remain host responsibilities.
 This guarantee starts at the generator-owned profile/execution boundary.
-Before the emitter's preflight, TypeSpec 1.17.0's `@pattern` decorator constructs native `RegExp(pattern)` to check syntax and stores the original source; that decorator does not perform matching.
+Before the emitter's preflight, TypeSpec 1.19.0's `@pattern` decorator constructs native `RegExp(pattern)` to check syntax and stores the original source; that decorator does not perform matching.
 Replacing generator-owned matching therefore does not remove frontend native regex parsing or establish an end-to-end resource bound for arbitrary hostile compiler input.
 
 Generated C# matches the original string with a `RegexOptions.NonBacktracking` `Regex`, built once per distinct pattern source in a static field of `Wire`.
