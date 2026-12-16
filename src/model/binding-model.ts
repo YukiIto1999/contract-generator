@@ -45,6 +45,29 @@ export interface HttpResult {
   readonly origin: Origin;
 }
 
+/** Credential scheme a client presents to satisfy an HTTP security requirement */
+export type HttpSecurityScheme =
+  | {
+      /** Key presented in a header, query parameter or cookie */
+      readonly kind: "apiKey";
+      /** Published scheme name */
+      readonly name: string;
+      /** Where the key is presented */
+      readonly location: "header" | "query" | "cookie";
+      /** Header, query parameter or cookie name as declared */
+      readonly wireName: string;
+      /** Scheme description, empty when undocumented */
+      readonly description: string;
+    }
+  | {
+      /** Bearer token of the Authorization header */
+      readonly kind: "bearer";
+      /** Published scheme name */
+      readonly name: string;
+      /** Scheme description, empty when undocumented */
+      readonly description: string;
+    };
+
 /** Complete HTTP interpretation of a public operation */
 export interface HttpBinding {
   /** Uppercase HTTP method */
@@ -59,6 +82,8 @@ export interface HttpBinding {
   readonly parameters: readonly HttpParameter[];
   /** Exhaustive unambiguous result mappings */
   readonly results: readonly HttpResult[];
+  /** Credential alternatives, any one of which satisfies the route, each listing schemes presented together, in canonical order; empty when the contract declares no requirement */
+  readonly security: readonly (readonly HttpSecurityScheme[])[];
   /** Original operation mapping */
   readonly origin: Origin;
 }

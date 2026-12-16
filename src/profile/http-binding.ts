@@ -4,6 +4,7 @@ import type { BindingContext } from "./binding-context.js";
 import { compileBody } from "./http-body.js";
 import { compileParameters } from "./http-parameters.js";
 import { compileResults } from "./http-results.js";
+import { compileSecurity } from "./http-security.js";
 
 /** HTTP method token grammar of RFC 9110 */
 const methodToken = /^[!#$%&'*+.^_`|~0-9A-Z-]+$/;
@@ -38,6 +39,7 @@ export function compileHttp(context: BindingContext): HttpBinding | undefined {
   checkPlaceholders(context, route.target, path, parameters);
   const { body, requestMediaType } = compileBody(context, route, method, placed);
   const results = compileResults(context, method);
+  const security = compileSecurity(context);
   return {
     method,
     path,
@@ -45,6 +47,7 @@ export function compileHttp(context: BindingContext): HttpBinding | undefined {
     requestMediaType,
     parameters,
     results,
+    security,
     origin: origin(route.target),
   };
 }

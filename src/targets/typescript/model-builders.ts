@@ -102,7 +102,7 @@ export function httpOperation(
   name: string,
   input: ObjectType,
   outcomes: readonly Outcome[],
-  http: Omit<HttpBinding, "origin">,
+  http: Omit<HttpBinding, "origin" | "security">,
 ): Operation {
   return {
     id: `T.${name}`,
@@ -110,7 +110,7 @@ export function httpOperation(
     description: "",
     input: input.id,
     outcomes,
-    http: { ...http, origin },
+    http: { ...http, security: [], origin },
     origin,
   };
 }

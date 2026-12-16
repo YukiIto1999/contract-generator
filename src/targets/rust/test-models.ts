@@ -130,6 +130,7 @@ export function operation(name: string, payload: string, method = "POST"): Opera
       body: { kind: "parameters" },
       requestMediaType: "application/json",
       parameters: [],
+      security: [],
       results: [
         { outcome: "done", status: 200, mediaType: "application/json", headers: {}, origin },
       ],

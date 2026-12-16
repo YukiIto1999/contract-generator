@@ -1,4 +1,9 @@
-import type { DiagnosticTarget, Operation as CompilerOperation, Program } from "@typespec/compiler";
+import type {
+  DiagnosticTarget,
+  Model,
+  Operation as CompilerOperation,
+  Program,
+} from "@typespec/compiler";
 import type { ContractType, ObjectType, Origin, Outcome } from "../model/contract-model.js";
 import type { IssueSink } from "./issue-sink.js";
 import type { OperationMetadata } from "./metadata.js";
@@ -17,6 +22,8 @@ export interface BindingInput {
   readonly outcomeNames: ReadonlyMap<string, string>;
   /** Normalized payload graph */
   readonly types: ReadonlyMap<string, ContractType>;
+  /** Credential scheme models already published, keyed by name, shared across operations */
+  readonly securitySchemes: Map<string, Model>;
   /** Relative source coordinate resolver */
   readonly origin: (target: DiagnosticTarget) => Origin;
   /** Source-addressed failure accumulator */

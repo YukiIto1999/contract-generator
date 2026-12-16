@@ -5,6 +5,7 @@ import {
   type DecoratorFunction,
   type Diagnostic,
   type DiagnosticTarget,
+  type Model,
   type ModelProperty,
   type Namespace,
   type Program,
@@ -100,6 +101,8 @@ export class CompileState {
   readonly scalarConstraints = new Map<Scalar, Constraints>();
   /** Scalar wire representations retained independently for both bindings */
   readonly scalarEncodings = new Map<Scalar, Readonly<Record<Binding, Encoding>>>();
+  /** Credential scheme models of HTTP security requirements keyed by their published name */
+  readonly securitySchemes = new Map<string, Model>();
   /** Compiler-intrinsic decorator implementations accepted without a declaration */
   readonly intrinsicDecorators = new Set<DecoratorFunction>();
   /** Canonical fully qualified selected namespace */

@@ -85,24 +85,27 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 An operation returns a named union marked `@outcomes`, and a payload model marked `@error` makes its outcome a declared rejection.
 A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5xx status.
 
-| Decorator                                                 | Meaning                                                                                              |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `@distinct`                                               | The scalar is a separate nominal role                                                                |
-| `@generic`                                                | The model template is also published as one generic type where the language has structural generics  |
-| `@constant`                                               | The model is published as one named value of the model it extends, not as a type                     |
-| `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance or a union variant's case, not its wire tag         |
-| `@preserveLexical`                                        | The scalar keeps its source spelling in addition to its value                                        |
-| `@outcomes`                                               | The union lists the results of an operation                                                          |
-| `@providerDefault(value)`                                 | The provider uses the value when the optional field is omitted                                       |
-| `@@publish(op, #["http", "ipc"])`                         | The operation must be generated for every listed binding                                             |
-| `@@httpBinding(op, method, path, body?)`                  | The route, with `body` as a parameter name, `"*"` for the remaining parameters, or `"-"` for no body |
-| `@@httpMultipart(op)`                                     | The `"*"` body is multipart/form-data with one part per remaining parameter                          |
-| `@filePart`                                               | The model is a file part: `contentType`, optional `filename`, and base64 `contents`                  |
-| `@@httpParameter(op, parameter, location, wireName)`      | A scalar parameter placed in `path`, `query`, or `header`                                            |
-| `@@httpResult(op, outcome, status, mediaType?, headers?)` | The status, media type, and exact header values that identify one outcome                            |
-| `@@ipcBinding(op, command)`                               | The command name passed to the host transport                                                        |
-| `@@ipcResult(op, outcome, tag)`                           | The response tag that identifies one outcome                                                         |
-| `@@bindingEncoding(target, binding, encoding)`            | The wire encoding for one binding only                                                               |
+| Decorator                                                 | Meaning                                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `@distinct`                                               | The scalar is a separate nominal role                                                                                      |
+| `@generic`                                                | The model template is also published as one generic type where the language has structural generics                        |
+| `@constant`                                               | The model is published as one named value of the model it extends, not as a type                                           |
+| `@friendlyName(name, ...)`                                | The TypeSpec decorator names a template instance or a union variant's case, not its wire tag                               |
+| `@preserveLexical`                                        | The scalar keeps its source spelling in addition to its value                                                              |
+| `@outcomes`                                               | The union lists the results of an operation                                                                                |
+| `@providerDefault(value)`                                 | The provider uses the value when the optional field is omitted                                                             |
+| `@@publish(op, #["http", "ipc"])`                         | The operation must be generated for every listed binding                                                                   |
+| `@@httpBinding(op, method, path, body?)`                  | The route, with `body` as a parameter name, `"*"` for the remaining parameters, or `"-"` for no body                       |
+| `@@httpMultipart(op)`                                     | The `"*"` body is multipart/form-data with one part per remaining parameter                                                |
+| `@filePart`                                               | The model is a file part: `contentType`, optional `filename`, and base64 `contents`                                        |
+| `@@httpParameter(op, parameter, location, wireName)`      | A scalar parameter placed in `path`, `query`, or `header`                                                                  |
+| `@@httpResult(op, outcome, status, mediaType?, headers?)` | The status, media type, and exact header values that identify one outcome                                                  |
+| `@httpApiKeyAuth(location, name)`                         | The empty model names a credential scheme: a key in a `header`, `query`, or `cookie`                                       |
+| `@httpBearerAuth`                                         | The empty model names a bearer token credential scheme                                                                     |
+| `@@httpSecurity(op, ...schemes)`                          | One set of credentials that satisfies the route; each application adds an alternative, and no schemes means no credentials |
+| `@@ipcBinding(op, command)`                               | The command name passed to the host transport                                                                              |
+| `@@ipcResult(op, outcome, tag)`                           | The response tag that identifies one outcome                                                                               |
+| `@@bindingEncoding(target, binding, encoding)`            | The wire encoding for one binding only                                                                                     |
 
 Every instance of a model template, such as `Page<Item>`, is generated as its own named declaration with its own codec.
 Without `@friendlyName` its name joins the template and argument names, as in `PageItem`.
@@ -193,6 +196,7 @@ Run it with `check: true` in the verification entry of the consuming repository 
 The reference projections come from the same interpreted contract as the generated code, so they carry the HTTP binding and the per-binding encodings that the profile declares.
 The official `@typespec/openapi3` and `@typespec/json-schema` emitters do not read those declarations: they can run beside this emitter on the same contract, but their output describes a different HTTP surface and has no per-binding representation.
 Use `http/openapi.json` for contract-driven testing and exchange; the official emitters' output is not a substitute.
+`@@httpSecurity` appears only there, as the operation's `security` and `components.securitySchemes` named after the scheme models: generated clients and providers neither send nor verify credentials, which the host transport and authentication own.
 
 The generated handler interface is the contract side of the connection.
 A hand-written adapter implements it and calls the application, so the application does not depend on generated code.

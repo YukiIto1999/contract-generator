@@ -13,6 +13,7 @@ import {
 import { emitterOptionsSchema, type CompilerOptions } from "../emitter-options.js";
 import type { Binding, Encoding } from "../model/contract-model.js";
 import { encodingMetadata, operationMetadata, stateKeys } from "./metadata.js";
+import { $httpApiKeyAuth, $httpBearerAuth, $httpSecurity } from "./security-decorators.js";
 
 /** Compiler option schema owned by the emitter configuration module */
 const optionsSchema: JSONSchemaType<CompilerOptions> = emitterOptionsSchema;
@@ -267,6 +268,9 @@ export const $decorators = {
     filePart: $filePart,
     httpParameter: $httpParameter,
     httpResult: $httpResult,
+    httpApiKeyAuth: $httpApiKeyAuth,
+    httpBearerAuth: $httpBearerAuth,
+    httpSecurity: $httpSecurity,
     ipcBinding: $ipcBinding,
     ipcResult: $ipcResult,
     bindingEncoding: $bindingEncoding,

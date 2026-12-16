@@ -65,7 +65,10 @@ function rejectUnpublishedMetadata(
   const { issue, metadata, operation } = context;
   if (
     !publications.has("http") &&
-    (metadata.http.length || metadata.parameters.length || metadata.httpResults.length)
+    (metadata.http.length ||
+      metadata.parameters.length ||
+      metadata.httpResults.length ||
+      metadata.security.length)
   )
     issue("unpublished-binding", operation, "HTTP metadata requires an explicit http publication");
   if (!publications.has("ipc") && (metadata.ipc.length || metadata.ipcResults.length))

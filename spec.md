@@ -162,6 +162,9 @@ headerはplatformによる正規化前の元の文字列を検査する。
 同一originを含めredirectは追わず、3xxとbrowserの`opaqueredirect`は未宣言の応答として契約のdefectにする。
 同梱のtransportがredirectを無効にし、hostが実装するtransportにも同じ契約を求める。
 応答の読取りと検証が終わるまで成功を返さない。
+`@httpSecurity`は、routeを満たす資格情報の組を一つずつ宣言し、組は`@httpApiKeyAuth`・`@httpBearerAuth`を付けた空のmodelからなり、方式のない組は資格情報のない要求を受理する。
+一つの組に同じ方式を二度書くこと、同じ組を二度宣言すること、方式を宣言しないmodelや二つの方式を持つmodelを名指すこと、header・cookieの名前がHTTP tokenでないことは、宣言位置付きで生成を拒否する。
+宣言は参照用の投影にだけ出し、生成したclientと提供側は資格情報を送らず検証もしない。資格情報の付与と検証はhostのtransportと認証が所有する。
 
 IPCはhostが供給するtransport上の要求と応答として定義し、操作名と結果tagで識別する。
 Tauri固有のwindow・state・command登録を、公開契約やcoreの型へ混入させない。
@@ -207,7 +210,8 @@ Rust の最低サポート版は `src/targets/rust/dependencies.ts` の `rustMin
 ## 参照用の投影
 
 JSON SchemaとOpenAPIの投影は、生成と同じ解釈済みの契約モデルから出力し、TypeSpecの標準emitterの出力で置き換えない。
-投影は、profileの`@httpBinding`・`@httpResult`・`@bindingEncoding`から得た解釈済みのHTTP bindingと束縛ごとの表現を、そのまま持つ。
+投影は、profileの`@httpBinding`・`@httpResult`・`@httpSecurity`・`@bindingEncoding`から得た解釈済みのHTTP bindingと束縛ごとの表現を、そのまま持つ。
+OpenAPIは、`@httpSecurity`の組ごとに一つの要求をopの`security`へ並べ、名指された方式を`components.securitySchemes`へ一度ずつ載せる。
 標準の`@typespec/openapi3`は`@typespec/http`の宣言から経路と応答を決めるので、これらの宣言を読まず、同じ契約から別の経路と応答を出力する。
 標準の`@typespec/json-schema`は束縛に依らない一つの定義を出力するので、束縛ごとの数値と時刻の表現を持たない。
 同じ契約に標準のemitterを並べて走らせてもよいが、その出力を生成の入力にも契約駆動のfuzzの駆動元にもしない。
@@ -244,6 +248,7 @@ JSON SchemaとOpenAPIの投影は、生成と同じ解釈済みの契約モデ�
 | G22 | 受理するpatternの長い一致・不一致文字列、部分集合外の式、不正な既定値、独立したfieldの違反                                                               | 部分集合外の式は宣言位置付きで生成を拒否し、受理した式は共通の安全な実行器で部分一致の意味を保ち、別fieldの違反があっても検証する                                                                     | 生成時と実行時のpatternの意味の差、native engineへのfallback、先行する違反による独立した検証の省略                  |
 | G23 | 深いobject・配列・union、共有する子、循環する可変入力、未知項目と既知違反、重複名・BOM・不正Unicodeを含むJSON                                            | 三言語の構築・codec・既定値適用・終了処理をcall stackの深さに依存せず実行し、既定値適用後も共有と別個の子の区別を保ち、拒否時には違反・診断と直前の受理済み状態を保つ                                 | 隠れた深さ上限、再帰によるprocess終了、DAGの循環扱いや木への展開、未知subtreeでのwire検査の迂回、拒否時の診断の消失 |
 | G24 | 上限ちょうどと上限超えのpart、上限超えの繰り返し要素、64 MiBのStreamedFile、ASCIIと非ASCII・引用符を含むfilename、宣言範囲外のContent-Type、Rustでの宣言 | providerは上限超えだけを位置付きの`maxBytes`で拒否し、clientは読み出し前に結果を返してbodyを保持せずに全bytesを受け取り、filenameとmedia typeは往復で一致し、範囲外は欠陥にし、Rustは生成時に拒否する | 上限の黙殺、全体のbuffering、filenameの化けや取り違え、未対応の宣言の黙った削除                                     |
+| G25 | 二つの方式を組にした選択肢と単独の方式の選択肢を持つop、方式のない選択肢を持つop、宣言のないop、方式を持たないmodelや同じ組の重複                        | OpenAPIのopの`security`が組ごとに一つの要求を持ち、宣言のないopは`security`を持たず、名指された方式だけが`components.securitySchemes`に一度ずつ載り、不正な宣言は宣言位置付きで生成を拒否する         | 選択肢の連言と選言の取り違え、認証要求の黙った欠落、未宣言の方式の出力                                              |
 
 PBTはこの実装の不変条件の検証に用いる。
 業務oracleの生成、MBTと形式手法の体系化はこのライブラリの責務に含めない。

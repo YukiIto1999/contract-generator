@@ -218,7 +218,12 @@ function sampleNodes(): ContractType[] {
  * @returns Operations over HTTP only
  */
 function sampleOperations(): Operation[] {
-  const base = { method: "POST", parameters: [], requestMediaType: "application/json" };
+  const base = {
+    method: "POST",
+    parameters: [],
+    requestMediaType: "application/json",
+    security: [],
+  };
   return [
     operation(
       "submit",
