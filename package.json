@@ -45,17 +45,20 @@
     "@scure/base": "2.4.0",
     "@streamparser/json": "0.0.26",
     "@types/node": "24.10.1",
-    "@typespec/compiler": "1.17.0",
+    "@typespec/compiler": "1.19.0",
     "fast-check": "4.3.0",
-    "nx": "24.0.6",
+    "nx": "24.1.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-native": "npm:typescript@7.0.2",
     "vite-plus": "1.5.1"
   },
   "peerDependencies": {
-    "@typespec/compiler": "1.17.0"
+    "@typespec/compiler": "1.19.0"
   },
   "overrides": {
+    "nx": {
+      "minimatch": "11.0.13"
+    },
     "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
     "vitest": "5.1.0"
   },

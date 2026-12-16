@@ -44,12 +44,12 @@ function pngChunk(name: string, data: Uint8Array): Buffer {
   return Buffer.concat([length, body, checksum]);
 }
 
-/** Latest stable 2.x releases of the Tauri shell and its Wry webview runtime at fixture adoption; compatible with the pinned 1.94.0 compiler (tauri 2.12.5 declares 1.90) */
+/** Latest stable 2.x releases of the Tauri shell and its Wry webview runtime at fixture adoption; compatible with the pinned 1.94.0 compiler (tauri 2.13.1 declares 1.92) */
 export const pins = {
-  tauri: "2.12.5",
-  tauriRuntimeWry: "2.12.3",
-  tauriBuild: "2.7.4",
-  wry: "0.57.2",
+  tauri: "2.13.1",
+  tauriRuntimeWry: "2.14.0",
+  tauriBuild: "2.8.1",
+  wry: "0.58.2",
 } as const;
 
 /** Crates that the host resolution must contain exactly once, spelled as `cargo tree` prints them */

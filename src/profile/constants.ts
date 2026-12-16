@@ -87,6 +87,13 @@ export function readConstant(
         "Function values cannot be operation input defaults",
       );
       return undefined;
+    case "TypeRefValue":
+      source.issue(
+        "unsupported-default",
+        target,
+        "Type reference values cannot be operation input defaults",
+      );
+      return undefined;
   }
 }
 
