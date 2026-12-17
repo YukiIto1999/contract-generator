@@ -13,6 +13,7 @@ import {
   wideMaximum,
   wideMinimum,
 } from "./projection-sample.fixture.js";
+import { filePartSample } from "./file-part-sample.fixture.js";
 import { renderProjections } from "./render-projections.js";
 
 /** Artifact paths of the JSON projections */
@@ -168,6 +169,22 @@ test("bytes under a JSON media type are a string in the binding's bytes encoding
   });
   const bytes = member(document(files, "schemas/http.schema.json"), "$defs", bytesId);
   expect(member(bytes, "contentEncoding")).toBe("base64");
+});
+
+test("a file part with a closed contentType lists its media types as the part encoding", () => {
+  const openApi = document(renderProjections(filePartSample()), "http/openapi.json");
+  const form = member(openApi, "paths", "/attach", "post", "requestBody", "content");
+  expect(form).toEqual({
+    "multipart/form-data": expect.objectContaining({
+      encoding: {
+        cover: { contentType: "image/png, application/pdf" },
+        pages: { contentType: "image/png, application/pdf" },
+      },
+    }),
+  });
+  const properties = member(form, "multipart/form-data", "schema", "properties");
+  expect(member(properties, "note")).toEqual(rawBinary);
+  expect(member(properties, "pages")).toEqual({ type: "array", items: rawBinary });
 });
 
 test("a bodyless result is projected without content", () => {

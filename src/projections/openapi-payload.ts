@@ -1,5 +1,5 @@
 import type { HttpBinding, MultipartPart } from "../model/binding-model.js";
-import type { Field, Operation, TypeUse } from "../model/contract-model.js";
+import type { Field, Literal, Operation, TypeUse } from "../model/contract-model.js";
 import { requiredNode, type JsonObject, type NodeIndex } from "./reference-document.js";
 import { objectSchema, useSchema } from "./schema-projection.js";
 
@@ -83,7 +83,37 @@ function objectBody(operation: Operation, http: HttpBinding, types: NodeIndex): 
   };
 }
 
-/** multipart/form-data request body: file parts are binary properties and JSON parts carry their part media type
+/** Media types a file part admits, as one OpenAPI encoding contentType list
+ * @param field - Operation input carried as a file part or a repeated file part
+ * @param types - Complete interpreted node index
+ * @returns Comma-separated media types of a closed contentType domain, absent for an open string
+ */
+function filePartMediaTypes(field: Field, types: NodeIndex): string | undefined {
+  const node = requiredNode(types, field.type.id);
+  const file = node.kind === "array" ? requiredNode(types, node.element.id) : node;
+  if (file.kind !== "object") return undefined;
+  const contentType = file.fields.find((member) => member.name === "contentType");
+  if (contentType === undefined) return undefined;
+  const domain = requiredNode(types, contentType.type.id);
+  if (domain.kind === "literal") return mediaType(domain.value);
+  if (domain.kind === "enum")
+    return domain.listed
+      .map((name) => mediaType(domain.members.find((member) => member.name === name)!.value))
+      .join(", ");
+  return undefined;
+}
+
+/** Media type spelled by a contentType literal
+ * @param literal - Literal of a file part contentType, which the HTTP profile admits only as a string
+ * @returns The literal string
+ * @throws {@link Error} The literal is not a string
+ */
+function mediaType(literal: Literal): string {
+  if (literal.kind !== "string") throw new Error("A file part contentType is a string");
+  return literal.value;
+}
+
+/** multipart/form-data request body: file parts are binary properties carrying the media types of a closed contentType, and JSON parts carry their part media type
  * @param operation - Public operation
  * @param http - Resolved HTTP binding
  * @param parts - Declared parts in canonical order
@@ -110,6 +140,8 @@ function multipartBody(
         ...(part.repeated ? { type: "array", items: binary } : binary),
         ...(description === undefined ? {} : { description }),
       };
+      const mediaTypes = filePartMediaTypes(members[index]!, types);
+      if (mediaTypes !== undefined) encoding[name] = { contentType: mediaTypes };
     } else if (part.kind === "json") encoding[name] = { contentType: "application/json" };
   }
   return {

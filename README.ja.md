@@ -398,6 +398,7 @@ body は JSON になり、その field は宣言した wire encoding に従う�
 scalar・literal・enum の引数は query の値と同じ綴りの `text/plain` の part に、それ以外の引数は `application/json` の part になる。
 提供側は、どの引数も名指さない part を無視し、一つだけのはずの part の重複と壊れた form を form の位置で拒否する。
 form は他の body と同じく全体をメモリ上で読み書きし、part ごとの大きさの上限も stream も持たない。要求の大きさは host の transport が縛る。
+OpenAPI の投影はファイルの part を binary として述べ、`contentType` が文字列の literal か文字列の enum なら、part の `encoding.contentType` にその media type を宣言の順に並べる。契約駆動の道具は受け付ける media type だけを送れる。
 同じ操作の IPC binding は引数を JSON で運び、ファイルの part の `contents` は base64 になる。
 body の selector が `"*"` でないとき、`@@httpMultipart` を二度宣言したとき、part 名が引用符・backslash・制御文字を含むとき、text かファイルの part が nullable なとき、繰り返すファイルの part が optional か nullable なとき、`@filePart` の model が別の形のときは、宣言の位置で報告する。
 
