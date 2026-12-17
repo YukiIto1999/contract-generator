@@ -12,6 +12,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - The OpenAPI projection of a multipart file part whose `contentType` is a string literal or an enum of strings now lists those media types, in declaration order, as the part's `encoding.contentType`. A contract-driven fuzzer such as Schemathesis then sends only media types the provider accepts, instead of arbitrary ones that the provider correctly rejects. A file part with an open string `contentType` is projected as before. Generated code is unchanged.
 
+### Fixed
+
+- The OpenAPI projection of a repeated multipart file part now carries the `@minItems` and `@maxItems` declared on the parameter and on its array type, taking the tighter bound where both declare one. It dropped them, so a contract-driven fuzzer sent part lists outside the declared bounds and reported their rejection as a failure. Generated code is unchanged.
+
 ## 0.3.0 - 2026-12-16
 
 ### Changed

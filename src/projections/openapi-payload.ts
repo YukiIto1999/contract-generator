@@ -103,6 +103,23 @@ function filePartMediaTypes(field: Field, types: NodeIndex): string | undefined 
   return undefined;
 }
 
+/** Item count bounds of a repeated file part, combining the use-site and array declarations as both apply
+ * @param field - Operation parameter of the repeated file part
+ * @param types - Complete interpreted node index
+ * @returns The tighter minItems and maxItems that are declared
+ */
+function fileCountSchema(field: Field, types: NodeIndex): JsonObject {
+  const node = requiredNode(types, field.type.id);
+  const declared =
+    node.kind === "array" ? [field.type.constraints, node.constraints] : [field.type.constraints];
+  const minimums = declared.flatMap((constraints) => constraints.minItems ?? []);
+  const maximums = declared.flatMap((constraints) => constraints.maxItems ?? []);
+  return {
+    ...(minimums.length > 0 ? { minItems: Math.max(...minimums) } : {}),
+    ...(maximums.length > 0 ? { maxItems: Math.min(...maximums) } : {}),
+  };
+}
+
 /** Media type spelled by a contentType literal
  * @param literal - Literal of a file part contentType, which the HTTP profile admits only as a string
  * @returns The literal string
@@ -113,7 +130,7 @@ function mediaType(literal: Literal): string {
   return literal.value;
 }
 
-/** multipart/form-data request body: file parts are binary properties carrying the media types of a closed contentType, and JSON parts carry their part media type
+/** multipart/form-data request body: file parts are binary properties carrying the media types of a closed contentType and the item counts of a repeated part, and JSON parts carry their part media type
  * @param operation - Public operation
  * @param http - Resolved HTTP binding
  * @param parts - Declared parts in canonical order
@@ -137,7 +154,9 @@ function multipartBody(
     if (part.kind === "file") {
       const { description } = properties[name] as JsonObject;
       properties[name] = {
-        ...(part.repeated ? { type: "array", items: binary } : binary),
+        ...(part.repeated
+          ? { type: "array", items: binary, ...fileCountSchema(members[index]!, types) }
+          : binary),
         ...(description === undefined ? {} : { description }),
       };
       const mediaTypes = filePartMediaTypes(members[index]!, types);
