@@ -69,12 +69,15 @@ function filePartNodes(): ContractType[] {
       origin,
       exported: false,
       element: use(documentId),
-      constraints: {},
+      constraints: { minItems: 0, maxItems: 500 },
     },
     objectNode("Sample.attach.Input", [
       field("cover", documentId),
       field("note", noteId),
-      field("pages", documentsId),
+      {
+        ...field("pages", documentsId),
+        type: { ...use(documentsId), constraints: { minItems: 1, maxItems: 900 } },
+      },
     ]),
   ];
 }

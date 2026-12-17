@@ -1,4 +1,4 @@
-import { isLosslessNumber, parse } from "lossless-json";
+import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
 import { expect, test } from "vite-plus/test";
 import type { GeneratedFile } from "../model/contract-model.js";
 import { compareText } from "../model/ordering.js";
@@ -184,7 +184,12 @@ test("a file part with a closed contentType lists its media types as the part en
   });
   const properties = member(form, "multipart/form-data", "schema", "properties");
   expect(member(properties, "note")).toEqual(rawBinary);
-  expect(member(properties, "pages")).toEqual({ type: "array", items: rawBinary });
+  expect(member(properties, "pages")).toEqual({
+    type: "array",
+    items: rawBinary,
+    minItems: new LosslessNumber("1"),
+    maxItems: new LosslessNumber("500"),
+  });
 });
 
 test("a bodyless result is projected without content", () => {
