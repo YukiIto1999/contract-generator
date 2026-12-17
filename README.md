@@ -350,6 +350,7 @@ The provider ignores a part that no parameter names, and rejects a duplicated si
 `@@httpMultipart(op, #{ pages: 20000000, note: 64000 })` limits the body of each named part to that many bytes; for a repeated part the limit applies to each element, and `@maxItems` on the array limits their number.
 The generated provider in every language rejects a larger part as invalid input with the rule `maxBytes` at the part's position, such as `/note` or `/pages/1`, before the handler runs.
 The whole form is still read and written in memory like every other request body; the host's transport bounds the request size.
+The OpenAPI projection describes a file part as binary; when its `contentType` is a string literal or an enum of strings, the part's `encoding.contentType` lists those media types in declaration order, so a contract-driven tool sends only accepted media types.
 The IPC binding of the same operation carries the parameters as JSON, with a file part's `contents` in base64.
 A multipart operation is reported when its body selector is not `"*"`, when it declares `@@httpMultipart` twice, when a part name contains a quote, backslash, or control character, when a text or file part is nullable, when a repeated file part is optional or nullable, and when a `@filePart` model has another shape.
 A part limit is reported when it names no part (`unknown-part-limit`) or is not a positive integer (`invalid-part-limit`).

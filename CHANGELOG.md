@@ -8,6 +8,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - `@httpApiKeyAuth(location, name)` and `@httpBearerAuth` name a credential scheme on an empty model, and `@@httpSecurity(op, ...schemes)` declares one set of credentials that satisfies an HTTP route; each application adds an alternative, and one without schemes admits a request without credentials. The OpenAPI projection lists the alternatives as the operation's `security` and each named scheme once under `components.securitySchemes`. Generated clients and providers are unchanged: they neither send nor verify credentials. A model without exactly one scheme, a scheme with properties, a header or cookie name that is not an HTTP token, and a repeated scheme or alternative are rejected at generation.
 
+### Changed
+
+- The OpenAPI projection of a multipart file part whose `contentType` is a string literal or an enum of strings now lists those media types, in declaration order, as the part's `encoding.contentType`. A contract-driven fuzzer such as Schemathesis then sends only media types the provider accepts, instead of arbitrary ones that the provider correctly rejects. A file part with an open string `contentType` is projected as before. Generated code is unchanged.
+
 ## 0.3.0 - 2026-12-16
 
 ### Changed

@@ -16,7 +16,7 @@ import type {
 import { compareText } from "../model/ordering.js";
 
 /** Declaration coordinates shared by every sample node */
-const origin: Origin = { file: "sample.tsp", start: 0, end: 0, line: 1, column: 1 };
+export const origin: Origin = { file: "sample.tsp", start: 0, end: 0, line: 1, column: 1 };
 
 /** Identity of the intrinsic bytes scalar */
 export const bytesId = "TypeSpec.bytes";
@@ -43,7 +43,7 @@ export const decimalMinimum = "-12345678901234567890.12345678901234567890";
  * @param id - Node identity below its namespace
  * @returns Identity segments joined without separators
  */
-function nameOf(id: string): string {
+export function nameOf(id: string): string {
   return id.slice(id.indexOf(".") + 1).replaceAll(".", "");
 }
 
@@ -51,7 +51,7 @@ function nameOf(id: string): string {
  * @param id - Referenced node identity
  * @returns Non-nullable use of the node
  */
-function use(id: string): TypeUse {
+export function use(id: string): TypeUse {
   return { id, nullable: false, constraints: {}, origin };
 }
 
@@ -61,7 +61,7 @@ function use(id: string): TypeUse {
  * @param provided - Presence and provider default of the field
  * @returns Field declaration
  */
-function field(
+export function field(
   name: string,
   typeId: string,
   provided: { readonly optional?: boolean; readonly default?: Constant } = {},
@@ -111,7 +111,7 @@ function scalarNode(
  * @param fields - Canonical fields in declaration order
  * @returns Object declaration
  */
-function objectNode(id: string, fields: readonly Field[]): ContractType {
+export function objectNode(id: string, fields: readonly Field[]): ContractType {
   return {
     kind: "object",
     id,
@@ -128,7 +128,7 @@ function objectNode(id: string, fields: readonly Field[]): ContractType {
  * @param payloadId - Payload node identity or undefined for a void result
  * @returns Successful outcome
  */
-function outcome(name: string, payloadId: string | undefined): Outcome {
+export function outcome(name: string, payloadId: string | undefined): Outcome {
   return {
     name,
     rejection: false,
@@ -144,7 +144,7 @@ function outcome(name: string, payloadId: string | undefined): Outcome {
  * @param mediaType - Declared media type or undefined for a bodyless result
  * @returns Response mapping without header selectors
  */
-function result(name: string, status: number, mediaType: string | undefined): HttpResult {
+export function result(name: string, status: number, mediaType: string | undefined): HttpResult {
   return {
     outcome: name,
     status,
@@ -161,7 +161,7 @@ function result(name: string, status: number, mediaType: string | undefined): Ht
  * @param outcomes - Declared outcomes
  * @returns Public operation
  */
-function operation(
+export function operation(
   name: string,
   inputId: string,
   http: Omit<HttpBinding, "origin">,
