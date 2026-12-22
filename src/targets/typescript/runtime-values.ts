@@ -9,6 +9,8 @@ const absentViolations: readonly Violation[] = Object.freeze([Object.freeze({ pa
 const shapeViolations: readonly Violation[] = Object.freeze([Object.freeze({ path: "", rule: "type" })]);
 /** Violations of malformed JSON text */
 const syntaxViolations: readonly Violation[] = Object.freeze([Object.freeze({ path: "", rule: "json" })]);
+/** Violations of JSON text nested deeper than the contract accepts */
+const depthViolations: readonly Violation[] = Object.freeze([Object.freeze({ path: "", rule: "maxDepth" })]);
 
 /**
  * JSON pointer extension

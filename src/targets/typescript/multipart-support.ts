@@ -235,7 +235,7 @@ function readForm(contentType: string | null, bytes: Uint8Array, readings: Reado
     }
     if (kind === "json") {
       const parsed = C.parseJsonBytes(part.body);
-      if (parsed.isErr()) return invalidInput(parsed.error.map((violation) => ({ path: memberPointer(part.name) + violation.path, rule: violation.rule })));
+      if (parsed.isErr()) return invalidInput(memberViolations(part.name, parsed.error));
       parameters[part.name] = parsed.value;
       continue;
     }

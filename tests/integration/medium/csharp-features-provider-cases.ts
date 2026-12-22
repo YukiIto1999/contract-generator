@@ -1,5 +1,7 @@
 import { formScenarios } from "./csharp-features-form-cases.js";
+import { bodyLimitScenarios, depthScenarios } from "./csharp-features-limit-cases.js";
 import { precedenceScenarios } from "./csharp-features-precedence-cases.js";
+import { encode, json, octet, plain, route } from "./csharp-features-requests.js";
 
 /** Driver request, expected observation pair with its name */
 export type Scenario = readonly [
@@ -7,42 +9,6 @@ export type Scenario = readonly [
   request: Record<string, unknown>,
   expected: Record<string, unknown>,
 ];
-
-/** Base64 of UTF-8 text
- * @param text - Request body text
- * @returns Base64 bytes
- */
-function encode(text: string): string {
-  return Buffer.from(text).toString("base64");
-}
-
-/** JSON request media type of a hand-written provider request */
-const json = { contentType: "application/json" };
-/** Binary request media type of a hand-written provider request */
-const octet = { contentType: "application/octet-stream" };
-
-/** Hand-written provider request that routes to the route operation
- * @param target - Request target
- * @param extra - Further request fields
- * @returns Driver request
- */
-function route(target: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { operation: "provider", method: "POST", target, headers: { "X-Token": ["t"] }, ...extra };
-}
-
-/** Hand-written provider request with a method and target only
- * @param method - HTTP method
- * @param target - Request target
- * @param extra - Further request fields
- * @returns Driver request
- */
-function plain(
-  method: string,
-  target: string,
-  extra: Record<string, unknown> = {},
-): Record<string, unknown> {
-  return { operation: "provider", method, target, ...extra };
-}
 
 /** Provider requests that path, query, header and JSON body placement must complete
  * @returns Scenarios for the route operation
@@ -86,32 +52,6 @@ function routeScenarios(): readonly Scenario[] {
   ];
 }
 
-/** Provider requests at and past the 4-byte request body limit of the upload operation
- * @param upload - Upload request with the given fields
- * @returns Scenarios for the request body limit
- */
-function bodyLimitScenarios(
-  upload: (extra: Record<string, unknown>) => Record<string, unknown>,
-): readonly Scenario[] {
-  return [
-    [
-      "a byte body of exactly the declared request body limit is accepted",
-      upload({ ...octet, body: Buffer.from([1, 2, 3, 4]).toString("base64") }),
-      { exit: "responded", status: 200, handlerSaw: { bytes: "AQIDBA==" } },
-    ],
-    [
-      "a byte body one byte past the declared request body limit is rejected",
-      upload({ ...octet, body: Buffer.from([1, 2, 3, 4, 5]).toString("base64") }),
-      { exit: "input", violations: [{ path: "", rule: "maxBytes" }] },
-    ],
-    [
-      "a byte body of unknown length is read only until it passes the declared request body limit",
-      upload({ ...octet, trickle: 65536 }),
-      { exit: "input", violations: [{ path: "", rule: "maxBytes" }], produced: 5 },
-    ],
-  ];
-}
-
 /** Provider requests that raw byte bodies and unknown routes must complete
  * @returns Scenarios for the upload, image and routing behavior
  */
@@ -144,7 +84,12 @@ function binaryAndRoutingScenarios(): readonly Scenario[] {
     [
       "the image result carries its declared media type",
       plain("GET", "/image"),
-      { exit: "responded", status: 200, contentType: "image/png", bodyBase64: "iVBORw==" },
+      {
+        exit: "responded",
+        status: 200,
+        contentType: "image/png",
+        bodyBase64: "iVBORw==",
+      },
     ],
     ["an undeclared route is unknown", plain("DELETE", "/nothing"), { exit: "unknown-operation" }],
     [
@@ -208,7 +153,10 @@ export function defaultScenarios(): readonly Scenario[] {
   return [
     [
       "a direct call fills defaults in nested objects, array elements and union variants",
-      { operation: "direct", payload: JSON.stringify({ branch: branchInput(true) }) },
+      {
+        operation: "direct",
+        payload: JSON.stringify({ branch: branchInput(true) }),
+      },
       { exit: "succeeded", ...expected },
     ],
     [
@@ -257,6 +205,7 @@ export function mergeScenarios(): readonly Scenario[] {
 export function providerScenarios(): readonly Scenario[] {
   return [
     ...routeScenarios(),
+    ...depthScenarios(),
     ...binaryAndRoutingScenarios(),
     ...precedenceScenarios(),
     ...mergeScenarios(),

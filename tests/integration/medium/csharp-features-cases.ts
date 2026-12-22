@@ -195,12 +195,13 @@ function kindsCases(): readonly NativeCase[] {
 
 /** Request merge case of the Merge operation
  * @param body - Request body text
- * @returns Codec-protocol input that merges the placed `id` with the body
+ * @param parameters - Placed parameters text
+ * @returns Codec-protocol input that merges the placed parameters with the body
  */
-function merge(body: string): Record<string, string> {
+function merge(body: string, parameters = '{"id":"p"}'): Record<string, string> {
   return {
     type: "MergeRequest",
-    payload: JSON.stringify({ parameters: '{"id":"p"}', body }),
+    payload: JSON.stringify({ parameters, body }),
     binding: "http",
   };
 }
@@ -223,6 +224,57 @@ function mergeCases(): readonly NativeCase[] {
   ];
 }
 
+/** Arrays nested `levels` deep, the outermost one counting as 1
+ * @param levels - Nesting depth
+ * @returns JSON text
+ */
+function nested(levels: number): string {
+  return "[".repeat(levels) + "]".repeat(levels);
+}
+
+/** Request codec input of the Route operation, whose body is one member of the input
+ * @param parameters - Placed parameters text
+ * @param body - Request body text, or null for a request without a body
+ * @returns Codec-protocol input
+ */
+function route(parameters: string, body: string | null): Record<string, string> {
+  return {
+    type: "RouteRequest",
+    payload: JSON.stringify({ parameters, body }),
+    binding: "http",
+  };
+}
+
+/** Request codec inputs against the contract's JSON depth limit of 100
+ * @returns Cases for the placed parameters and the body of both merge forms
+ */
+function depthCases(): readonly NativeCase[] {
+  const maxDepth = [{ path: "", rule: "maxDepth" }];
+  const extra = [{ path: "", key: "x" }];
+  const routed = (x: string): string => `{"pathId":"a","token":"t","x":${x}}`;
+  return [
+    {
+      input: merge('{"label":"x"}', `{"id":"p","x":${nested(99)}}`),
+      accepted: true,
+      encoded: '{"id":"p","label":"x"}',
+      diagnostics: extra,
+    },
+    {
+      input: merge('{"label":"x"}', `{"id":"p","x":${nested(100)}}`),
+      accepted: false,
+      violations: maxDepth,
+    },
+    { input: route(routed(nested(99)), '{"value":"v"}'), accepted: true, diagnostics: extra },
+    { input: route(routed(nested(100)), '{"value":"v"}'), accepted: false, violations: maxDepth },
+    { input: route(routed(nested(100)), null), accepted: false, violations: maxDepth },
+    {
+      input: route(routed('"v"'), `{"value":"v","x":${nested(100)}}`),
+      accepted: false,
+      violations: maxDepth,
+    },
+  ];
+}
+
 /** Contract-derived expectations of the second generated contract
  * @returns Cases for the Features codec driver
  */
@@ -233,5 +285,6 @@ export function featuresCodecCases(): readonly NativeCase[] {
     ...roleCases(),
     ...kindsCases(),
     ...mergeCases(),
+    ...depthCases(),
   ];
 }

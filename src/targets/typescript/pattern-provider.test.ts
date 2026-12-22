@@ -27,6 +27,7 @@ test("invalid adversarial provider input never invokes the handler", async () =>
   const generated = loadGenerated({
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     types: [text, input],
     operations: [
       {

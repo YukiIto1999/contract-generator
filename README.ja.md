@@ -98,6 +98,7 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 | `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く           |
 | `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                         |
 | `@@httpBodyLimit(target, maxBytes)`                       | 操作の要求 body の最大の大きさを定める。namespace に付けると、より近い宣言のない配下の操作すべてに効く  |
+| `@@jsonDepthLimit(namespace, maxDepth)`                   | 契約が decode するすべての JSON 文書で、配列と object の入れ子の最大の深さを定める                      |
 | `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ      |
 | `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                              |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                      |
@@ -205,6 +206,7 @@ emitter は印を削除せず競合を報告し、復旧には所有者が残っ
 同じ契約に対してこの emitter と並べて実行できるが、出力は別の HTTP の面を表し、束縛ごとの表現を持たない。
 契約駆動の test と交換には `http/openapi.json` を使い、標準の emitter の出力で代えない。
 `@@httpSecurity` はそこにだけ、操作の `security` と、方式の model の名前を持つ `components.securitySchemes` として現れる。生成した client と提供側は資格情報を送らず検証もせず、それは host の transport と認証が持つ。
+投影で表せない意味は、JSON の投影では `x-contract-limitations` に、`docs/reference.md` では Limitations の節に並べる。汎用の schema 検証が強制しない契約の JSON の深さの上限もここに含む。
 
 生成する handler の Interface は、接続のうち契約側の口である。
 手書きの adapter がそれを実装して application を呼ぶので、application は生成コードに依存しない。
@@ -246,7 +248,7 @@ emitter はそれ以外の宣言を `invalid-write-back` として報告する�
 OpenAPI の投影は書き戻しの source を操作の `x-contract-write-back-sources` に並べ、参照文書は操作の節でそれらを名指す。
 拒否を強制するのは生成した client だけであり、汎用の OpenAPI や JSON Schema の利用者は強制しない。
 
-TypeScript の codec は、深さの上限を契約に設けず、呼出し stack に依存しない同期処理を行う。
+TypeScript の codec は、呼出し stack に依存しない同期処理を行い、深さは契約の JSON の深さの上限だけが縛る。
 構築済みの不変な子は再利用し、宣言した項目をたどって祖先へ戻る循環は拒否するが、同じ子の共有は拒否しない。
 未知のローカル項目の値は読み取らない。
 `encode` は JSON を直接書き出し、`toWire` は独立して所有できる binding の値を作る。
@@ -364,7 +366,7 @@ transport は host が破棄し、応答はそれを受け取った呼出し側�
 配列は `ImmutableArray<T>` を内部に持つ nominal な immutable wrapper `<ArrayName>Codec.Value` になる。
 codec の内部に型を置くため、契約の最上位名に新しい除外を設けない。
 構造体の default 値は無効であり、factory が呼び出し側の collection をコピーして要素を検証する。
-object、配列、union、provider default の走査には private な作業 stack を使い、契約上の深さ制限を設けない。
+object、配列、union、provider default の走査には private な作業 stack を使い、深さは契約の JSON の深さの上限だけが縛る。
 既定値を適用した後も子の共有を保ち、値が等しくても別の子は統合せず、変更のない子は再利用する。
 支援コードの型 `Accepted<T>`、`Violation`、`UnknownProperty`、`ContractFailure`、`Presence<T>`、`ExactDecimal`、`CommunicationFailure` は、`<Namespace>.Provider` と `<Namespace>.Client` に並ぶ namespace `<Namespace>.Runtime` にあり、`using <Namespace>.Runtime;` で取り込む。
 生成する project は `ImplicitUsings` を無効にし、framework と支援コードの名前をすべて修飾するので、契約の宣言は `Runtime`、`Provider`、`Client` 以外のどの名前も使える。
@@ -375,7 +377,7 @@ union と outcome の record は網羅できる case を保つが、複合 paylo
 これらを wire 上の値の同値判定には使わず、値の構築と入出力には生成した factory と codec を使う。
 JSON の受理では、未知の値の内部も含めて、重複名、先頭の BOM、不正な Unicode を拒否する。
 有効な文字と数値の意味は保持する。
-要求 body の大きさは操作が宣言した `@@httpBodyLimit` が縛り、それ以外の入力サイズの制限と出力サイズの制限は host が所有する。
+要求 body の大きさは操作が宣言した `@@httpBodyLimit` が、JSON の入れ子は契約の JSON の深さの上限が縛り、それ以外の入力サイズの制限と出力サイズの制限は host が所有する。
 
 ### Rust
 
@@ -449,6 +451,17 @@ OpenAPI の投影は、上限を要求 body の `x-contract-max-body-bytes` と�
 同じ対象への二度の宣言(`duplicate-body-limit`)、正の整数でない値(`invalid-body-limit`)、body の上限を越える part の上限(`part-limit-exceeds-body-limit`)は報告する。どの操作も自身の宣言を持つために継がれない宣言も含め、すべての宣言を検査する。
 `http` の publication を持たない操作に直接置いた上限は `unpublished-binding` として報告する。そのような操作が上限を宣言した namespace の中にあることは妨げない。
 
+`@@jsonDepthLimit(Namespace, 64)` は、契約が decode するすべての JSON 文書で、配列と object の入れ子の深さを縛る。一番外側を 1 と数え、未知の項目と JSON の form の part も含む。
+選んだ namespace か、宣言を持つ最も近い祖先の値を使う。
+それより深い文書は、値に読み込む前に decode を止め、根の位置の `maxDepth` の違反として拒否する。文字列の中の括弧は数えない。
+JSON の form の part と、受け取った path・query・header の引数は、その文字列を単独で数え、深すぎるものも名前の位置ではなく根の位置で拒否する。
+IPC の結果の envelope は payload を根の一段下に持つので、上限より一段深い入れ子まで許す。それより深い結果を受け取った client は、根の位置の `maxDepth` を示す欠陥として報告する。
+宣言が無ければ、上限は 64 とし、契約の型の値が届く最も深い入れ子がそれより深ければその深さとする。`@maxItems` が 0 の配列は、要素を持たない一段として数える。型より上の余裕は、後の送り手が深く入れ子にした未知の項目を受け入れるためにある。
+64 は System.Text.Json の既定の `MaxDepth` と同じであり、宣言の無い契約は、既定の .NET の JSON reader が受け入れる入れ子を受け入れる。
+再帰する型を持つ契約は、入れ子に最も深い位置が無いので、宣言を必須とする。
+未知の項目も数えるので、後の版で入れ子がこの上限より深くなりうる契約は、その分の余裕を持つ上限を宣言する。
+一つの namespace への二度の宣言(`duplicate-depth-limit`)、正の整数でない値(`invalid-depth-limit`)、再帰しない型の値の入れ子か、再帰する型の最小の値の入れ子(`model Tree { children: Tree[]; }` なら 2)より浅い値(`insufficient-depth-limit`)、再帰する型を持つ契約での宣言の欠落(`missing-depth-limit`)は報告する。
+
 `@providerDefault` の中で入れ子にした binary64 の範囲を越える数値(`#{n: 9007199254740993}` など)は、emitter が動く前に TypeSpec 1.17 の compiler を停止させる。
 
 ### 安全な pattern の profile
@@ -478,7 +491,7 @@ TypeScript の直接 render も、同じ適格性検査に失敗した式を `ty
 異なる pattern source ごとに生成 module 内で一度 compile し、全文一致の `.matches` ではなく `.test` を呼ぶ。
 生成器が所有する既定値と literal・enum の値域検査も同じ安全な実行器を使い、いずれも契約に書かれた式を native `RegExp` で実行せず、そこへ fallback しない。
 受理した固定の式に対する破局的なバックトラッキングを除く保証であり、任意に長い入力、多数の field、多数の式に対する総作業量の上限を保証するものではない。
-`@@httpBodyLimit` の要求 body の上限を除く要求サイズの制限、scheduling、resource budget は host が所有する。
+`@@httpBodyLimit` の要求 body の上限と JSON の深さの上限を除く要求サイズの制限、scheduling、resource budget は host が所有する。
 保証の境界は生成器が所有する profile と実行経路から始まる。
 emitter の事前検査より前に、TypeSpec 1.19.0 の `@pattern` decorator は native `RegExp(pattern)` を構築して構文を調べ、元の source を保存する。
 この decorator 自体は照合しない。

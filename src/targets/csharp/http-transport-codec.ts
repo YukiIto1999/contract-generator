@@ -123,7 +123,8 @@ function projectMethod(
     `public static global::TypeModeling.Domain.Result<Projection, ContractRuntime::ContractFailure> Project(${c.type(input.id)} value) {`,
     `var encoded = ${shape === "binary" ? "EncodeParameters(value)" : `${c.codec(input.id)}.Encode(value, "http")`};`,
     "if (encoded.IsFailed(out var failed, out var json)) return failed;",
-    "using var document = ContractRuntime::Wire.Parse(json);",
+    // The text is this codec's own encoding of a constructed value, which no input limit bounds
+    "using var document = ContractRuntime::Wire.Parse(json, int.MaxValue);",
     "var root = document.RootElement;",
     ...parameters.map(
       ({ field, property }) =>
@@ -139,9 +140,10 @@ function projectMethod(
 /** Strict JSON placement of one native HTTP parameter
  * @param c - Target context
  * @param parameter - Operation parameter position
- * @returns Positioned parameter acceptance statements
+ * @param t - C# type of the operation input
+ * @returns Positioned parameter acceptance statements that return the root maxDepth failure for text nested past the depth limit
  */
-function decodeParameter(c: CSharpContext, parameter: TransportParameter): string {
+function decodeParameter(c: CSharpContext, parameter: TransportParameter, t: string): string {
   const { field, argument } = parameter;
   return lines(
     `if (${argument} is not null) {`,
@@ -150,7 +152,7 @@ function decodeParameter(c: CSharpContext, parameter: TransportParameter): strin
     "using var parameter = ContractRuntime::Wire.Parse(token);",
     `writer.WritePropertyName(${quote(field.wireName)});`,
     "writer.WriteRawValue(parameter.RootElement.GetRawText(), skipInputValidation: true);",
-    `} catch (global::System.Exception exception) when (exception is global::System.Text.Json.JsonException or global::System.Text.EncoderFallbackException) { c.Add(ContractRuntime::Wire.At("", ${quote(field.wireName)}), "format"); }`,
+    `} catch (ContractRuntime::Wire.DepthException) { c.Add("", "maxDepth"); return c.Finish(default(${t})!); } catch (global::System.Exception exception) when (exception is global::System.Text.Json.JsonException or global::System.Text.EncoderFallbackException) { c.Add(ContractRuntime::Wire.At("", ${quote(field.wireName)}), "format"); }`,
     "}",
   );
 }
@@ -214,7 +216,7 @@ function decodeMethod(
     "using var stream = new global::System.IO.MemoryStream();",
     "using (var writer = new global::System.Text.Json.Utf8JsonWriter(stream, ContractRuntime::Wire.WriterOptions)) {",
     "writer.WriteStartObject();",
-    ...parameters.map((parameter) => decodeParameter(c, parameter)),
+    ...parameters.map((parameter) => decodeParameter(c, parameter, t)),
     "writer.WriteEndObject();",
     "}",
     `if (!c.IsValid) return c.Finish(default(${t})!);`,

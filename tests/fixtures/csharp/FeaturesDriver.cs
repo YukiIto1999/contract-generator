@@ -20,7 +20,8 @@ internal static class FeaturesDriver
         string? line;
         while ((line = await Console.In.ReadLineAsync()) is not null)
         {
-            using var request = JsonDocument.Parse(line);
+            // Scenario inputs nest as deep as the contract's declared depth limit, past the reader's default
+            using var request = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = int.MaxValue });
             using var stream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(stream))
             {
@@ -105,6 +106,9 @@ internal static class FeaturesDriver
             case "MergeRequest":
                 MergeRequest(payload, writer);
                 break;
+            case "RouteRequest":
+                RouteRequest(payload, writer);
+                break;
             default:
                 throw new InvalidOperationException("Unknown fixture boundary");
         }
@@ -122,6 +126,22 @@ internal static class FeaturesDriver
                 parts.RootElement.GetProperty("body").GetString()!
             ),
             value => MergeInputCodec.Encode(value, "http"),
+            writer
+        );
+    }
+
+    /// <summary>Placed parameters and a body that is one member of the input, through the generated request codec</summary>
+    /// <param name="payload">JSON object holding the placed parameters text and the body text or null</param>
+    /// <param name="writer">Observation output</param>
+    private static void RouteRequest(string payload, Utf8JsonWriter writer)
+    {
+        using var parts = JsonDocument.Parse(payload);
+        Observe(
+            RouteHttpRequestCodec.Decode(
+                parts.RootElement.GetProperty("parameters").GetString()!,
+                parts.RootElement.GetProperty("body").GetString()
+            ),
+            value => RouteInputCodec.Encode(value, "http"),
             writer
         );
     }
@@ -161,7 +181,7 @@ internal static class FeaturesDriver
         if (handlers.Seen is not null)
         {
             writer.WritePropertyName("handlerSaw");
-            writer.WriteRawValue(handlers.Seen);
+            writer.WriteRawValue(handlers.Seen, skipInputValidation: true);
         }
     }
 
@@ -189,7 +209,7 @@ internal static class FeaturesDriver
         if (handlers.Seen is not null)
         {
             writer.WritePropertyName("handlerSaw");
-            writer.WriteRawValue(handlers.Seen);
+            writer.WriteRawValue(handlers.Seen, skipInputValidation: true);
         }
     }
 
@@ -743,7 +763,7 @@ internal static class FeaturesDriver
             if (handlers.Seen is not null)
             {
                 writer.WritePropertyName("handlerSaw");
-                writer.WriteRawValue(handlers.Seen);
+                writer.WriteRawValue(handlers.Seen, skipInputValidation: true);
             }
         }
     }
@@ -985,7 +1005,7 @@ internal static class FeaturesDriver
         if (handlers.Seen is not null)
         {
             writer.WritePropertyName("handlerSaw");
-            writer.WriteRawValue(handlers.Seen);
+            writer.WriteRawValue(handlers.Seen, skipInputValidation: true);
         }
         if (trickle is not null)
             writer.WriteNumber("produced", trickle.Produced);

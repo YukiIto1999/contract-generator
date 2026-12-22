@@ -28,6 +28,7 @@ interface Codec {
 const model: ContractModel = {
   namespace: "T",
   name: "T",
+  maxJsonDepth: 64,
   operations: [],
   types: cases.map((entry, index) =>
     scalarType(`Pattern${index}`, "string", {
@@ -83,6 +84,7 @@ test("codepoint length does not normalize or split supplementary characters", ()
   const codec = loadGenerated({
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     operations: [],
     types: [
       scalarType("One", "string", { constraints: { pattern: "^.$", minLength: 1, maxLength: 1 } }),

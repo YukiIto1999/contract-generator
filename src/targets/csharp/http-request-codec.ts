@@ -93,9 +93,10 @@ function mergedDecode(
   const body = operation.http!.body;
   const member =
     body.kind === "parameter" ? input.fields.find((f) => f.name === body.parameter)! : undefined;
+  // A form's parts were each bounded as they were read, one level below the object that holds them
   const merge =
     shape === "parameters"
-      ? "ContractRuntime::Wire.MergeObject(parameters, body, Placed, c)"
+      ? `ContractRuntime::Wire.MergeObject(parameters, body, Placed, c${body.kind === "multipart" ? ", ContractRuntime::Wire.NestedDepthLimit" : ""})`
       : `ContractRuntime::Wire.MergeMember(parameters, ${quote(member!.wireName)}, body, c)`;
   return lines(
     doc(
@@ -123,7 +124,8 @@ function mergedDecode(
     `public static global::TypeModeling.Domain.Result<ContractRuntime::Accepted<${t}>, ContractRuntime::ContractFailure> Decode(string parameters, ${shape === "parameters" ? "string" : "string?"} body) {`,
     "var c = new ContractRuntime::ReadContext();",
     `var merged = ${merge};`,
-    `return merged is null ? c.Finish(default(${t})!) : ContractRuntime::Wire.Decode(merged, ${c.codec(input.id)}.Read, "http", c);`,
+    // The merge already bounded the nesting of the parameters and the body, and wrapping the body as a member adds one level
+    `return merged is null ? c.Finish(default(${t})!) : ContractRuntime::Wire.Decode(merged, ${c.codec(input.id)}.Read, "http", c, int.MaxValue);`,
     "}",
   );
 }

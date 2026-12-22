@@ -157,7 +157,7 @@ IPC requests start the same executable with `--ipc-worker` in a separate process
 It does not manufacture contract successes.
 A provider failure that is not a declared outcome is reported by the worker on standard error as `{"failure":"input","violations":[...]}`, `{"failure":"unknown-operation"}` or another failure kind, with exit code 2 and no standard-output line.
 `--ipc-worker --ipc-peer KIND` replaces the generated provider with a hand-written peer; the optional request field `ipcPeer` selects it.
-The kinds are `eof`, `garbage`, `truncated`, `unknown-tag`, `void-with-body`, `missing-body`, `wrong-body`, `queued`, `completed`, `rejected` and `downloaded`.
+The kinds are `eof`, `garbage`, `truncated`, `unknown-tag`, `void-with-body`, `missing-body`, `wrong-body`, `queued`, `completed`, `rejected`, `downloaded`, and `deep-at-limit` and `deep-past-limit`, whose queued payloads nest exactly to and one level past the contract's effective depth limit of 64.
 This is generic injected IPC, not a native Tauri application or UI test.
 
 Optional scenario inputs are `cancel:"before"`, `cancel:"after"`, `cancelAfterMs`, an absolute ISO `deadline`, and `deadlineAfterMs` (relative to the moment the scenario starts).
@@ -179,6 +179,7 @@ The no-default download operation reuses `DownloadInput` rather than generating 
 The `archive` operation places `tenant` and `item` in a route that starts with a placeholder and `token` in a header, so its scenarios observe the empty and dot path values and the framing header values that the client must refuse before any send.
 The `upload` operation carries a request body, so its scenarios point `url` at a raw peer that answers 301, 302, 303, 307 or 308 with a `Location` on a second raw peer or on the same origin: the second peer receives no request, the same-origin target is never requested, and the redirect is an undeclared response, which is a defect.
 The `form` operation carries its `input` JSON as a multipart/form-data body, and its handler reports the accepted input in its JSON form.
+Its optional recursive `nest` part carries JSON parts nested past System.Text.Json's default reader depth of 64 under the contract's declared depth limit of 100.
 `{"operation":"provider","method":...,"target":...,"headers":...,"contentType":...,"body":<base64>}` hands a hand-written request to `ContractProvider.DispatchHttp`.
 `{"operation":"providerIpc","command":...,"parameters":...}` hands a hand-written command to `ContractProvider.DispatchIpc`, and `{"operation":"direct","payload":...}` calls the generated provider directly for the defaults operation.
 The `defaults` handler reports the effective branch through the public properties that a handler reads.

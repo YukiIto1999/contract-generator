@@ -188,9 +188,19 @@ function placeParameter(parameters: Record<string, unknown>, member: string, raw
     return undefined;
   }
   const parsed = C.parseJson(text);
-  if (parsed.isErr()) return parsed.error.map((violation) => ({ path: memberPointer(member) + violation.path, rule: violation.rule }));
+  if (parsed.isErr()) return memberViolations(member, parsed.error);
   parameters[member] = parsed.value;
   return undefined;
+}
+
+/**
+ * Violations of JSON text read for one member, positioned below the member except the nesting limit, which belongs to the request root
+ * @param member - Wire member name
+ * @param violations - Violations of the member's own JSON text
+ * @returns Violations positioned in the request
+ */
+function memberViolations(member: string, violations: readonly C.Violation[]): readonly C.Violation[] {
+  return violations.map((violation) => violation.rule === "maxDepth" ? violation : { path: memberPointer(member) + violation.path, rule: violation.rule });
 }
 `;
 

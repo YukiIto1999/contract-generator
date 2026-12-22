@@ -1,5 +1,5 @@
 import { LosslessNumber, stringify } from "lossless-json";
-import type { Constant, ContractType } from "../model/contract-model.js";
+import type { Constant, ContractModel, ContractType } from "../model/contract-model.js";
 import { compareText } from "../model/ordering.js";
 
 /** Open-ended vocabulary of a reference JSON format */
@@ -8,14 +8,20 @@ export type JsonObject = Record<string, unknown>;
 /** Complete interpreted node index shared by every projection */
 export type NodeIndex = ReadonlyMap<string, ContractType>;
 
-/** Meanings not enforced by generic projection consumers */
-export const projectionLimitations = [
-  "Nominal role identity and immutable accepted-value ownership",
-  "Provider-only default completion and unknown-property diagnostics",
-  "Typed rejection, defect, cancellation and deadline channels",
-  "Exact numeric and lexical guarantees beyond a generic validator's capabilities",
-  "Generated-client refusal to send a write-back once a result of an operation in its x-contract-write-back-sources carried unknown members",
-];
+/** Meanings not enforced by generic projection consumers
+ * @param model - Complete public contract
+ * @returns One sentence per meaning, the contract's JSON depth limit included
+ */
+export function projectionLimitations(model: ContractModel): readonly string[] {
+  return [
+    "Nominal role identity and immutable accepted-value ownership",
+    "Provider-only default completion and unknown-property diagnostics",
+    "Typed rejection, defect, cancellation and deadline channels",
+    "Exact numeric and lexical guarantees beyond a generic validator's capabilities",
+    "Generated-client refusal to send a write-back once a result of an operation in its x-contract-write-back-sources carried unknown members",
+    `JSON nesting of arrays and objects limited to ${model.maxJsonDepth} levels, unknown members included, which generic schema validation does not enforce`,
+  ];
+}
 
 /** Exact constant projection without a binary64 round trip
  * @param value - Normalized source constant

@@ -7,12 +7,17 @@ internal static partial class Wire
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     /// <summary>JSON writer policy without a contract nesting quota</summary>
     internal static readonly JsonWriterOptions WriterOptions = new() { MaxDepth = int.MaxValue };
+    /// <summary>JSON text nested deeper than the contract accepts</summary>
+    internal sealed class DepthException() : JsonException("JSON nesting exceeds the contract depth limit");
     /// <summary>Strict complete JSON text acceptance</summary>
     /// <param name="json">Raw UTF-16 JSON text</param>
+    /// <param name="maxDepth">Deepest accepted nesting of arrays and objects, int.MaxValue for text the generated code composed from already bounded parts</param>
     /// <returns>Owned validated JSON document</returns>
-    internal static JsonDocument Parse(string json)
+    /// <exception cref="DepthException">The text nests deeper than maxDepth</exception>
+    internal static JsonDocument Parse(string json, int maxDepth = JsonDepthLimit)
     {
         if (json is null || json.Length > 0 && json[0] == '\uFEFF') throw new JsonException("Invalid JSON text");
+        if (maxDepth != int.MaxValue) Depth(json, maxDepth);
         byte[] bytes;
         try { bytes = StrictUtf8.GetBytes(json); }
         catch (EncoderFallbackException exception) { throw new JsonException("Invalid JSON Unicode", exception); }
@@ -21,6 +26,27 @@ internal static partial class Wire
         catch (InvalidOperationException exception) { throw new JsonException("Invalid JSON Unicode", exception); }
         try { EscapedScalars(json); return document; }
         catch { document.Dispose(); throw; }
+    }
+    /// <summary>Nesting bound of arrays and objects outside string tokens, checked before the document is built</summary>
+    /// <param name="json">Raw UTF-16 JSON text</param>
+    /// <param name="maxDepth">Deepest accepted nesting</param>
+    /// <exception cref="DepthException">The text nests deeper than maxDepth</exception>
+    private static void Depth(string json, int maxDepth)
+    {
+        int depth = 0;
+        bool quoted = false;
+        for (int i = 0; i < json.Length; i++)
+        {
+            char ch = json[i];
+            if (quoted)
+            {
+                if (ch == '\\') i++;
+                else if (ch == '"') quoted = false;
+            }
+            else if (ch == '"') quoted = true;
+            else if (ch is '[' or '{') { if (++depth > maxDepth) throw new DepthException(); }
+            else if (ch is ']' or '}') depth--;
+        }
     }
     /// <summary>Unicode scalar escape acceptance after standard JSON grammar validation</summary>
     /// <param name="json">Grammar-validated JSON text</param>
@@ -80,14 +106,16 @@ internal static partial class Wire
     /// <param name="read">Generated reader</param>
     /// <param name="binding">Binding name, http or ipc</param>
     /// <param name="c">Accumulator that carries earlier observations into the result</param>
+    /// <param name="maxDepth">Deepest accepted nesting, int.MaxValue for text composed from already bounded parts</param>
     /// <returns>Atomic decoded result</returns>
-    internal static Result<Accepted<T>, ContractFailure> Decode<T>(string json, Func<JsonElement, ReadContext, Wire.Path, string, string?, T> read, string binding, ReadContext c)
+    internal static Result<Accepted<T>, ContractFailure> Decode<T>(string json, Func<JsonElement, ReadContext, Wire.Path, string, string?, T> read, string binding, ReadContext c, int maxDepth = JsonDepthLimit)
     {
         try
         {
-            using var document = Parse(json);
+            using var document = Parse(json, maxDepth);
             return c.Finish(read(document.RootElement, c, "", binding, null));
         }
+        catch (DepthException) { c.Add("", "maxDepth"); return c.Finish(default(T)!); }
         catch (JsonException) { c.Add("", "json"); return c.Finish(default(T)!); }
     }
     /// <summary>Generated constant construction from the exact HTTP JSON text that the profile accepted</summary>
@@ -98,7 +126,7 @@ internal static partial class Wire
     /// <exception cref="InvalidOperationException">A generated constant that its own contract rejects</exception>
     internal static T Constant<T>(string json, Func<JsonElement, ReadContext, Wire.Path, string, string?, T> read)
     {
-        using var document = Parse(json);
+        using var document = Parse(json, int.MaxValue);
         var context = new ReadContext();
         var value = read(document.RootElement, context, "", "http", null);
         return context.IsValid ? value : throw new InvalidOperationException("Invalid generated constant");
@@ -163,16 +191,18 @@ internal static partial class Wire
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
     }
     /// <summary>Object formed from mapped parameters and the members of a request body object</summary>
-    /// <param name="mapped">JSON object of parameters placed outside the body</param>
+    /// <param name="mapped">JSON object of parameters placed outside the body, nested at most the contract's depth limit</param>
     /// <param name="body">JSON body text; empty means an object without members</param>
     /// <param name="placed">Wire names of the placed parameters, which a body member never overrides</param>
     /// <param name="c">Violation accumulator of the current boundary</param>
+    /// <param name="maxDepth">Deepest accepted nesting of the body</param>
     /// <returns>Merged JSON object, or null after a recorded violation</returns>
-    internal static string? MergeObject(string mapped, string body, IReadOnlyCollection<string> placed, ReadContext c)
+    internal static string? MergeObject(string mapped, string body, IReadOnlyCollection<string> placed, ReadContext c, int maxDepth = JsonDepthLimit)
     {
         try
         {
-            using var document = Parse(body.Length == 0 ? "{}" : body);
+            Depth(mapped, JsonDepthLimit);
+            using var document = Parse(body.Length == 0 ? "{}" : body, maxDepth);
             if (document.RootElement.ValueKind != JsonValueKind.Object) { c.Add("", "type"); return null; }
             var members = new List<string>();
             if (mapped.Length > 2) members.Add(mapped[1..^1]);
@@ -184,23 +214,26 @@ internal static partial class Wire
             }
             return c.IsValid ? "{" + string.Join(",", members) + "}" : null;
         }
+        catch (DepthException) { c.Add("", "maxDepth"); return null; }
         catch (JsonException) { c.Add("", "json"); return null; }
     }
     /// <summary>Object formed from mapped parameters and one body value that is itself a member</summary>
-    /// <param name="mapped">JSON object of parameters placed outside the body</param>
+    /// <param name="mapped">JSON object of parameters placed outside the body, nested at most the contract's depth limit</param>
     /// <param name="member">Wire name of the member that holds the body value</param>
-    /// <param name="body">JSON body text, or null when the request has no body</param>
+    /// <param name="body">JSON body text nested at most the contract's depth limit, or null when the request has no body</param>
     /// <param name="c">Violation accumulator of the current boundary</param>
     /// <returns>Merged JSON object, or null after a recorded violation</returns>
     internal static string? MergeMember(string mapped, string member, string? body, ReadContext c)
     {
-        if (body is null) return mapped;
         try
         {
-            using var document = Parse(body);
+            Depth(mapped, JsonDepthLimit);
+            if (body is null) return mapped;
+            using var document = Parse(body, JsonDepthLimit);
             string own = mapped.Length > 2 ? "," + mapped[1..^1] : "";
             return "{" + Quote(member) + ":" + document.RootElement.GetRawText() + own + "}";
         }
+        catch (DepthException) { c.Add("", "maxDepth"); return null; }
         catch (JsonException) { c.Add("", "json"); return null; }
     }
 }

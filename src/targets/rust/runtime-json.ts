@@ -1,5 +1,19 @@
 import { support, type Support } from "./support.js";
 
+/** Deepest JSON nesting that parsing accepts, never part of the public contract
+ * @param maxJsonDepth - Deepest accepted JSON nesting of the contract
+ * @returns Constant reached from the parser
+ */
+export function jsonDepthLimitSupport(maxJsonDepth: number): Support {
+  return support(
+    "JSON_DEPTH_LIMIT",
+    `/// Deepest JSON nesting of arrays and objects that parsing accepts
+pub(crate) const JSON_DEPTH_LIMIT: usize = ${maxJsonDepth};
+`,
+    "type",
+  );
+}
+
 /** Private event-parser storage and event-writer support, never part of the public contract */
 export const jsonSupport: readonly Support[] = [
   support(
@@ -50,8 +64,14 @@ pub(crate) fn parse_json(source: &str) -> Result<_Json, ValidationFailure> { par
   ),
   support(
     "parse_json_bytes",
-    String.raw`/// Parse library events directly into flat storage, rejecting ambiguous wire text
-pub(crate) fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure> {
+    String.raw`/// Parse complete UTF-8 JSON bytes nested at most as deep as the contract accepts
+pub(crate) fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure> { parse_json_within(source, JSON_DEPTH_LIMIT) }
+`,
+  ),
+  support(
+    "parse_json_within",
+    String.raw`/// Parse library events directly into flat storage, rejecting ambiguous wire text and nesting deeper than max_depth
+pub(crate) fn parse_json_within(source: &[u8], max_depth: usize) -> Result<_Json, ValidationFailure> {
     use json_event_parser::{JsonEvent, LowLevelJsonParser};
     if source.starts_with(&[0xef, 0xbb, 0xbf]) || std::str::from_utf8(source).is_err() { return Err(json_failure()); }
     let mut parser = LowLevelJsonParser::new().with_max_stack_size(usize::MAX);
@@ -94,7 +114,10 @@ pub(crate) fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure
         } else {
             root = Some(id);
         }
-        if container { stack.push((id, None)); }
+        if container {
+            if stack.len() >= max_depth { return Err(depth_failure()); }
+            stack.push((id, None));
+        }
     }
 }
 `,
@@ -103,6 +126,12 @@ pub(crate) fn parse_json_bytes(source: &[u8]) -> Result<_Json, ValidationFailure
     "json_failure",
     String.raw`/// Whole-document syntax rejection without accepted partial state
 pub(crate) fn json_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "json".into() }], diagnostics: vec![] } }
+`,
+  ),
+  support(
+    "depth_failure",
+    String.raw`/// Whole-document rejection of nesting deeper than the contract accepts
+pub(crate) fn depth_failure() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "maxDepth".into() }], diagnostics: vec![] } }
 `,
   ),
   support(

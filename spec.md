@@ -55,14 +55,24 @@ encodingはbindingごとに解釈し、異なるbindingの指定を後勝ちで�
 有限の正規値を、言語のcall stackの深さによって拒否しない。
 構築、decode、既定値の適用、wireへの変換、encode、破棄を含め、公開するclone・比較・hash・表示の既存の意味も深い値で維持する。
 可変入力の循環は拒否し、独立した枝が同じ子を共有するDAGは循環と扱わず、それぞれのwire位置へ出力する。
-要求bodyのbytesは`@@httpBodyLimit`を宣言した操作でその上限が縛る。
-それ以外の入力と出力のbyte数の予算はhostが所有し、生成物に独自の深さ上限や予算の結果型を足さない。
+JSONの入れ子の深さは契約の`@@jsonDepthLimit`、宣言が無ければ型から求めた上限が縛り、要求bodyのbytesは`@@httpBodyLimit`を宣言した操作でその上限が縛る。
+それ以外の入力と出力のbyte数の予算はhostが所有し、生成物に契約と異なる深さ上限や予算の結果型を足さない。
 
 JSONのwire profileは、未知項目のsubtreeも含めて重複する項目名を拒否する。
 同じ値を持つ重複も、escapeを解釈した後に同じ名前となる重複も拒否する。
 先頭のBOM、不正なUTF-8、対応のないUTF-16 surrogateを拒否し、置換文字による修復を行わない。
 文字列や項目名の中のU+FEFFと有効なUnicode noncharacterは保持し、Unicodeの正規化やI-JSONの数値制限を加えない。
 項目名の重複や数値の字句を失った外部DOMを、元のwire profileの検証の代用にしない。
+
+`@@jsonDepthLimit`は、契約がdecodeするすべてのJSON文書の配列とobjectの入れ子の上限を宣言し、選んだnamespaceか、宣言を持つ最も近い祖先のnamespaceの値を使う。
+深さは一番外側を1と数え、未知項目とJSONのform partの中も数え、文字列の中の括弧は数えない。
+宣言が無ければ、上限は64と、再帰しない型の値が届く最も深い入れ子の大きい方とする。
+64はSystem.Text.Jsonの既定の`MaxDepth`と同じであり、宣言の無い契約は既定の.NETのJSON readerが受け入れる入れ子を受け入れる。
+再帰する型を持つ契約は宣言を必須とする。
+三言語の生成物は、上限より深い文書を値に読み込む前に止め、根の位置と規則`maxDepth`の違反として拒否する。
+IPCの結果のenvelopeはpayloadを根の一段下に持つので、envelopeには上限より一段深い入れ子まで許し、payloadには上限を適用する。clientはそれより深い結果を、根の位置と`maxDepth`を示す欠陥とする。
+JSONのform partと、受け取ったpath・query・headerの引数は、その文字列を単独で数え、深すぎるものも名前の位置ではなく根の位置の`maxDepth`で拒否する。
+一つのnamespaceへの二度の宣言を`duplicate-depth-limit`、正の整数でない値を`invalid-depth-limit`、再帰しない型の値の入れ子か再帰する型の最小の値の入れ子より浅い値を`insufficient-depth-limit`、再帰する型を持つ契約での宣言の欠落を`missing-depth-limit`として、宣言位置と共に報告する。
 
 未知のobject項目は既知の項目を検証した上で受容し、位置とキー名だけを診断へ残す。
 診断の位置は未知項目を含むobjectを指し、キー名は項目の名前とする。
@@ -261,11 +271,12 @@ OpenAPIは、`@httpSecurity`の組ごとに一つの要求をopの`security`へ�
 | G20 | 空・dotのpath値、制御文字を含むheader値、同一・別originへのredirect                                                                                                                                                                                                                           | 値にwireの形がなければ送信前に通信失敗を返し、redirectは追わずdefectにし、転送先は要求を受け取らない                                                                                                                                                                                                                                                                          | platformの正規化によるheader検査の迂回、framingの注入、originやrouteの逸脱                                                            |
 | G21 | 全ての行末文字、XMLで許されない制御文字、双方向制御文字、escapeに見える字句、引用符、コードブロックを含む説明文・項目名・tag・literal                                                                                                                                                         | 三言語の生成物をbuildまたは型検査でき、説明は文書の文字として残り、literalは宣言した値だけを受理し、説明に含めたcodeは実行されない                                                                                                                                                                                                                                            | 行末文字・制御文字による文書外へのcodeの混入、literalの字句の化け、説明のdoctest実行                                                  |
 | G22 | 受理するpatternの長い一致・不一致文字列、部分集合外の式、不正な既定値、独立したfieldの違反                                                                                                                                                                                                    | 部分集合外の式は宣言位置付きで生成を拒否し、受理した式は共通の安全な実行器で部分一致の意味を保ち、別fieldの違反があっても検証する                                                                                                                                                                                                                                             | 生成時と実行時のpatternの意味の差、native engineへのfallback、先行する違反による独立した検証の省略                                    |
-| G23 | 深いobject・配列・union、共有する子、循環する可変入力、未知項目と既知違反、重複名・BOM・不正Unicodeを含むJSON                                                                                                                                                                                 | 三言語の構築・codec・既定値適用・終了処理をcall stackの深さに依存せず実行し、既定値適用後も共有と別個の子の区別を保ち、拒否時には違反・診断と直前の受理済み状態を保つ                                                                                                                                                                                                         | 隠れた深さ上限、再帰によるprocess終了、DAGの循環扱いや木への展開、未知subtreeでのwire検査の迂回、拒否時の診断の消失                   |
+| G23 | 契約の深さの上限まで深いobject・配列・union、共有する子、循環する可変入力、未知項目と既知違反、重複名・BOM・不正Unicodeを含むJSON                                                                                                                                                             | 三言語の構築・codec・既定値適用・終了処理をcall stackの深さに依存せず実行し、既定値適用後も共有と別個の子の区別を保ち、拒否時には違反・診断と直前の受理済み状態を保つ                                                                                                                                                                                                         | 契約の上限と異なる深さ上限、再帰によるprocess終了、DAGの循環扱いや木への展開、未知subtreeでのwire検査の迂回、拒否時の診断の消失       |
 | G24 | 上限ちょうどと上限超えのpart、上限超えの繰り返し要素、64 MiBのStreamedFile、ASCIIと非ASCII・引用符を含むfilename、宣言範囲外のContent-Type、Rustでの宣言                                                                                                                                      | providerは上限超えだけを位置付きの`maxBytes`で拒否し、clientは読み出し前に結果を返してbodyを保持せずに全bytesを受け取り、filenameとmedia typeは往復で一致し、範囲外は欠陥にし、Rustは生成時に拒否する                                                                                                                                                                         | 上限の黙殺、全体のbuffering、filenameの化けや取り違え、未対応の宣言の黙った削除                                                       |
 | G25 | 二つの方式を組にした選択肢と単独の方式の選択肢を持つop、方式のない選択肢を持つop、宣言のないop、方式を持たないmodelや同じ組の重複                                                                                                                                                             | OpenAPIのopの`security`が組ごとに一つの要求を持ち、宣言のないopは`security`を持たず、名指された方式だけが`components.securitySchemes`に一度ずつ載り、不正な宣言は宣言位置付きで生成を拒否する                                                                                                                                                                                 | 選択肢の連言と選言の取り違え、認証要求の黙った欠落、未宣言の方式の出力                                                                |
 | G26 | `@@writeBack`のsourceが既知項目だけの結果と未知項目を含む結果を返した後の書き戻し、未知項目を受け取った後に取り消した書き戻し、Rustでの宣言                                                                                                                                                   | 未知項目の位置と名前だけを記録先へ渡し、前者は送り、後者は送らずに拒否を返し、取り消した書き戻しは取消で終え、Rustは生成時に拒否する                                                                                                                                                                                                                                          | 未知項目の黙った欠落による送り手の項目の消去、記録先への値の漏出、取消の拒否への置換                                                  |
 | G27 | `@@httpBodyLimit`を操作と外側・内側のnamespaceに置いた契約での、上限ちょうどと1byte超えのbody、`Content-Length`が無いか実際より短い上限超えのbody、上限超えの`Content-Length`、長さ不明で書き続けるC#の`HttpContent`、IPCだけの操作への直接の宣言、全操作が上書きするnamespaceの重複や0の宣言 | 実効の上限は操作、最も近いnamespaceの順に決まり、providerは上限超えだけを根の`maxBytes`でhandlerの前に拒否し、TypeScriptとC#は上限を1byte越えた所で読むのを止め、上限超えの`Content-Length`はmedia typeの検査より先に読まずに拒否し、C#は全HTTP操作が上限を持つときだけ最大値の`HttpRequestLimits.MaxBodyBytes`を出し、不正な宣言と未公開の宣言は宣言位置付きで生成を拒否する | 上限の黙殺、上限超えのbodyの全体のbufferingや最後までの読み出し、切り詰めたbodyの受理、継承と上書きの誤り、上書きされた宣言の検査漏れ |
+| G28 | 上限ちょうどと一段深い文書（未知項目、bodyの外に置いた引数、IPCの結果のpayloadを含む）、文字列の中の括弧、宣言の無い契約、再帰する型、不正な宣言                                                                                                                                              | 上限ちょうどを受理し、一段深い文書を値に読み込む前に根の位置の`maxDepth`で拒否し、文字列の中の括弧を数えず、宣言が無ければ64と型の入れ子の大きい方を上限とし、再帰する型での宣言の欠落と不正な宣言は宣言位置付きで生成を拒否する                                                                                                                                              | 上限の黙殺、envelopeや未知項目での数え違い、文字列の中の括弧の計数、再帰する型への黙った既定の上限                                    |
 
 PBTはこの実装の不変条件の検証に用いる。
 業務oracleの生成、MBTと形式手法の体系化はこのライブラリの責務に含めない。

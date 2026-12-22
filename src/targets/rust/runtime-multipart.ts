@@ -119,9 +119,9 @@ pub(crate) fn form_text(part: &_FormPart, path: &str) -> Result<String, Validati
 /// - path: RFC 6901 pointer of the part member
 /// - Return: root identifier of the moved document
 /// # Errors
-/// Malformed JSON with violations below the member
+/// Malformed JSON with violations below the member, or nesting past the depth limit at the root
 pub(crate) fn form_json(json: &mut _Json, part: &_FormPart, path: &str) -> Result<usize, ValidationFailure> {
-    let parsed = parse_json_bytes(&part.body).map_err(|mut failure| { for violation in &mut failure.violations { violation.path.insert_str(0, path); } failure })?;
+    let parsed = parse_json_bytes(&part.body).map_err(|mut failure| { for violation in &mut failure.violations { if violation.rule != "maxDepth" { violation.path.insert_str(0, path); } } failure })?;
     let offset = json.nodes.len();
     json.nodes.extend(parsed.nodes.into_iter().map(|node| match node {
         _JsonNode::Array(items) => _JsonNode::Array(items.into_iter().map(|id| id + offset).collect()),

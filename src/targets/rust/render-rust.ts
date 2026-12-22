@@ -42,7 +42,12 @@ export function renderRust(
     ...rustManifests(ctx.prefix),
     {
       path: "rust/types/src/lib.rs",
-      content: allowance + assembleTypes(renderTypes(ctx) + renderWire(ctx) + renderBinary(ctx)),
+      content:
+        allowance +
+        assembleTypes(
+          renderTypes(ctx) + renderWire(ctx) + renderBinary(ctx),
+          ctx.model.maxJsonDepth,
+        ),
     },
     { path: "rust/transport/src/lib.rs", content: allowance + renderTransport(ctx) },
     { path: "rust/provider/src/lib.rs", content: allowance + renderProvider(ctx) },

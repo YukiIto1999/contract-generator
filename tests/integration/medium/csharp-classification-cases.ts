@@ -263,5 +263,26 @@ export function ipcScenarios(): readonly IpcScenario[] {
     ["a payload tag without a body is a defect", "submit", "missing-body", defect],
     ["a payload of the wrong shape is a defect", "submit", "wrong-body", defect],
     ["a tag undeclared for the operation is a defect", "download", "queued", defect],
+    ...ipcDepthScenarios(),
+  ];
+}
+
+/** IPC results at and one level past the Sample contract's default depth limit of 64
+ * @returns Scenarios whose payload nests to the limit inside an envelope one level deeper
+ */
+function ipcDepthScenarios(): readonly IpcScenario[] {
+  return [
+    [
+      "a payload nested exactly to the depth limit in its envelope one level deeper is accepted (G28)",
+      "submit",
+      "deep-at-limit",
+      { exit: "succeeded", case: "Queued", value: "wire" },
+    ],
+    [
+      "a payload nested one level past the depth limit is a defect naming maxDepth at the root (G28)",
+      "submit",
+      "deep-past-limit",
+      { exit: "defected", message: "IPC response JSON violates maxDepth at the root" },
+    ],
   ];
 }

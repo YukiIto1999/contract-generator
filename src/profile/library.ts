@@ -13,7 +13,7 @@ import {
 import { emitterOptionsSchema, type CompilerOptions } from "../emitter-options.js";
 import type { Binding, Encoding } from "../model/contract-model.js";
 import { encodingMetadata, operationMetadata, stateKeys } from "./metadata.js";
-import { $httpBodyLimit } from "./limit-decorators.js";
+import { $httpBodyLimit, $jsonDepthLimit } from "./limit-decorators.js";
 import { $httpApiKeyAuth, $httpBearerAuth, $httpSecurity } from "./security-decorators.js";
 
 /** Compiler option schema owned by the emitter configuration module */
@@ -281,6 +281,7 @@ export const $decorators = {
     httpBinding: $httpBinding,
     httpMultipart: $httpMultipart,
     httpBodyLimit: $httpBodyLimit,
+    jsonDepthLimit: $jsonDepthLimit,
     filePart: $filePart,
     httpParameter: $httpParameter,
     httpResult: $httpResult,

@@ -140,5 +140,5 @@ export function modelOf(
   types: ContractModel["types"],
   operations: ContractModel["operations"] = [],
 ): ContractModel {
-  return { namespace: "Sample", name: "Sample", types, operations };
+  return { namespace: "Sample", name: "Sample", types, operations, maxJsonDepth: 64 };
 }

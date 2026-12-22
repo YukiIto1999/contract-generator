@@ -98,6 +98,6 @@ export function openApiDocument(model: ContractModel, types: NodeIndex): JsonObj
       ? {}
       : { components: { securitySchemes: Object.fromEntries(securitySchemes) } }),
     "x-contract-generator-purpose": "reference-only",
-    "x-contract-limitations": projectionLimitations,
+    "x-contract-limitations": projectionLimitations(model),
   };
 }

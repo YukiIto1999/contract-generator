@@ -13,6 +13,7 @@ import { renderDecode } from "./render-decode.js";
 import { renderEncode } from "./render-encode.js";
 import { renderOwnership } from "./render-ownership.js";
 import { typesPreamble, typesSupport } from "./runtime.js";
+import { jsonDepthLimitSupport } from "./runtime-json.js";
 import { reachable } from "./support.js";
 
 /** Rust declaration and codecs of one canonical type
@@ -74,9 +75,11 @@ export function renderTypes(ctx: RustContext): string {
  * re-export, so a contract declaration of the same name shadows it at the root while generated
  * code keeps addressing the vocabulary as `runtime::Name`.
  * @param declarations - Every generated declaration of the unit
+ * @param maxJsonDepth - Deepest accepted JSON nesting of the contract
  * @returns Deterministic Rust source without unused helpers
  */
-export function assembleTypes(declarations: string): string {
+export function assembleTypes(declarations: string, maxJsonDepth: number): string {
   const [crateDoc, vocabulary] = typesPreamble.split(/(?<=^[^\n]*\n)/);
-  return `${crateDoc}/// Codec vocabulary shared by every generated declaration\n#[macro_use]\npub mod runtime {\n${vocabulary}${reachable(declarations, typesSupport)}}\npub use runtime::*;\n${declarations}`;
+  const support = [...typesSupport, jsonDepthLimitSupport(maxJsonDepth)];
+  return `${crateDoc}/// Codec vocabulary shared by every generated declaration\n#[macro_use]\npub mod runtime {\n${vocabulary}${reachable(declarations, support)}}\npub use runtime::*;\n${declarations}`;
 }

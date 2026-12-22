@@ -8,6 +8,7 @@ import { scalarType } from "./model-builders.js";
 /** Generated public syntax and serialization entrypoints */
 interface JsonBoundary {
   parseJson(
+    this: void,
     text: string,
   ): Result<unknown, readonly { readonly path: string; readonly rule: string }[]>;
   parseJsonBytes(
@@ -30,6 +31,7 @@ function boundary(): JsonBoundary {
     name: "T",
     types: [scalarType("Text", "string")],
     operations: [],
+    maxJsonDepth: 100_000,
   }).contract as unknown as JsonBoundary;
   return generated;
 }
@@ -44,6 +46,31 @@ function parsed(text: string): unknown {
   if (result.isErr()) throw new Error("Expected complete JSON acceptance");
   return result.value;
 }
+
+test.each([
+  ["at the limit", '[{"v":"[[{"}]', 2, "accepted"],
+  ["beyond the limit", '[{"v":[]}]', 2, "maxDepth"],
+  ["beyond the limit after shallower siblings", "[[],[[[]]]]", 3, "maxDepth"],
+] as const)(
+  "a declared JSON depth limit decides nesting %s",
+  (_name, text, maxJsonDepth, expected) => {
+    const contract = loadGenerated({
+      namespace: "D",
+      name: "D",
+      types: [scalarType("Text", "string")],
+      operations: [],
+      maxJsonDepth,
+    }).contract as unknown as JsonBoundary;
+    const result = contract.parseJson(text);
+    if (expected === "accepted") expect(result.isOk()).toBe(true);
+    else expect(result.isErr() && result.error).toEqual([{ path: "", rule: expected }]);
+  },
+);
+
+test("the public parser used as a callback keeps the contract's depth limit", () => {
+  const results = ["[]", "[[]]"].map(boundary().parseJson);
+  expect(results.map((result) => result.isOk())).toEqual([true, true]);
+});
 
 test.each(["array", "object", "alternating"])(
   "public JSON boundaries handle 20000-level %s documents",

@@ -178,7 +178,7 @@ native("passes the native deep JSON lifecycle and real transport envelope regres
   expect(entry).toBeDefined();
   if (entry === undefined) throw new Error("the guarantees fixture has not been built");
   for (const [manifest, target, count] of [
-    ["rust/fixture-codec/Cargo.toml", "lifecycle", 9],
+    ["rust/fixture-codec/Cargo.toml", "lifecycle", 10],
     ["rust/fixture-codec/Cargo.toml", "topology", 2],
     ["rust/fixture-driver/Cargo.toml", "transport_lifecycle", 2],
   ] as const) {

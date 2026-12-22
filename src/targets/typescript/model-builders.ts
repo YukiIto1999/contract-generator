@@ -194,6 +194,7 @@ export function httpSampleModel(): ContractModel {
   return {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     types: [text, blob, placeInput, reply, empty],
     operations: [
       httpOperation("place", placeInput, [outcome("Placed", reply)], {
@@ -247,6 +248,7 @@ export function httpBodyLimitModel(): ContractModel {
     name: "T",
     types: [text, submitInput, annotateInput],
     operations: [annotate, submit],
+    maxJsonDepth: 64,
   };
 }
 
@@ -261,6 +263,7 @@ export function httpPlacementModel(): ContractModel {
   return {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     types: [text, lookupInput, reply],
     operations: [
       httpOperation("lookup", lookupInput, [outcome("Found", reply)], {

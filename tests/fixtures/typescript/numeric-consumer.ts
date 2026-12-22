@@ -398,6 +398,24 @@ function operationChecks(
       },
     ],
     [
+      "numeric-query-value-nested-past-the-depth-limit-is-rejected-at-the-root",
+      async () => {
+        // Within the default limit of 64 the value is decoded and fails only its declared int32 type
+        for (const [depth, expected] of [
+          [64, { path: "/size", rule: "type" }],
+          [65, { path: "", rule: "maxDepth" }],
+        ] as const) {
+          const size = encodeURIComponent(`${"[".repeat(depth)}${"]".repeat(depth)}`);
+          const request = new Request(`http://127.0.0.1/download/n?size=${size}`);
+          const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+          assert.deepEqual(
+            result.isErr() ? result.error.kind === "invalid-input" && result.error.violations : [],
+            [expected],
+          );
+        }
+      },
+    ],
+    [
       "body-member-duplicating-a-placed-parameter-is-reported-and-never-fills-it",
       async () => {
         const request = new Request("http://127.0.0.1/relay/from-path", {
@@ -547,6 +565,30 @@ function operationChecks(
           assert.deepEqual(
             result.isErr() ? result.error.kind === "invalid-input" && result.error.violations : [],
             expected === undefined ? [] : [{ path: expected, rule: "maxBytes" }],
+          );
+        }
+      },
+    ],
+    [
+      "multipart-json-part-nested-past-the-depth-limit-is-rejected-at-the-root",
+      async () => {
+        const part = (name: string, value: string): string =>
+          `--b\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+        const nested = (depth: number): string => `${"[".repeat(depth)}${"]".repeat(depth)}`;
+        // Within the default limit of 64 the part is decoded and fails only its declared string[] type
+        for (const [depth, expected] of [
+          [64, { path: "/labels/0", rule: "type" }],
+          [65, { path: "", rule: "maxDepth" }],
+        ] as const) {
+          const request = new Request("http://127.0.0.1/form", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data; boundary=b", "x-token": "K" },
+            body: `${part("title", "T")}${part("count", "2")}${part("labels", nested(depth))}${part("cover", "z")}--b--\r\n`,
+          });
+          const result = await provider.handleHttp(request)(undefined, signal, Infinity);
+          assert.deepEqual(
+            result.isErr() ? result.error.kind === "invalid-input" && result.error.violations : [],
+            [expected],
           );
         }
       },

@@ -71,7 +71,8 @@ export function constantSource(value: Constant): string {
       }
     }
   }
-  return `parseJson(${quote(chunks.join(""))}).unwrap()`;
+  // Generated constant text is the contract's own, which no input limit bounds
+  return `parseJsonWithin(${quote(chunks.join(""))}, Number.POSITIVE_INFINITY).unwrap()`;
 }
 
 /**

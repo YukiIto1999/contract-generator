@@ -88,7 +88,24 @@ export const stateKeys = {
   encodings: Symbol.for("@yukiito1999/contract-generator.encodings"),
   authSchemes: Symbol.for("@yukiito1999/contract-generator.authSchemes"),
   bodyLimits: Symbol.for("@yukiito1999/contract-generator.bodyLimits"),
+  depthLimits: Symbol.for("@yukiito1999/contract-generator.depthLimits"),
 } as const;
+
+/**
+ * JSON nesting limit declarations of a namespace without last-writer-wins behavior
+ * @param program - Compiler program with isolated decorator state
+ * @param target - Namespace receiving the declaration
+ * @returns Every limit declared on the namespace for conflict validation
+ */
+export function depthLimitMetadata(program: Program, target: Namespace): Applied<number>[] {
+  const map = program.stateMap(stateKeys.depthLimits) as Map<Type, Applied<number>[]>;
+  let declarations = map.get(target);
+  if (!declarations) {
+    declarations = [];
+    map.set(target, declarations);
+  }
+  return declarations;
+}
 
 /**
  * Request body limit declarations of an operation or namespace without last-writer-wins behavior

@@ -105,12 +105,15 @@ const [binary, jsonType] = ["application/octet-stream", "application/json"];
 native.each([
   ["a raw binary request one byte past its body limit", "PUT", "/uploads/k", binary, "maxBytes"],
   ["a raw binary request carrying another media type", "PUT", "/uploads/k", jsonType, "type"],
+  ["a JSON body nested past the declared depth limit", "POST", "/batch", jsonType, "maxDepth"],
   ["a JSON body without a non-defaulted member", "POST", "/batch", jsonType, "required"],
 ] as const)("rejects %s", async (_name, method, route, type, rule) => {
   const primary = await provider(built, replies("Primary"));
+  const nested = `,"extra":${"[".repeat(32)}${"]".repeat(32)}`;
   const body = {
     maxBytes: new Uint8Array([0, 255, 128, 1]),
     type: "[]",
+    maxDepth: `{"rows":[${row}],"mode":"fast","note":null${nested}}`,
     required: `{"rows":[${row}],"note":null}`,
   }[rule];
   const refused = await fetch(`${primary.origin}${route}`, {

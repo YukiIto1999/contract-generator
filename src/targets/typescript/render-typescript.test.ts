@@ -40,6 +40,7 @@ test("a contract without operations needs no Effect module", () => {
   const model: ContractModel = {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     types: [scalarType("Text", "string")],
     operations: [],
   };
@@ -52,6 +53,7 @@ test("duplicate declaration names and invalid patterns are source-addressed issu
   const model: ContractModel = {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     types: [
       scalarType("Text", "string"),
       { ...scalarType("Text", "string"), id: "T.Other" },

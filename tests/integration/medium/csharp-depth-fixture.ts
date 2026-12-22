@@ -36,6 +36,7 @@ op echo(root: ObjectNode, arrays?: ArrayNode, choice?: Choice, @providerDefault(
 @@publish(echo, #["http"]);
 @@httpBinding(echo, "POST", "/echo");
 @@httpResult(echo, "ok", 200, "application/json");
+@@jsonDepthLimit(DepthFixture, 100000);
 `;
 
 const project = `<Project Sdk="Microsoft.NET.Sdk">

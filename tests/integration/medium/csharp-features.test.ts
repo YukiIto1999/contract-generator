@@ -80,7 +80,7 @@ nativeTest(
 );
 
 nativeTest(
-  "preserves exact numbers, applies temporal, mixed-kind and merge rules and keeps per-binding encodings (G3 G5 G6)",
+  "preserves exact numbers, applies temporal, mixed-kind and merge rules, keeps per-binding encodings and stops every decoded document at the depth limit (G3 G5 G6 G28)",
   async () => {
     expect(
       (await observeCodecCases(features.driver("FeaturesDriver"), featuresCodecCases())).length,
@@ -100,8 +100,9 @@ nativeTest(
   "carries bytes unchanged in both directions and keeps an empty body distinct from an absent one (G8)",
   () => expectBytesRoundTrip(features.driver("FeaturesDriver")),
 );
-nativeTest("sends a multipart form that a standard reader and the generated provider recover", () =>
-  expectFormRoundTrip(features.driver("FeaturesDriver")),
+nativeTest(
+  "sends a multipart form, including JSON parts nested past the reader's default depth, that a standard reader and the generated provider recover (G28)",
+  () => expectFormRoundTrip(features.driver("FeaturesDriver")),
 );
 
 nativeTest(

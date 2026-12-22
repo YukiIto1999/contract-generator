@@ -82,12 +82,14 @@ op upload(binary: bytes): Uploaded;
 @@publish(upload, #["http"]);
 @@httpBinding(upload, "POST", "/upload", "binary");
 @@httpBodyLimit(upload, 4);
+@@jsonDepthLimit(Features, 100);
 @@httpResult(upload, "stored", 200, "application/json");
 
 @filePart
 model Attachment { contentType: string; filename?: string; contents: bytes; }
+model Nest { inner?: Nest; }
 @outcomes union Formed { filed: Payload }
-op form(title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[]): Formed;
+op form(title: string, count: int32, labels: string[], cover: Attachment, pages: Attachment[], nest?: Nest): Formed;
 @@publish(form, #["http"]);
 @@httpBinding(form, "POST", "/form", "*");
 @@httpResult(form, "filed", 200, "application/json");

@@ -157,5 +157,11 @@ export function contract(
       member("value", use(`Test.${inputs[index] ?? ""}`)),
     ]),
   );
-  return { namespace: "Test", name: "Test", types: [...types, ...generated], operations };
+  return {
+    namespace: "Test",
+    name: "Test",
+    types: [...types, ...generated],
+    operations,
+    maxJsonDepth: 64,
+  };
 }

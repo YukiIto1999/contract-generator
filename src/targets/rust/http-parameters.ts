@@ -29,12 +29,12 @@ function fieldEncoding(ctx: RustContext, field: Field): string {
 /** Primitive HTTP parameter extraction through the adopted parser
  * @param ctx - Rendering context
  * @param field - Canonical input member
- * @returns Rust expression converting the received `text` to a JSON value
+ * @returns Rust expression converting the received `text` to a JSON value, returning the root `maxDepth` failure from the enclosing function for text nested past the depth limit
  */
 export function parameterValue(ctx: RustContext, field: Field): string {
   const type = node(ctx, field.type.id);
   const reparsed =
-    "match parse_json(&text) { Ok(mut parsed) if parsed.nodes.len() == 1 => parsed.take(parsed.root), _ => _JsonNode::String(text) }";
+    'match parse_json(&text) { Ok(mut parsed) if parsed.nodes.len() == 1 => parsed.take(parsed.root), Err(failure) if failure.violations.iter().any(|violation| violation.rule == "maxDepth") => return Err(failure), _ => _JsonNode::String(text) }';
   if (type.kind === "literal" || type.kind === "enum") {
     const members =
       type.kind === "literal" ? [type.value] : type.members.map((member) => member.value);

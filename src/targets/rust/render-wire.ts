@@ -240,9 +240,10 @@ function ipcDecoder(operation: Operation): string {
 /// # Errors
 /// Declared operation rejection
 /// # Panics
-/// Invalid result envelope or payload
+/// Invalid result envelope or payload; malformed or too deeply nested JSON names its violations, such as maxDepth at the root
 pub fn decode_${op}_ipc_result(text: &str) -> ::std::result::Result<runtime::Accepted<${name}Success>, runtime::Accepted<${name}Rejection>> {
-    let Ok(mut json) = parse_json(text) else { panic!("an IPC result must be JSON"); };
+    // The envelope nests the payload one level below its root
+    let mut json = match parse_json_within(text.as_bytes(), JSON_DEPTH_LIMIT.saturating_add(1)) { Ok(json) => json, Err(failure) => panic!("an IPC result must be JSON: {:?}", failure.violations) };
     let _JsonNode::Object(mut envelope) = json.take(json.root) else { panic!("an IPC result envelope must be an object"); };
     let Some(tag) = envelope.remove("tag") else { panic!("an IPC result tag must be present"); };
     let _JsonNode::String(tag) = json.take(tag) else { panic!("an IPC result tag must be a string"); };
