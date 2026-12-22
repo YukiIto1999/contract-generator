@@ -51,7 +51,7 @@ NuGet の閉包は最後の監査の記録から読むため、記録が無け�
 ## コミット
 
 commit の件名は `型: 要約` の一行で書き、型はブランチの prefix に揃え、本文は付けない。
-要約の書き方は、[README](./README.ja.md#アーキテクチャの標準) が宣言する architecture-standard の `principles/documentation/commit-purpose.md` と `principles/documentation/sentence-endings.md` に従う。
+要約の書き方は、[README](./README.ja.md#アーキテクチャの標準) が宣言する architecture-standard の `means/git.md`「コミットの件名には、変更の対象と、そこで成り立つ結果を書く」と `principles/documentation/sentence-endings.md` に従う。
 一つのコミットには一つの関心だけを含め、無関係な変更は分ける。
 `Co-authored-by` のような自動生成の痕跡は残さず、`commit-msg` フックがそれを拒否する。
 
