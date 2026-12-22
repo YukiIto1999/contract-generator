@@ -21,7 +21,7 @@ import {
   type Response,
 } from "./csharp-features-client-cases.js";
 import { providerScenarios } from "./csharp-features-provider-cases.js";
-import { PeerPool } from "./csharp-peers.js";
+import { httpResponse, PeerPool } from "./csharp-peers.js";
 import { runDriver } from "./csharp-process.js";
 import { nativeTest, useContract } from "./csharp-suite.js";
 import { buildCSharpProject, generatedDiagnostics } from "./csharp-toolchain.js";
@@ -141,6 +141,73 @@ nativeTest(
 
 nativeTest("matches a bodyless result only to a response with no body and no media type (G8)", () =>
   expectResponses("ping", pingResponses()),
+);
+
+nativeTest(
+  "records unknown members of an accepted result and refuses, without sending, a write-back rebuilt from it",
+  async () => {
+    const ahead = await peers.start(
+      httpResponse(
+        200,
+        { "Content-Type": "application/json" },
+        '{"latest":{"value":"v","added":1}}',
+      ),
+    );
+    const [sent, refused] = await runDriver(features.driver("FeaturesDriver"), [
+      { operation: "writeBack" },
+      { operation: "writeBack", url: ahead.origin },
+    ]);
+    expect(sent).toMatchObject({
+      read: { exit: "succeeded" },
+      write: { exit: "succeeded" },
+      recorded: [],
+      handlerSaw: { id: "one", label: "label" },
+    });
+    expect(refused).toMatchObject({
+      read: { exit: "succeeded" },
+      write: { exit: "transport", reason: "write-back-refused" },
+    });
+    expect(refused?.recorded).toEqual([
+      { operation: "summary", members: [{ path: "/latest", key: "added" }] },
+    ]);
+    expect(ahead.requests).toHaveLength(1);
+  },
+);
+
+nativeTest(
+  "returns cancellation, without recording, when the caller cancels before a normal response arrives",
+  async () => {
+    const observations = await runDriver(
+      features.driver("FeaturesDriver"),
+      ["http", "ipc"].map((binding) => ({
+        operation: "canceledReceipt",
+        binding,
+        url: "http://late.invalid/",
+        body: '{"value":"v","added":1}',
+      })),
+    );
+    expect(observations).toEqual([
+      { exit: "canceled", recorded: [] },
+      { exit: "canceled", recorded: [] },
+    ]);
+  },
+);
+
+nativeTest(
+  "keeps a host recorder's I/O exception a defect rather than a communication failure",
+  async () => {
+    const ahead = await peers.start(
+      httpResponse(
+        200,
+        { "Content-Type": "application/json" },
+        '{"latest":{"value":"v","added":1}}',
+      ),
+    );
+    const [observation] = await runDriver(features.driver("FeaturesDriver"), [
+      { operation: "failingRecorder", url: ahead.origin },
+    ]);
+    expect(observation).toEqual({ exit: "defected", defect: "IOException" });
+  },
 );
 
 nativeTest("answers a bodyless result without a media type and without a body", async () => {

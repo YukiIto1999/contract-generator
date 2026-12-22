@@ -45,12 +45,34 @@ function completedReturn(operation: Operation, outcome: Outcome): string {
     : `return global::TypeModeling.Domain.Result.Succeeded<${success}>(accepted.Value);`;
 }
 
+/** Record of the unknown members an accepted payload carried, through the client requirements
+ * @param operation - Operation whose result carried the members
+ * @param diagnostics - Expression of the accepted payload's diagnostics
+ * @returns Expression over `requirements`
+ */
+export function observeUnknown(operation: Operation, diagnostics: string): string {
+  return `requirements.UnknownMembers.Observe(${quote(operation.name)}, ${diagnostics})`;
+}
+
+/** Refusal to send a write-back once a result it is rebuilt from carried unknown members
+ * @param c - Target context
+ * @param operation - Operation
+ * @returns Statement over `requirements`, or nothing for an operation that declares no write-back
+ */
+export function writeBackGuard(c: CSharpContext, operation: Operation): string {
+  if (operation.writeBackOf === undefined) return "";
+  const names = new Map(c.model.operations.map((candidate) => [candidate.id, candidate.name]));
+  const sources = operation.writeBackOf.map((id) => quote(names.get(id)!)).join(", ");
+  return `if (requirements.UnknownMembers.Received(${sources})) ${communicationReturn(operation, "write-back-refused")}`;
+}
+
 /** Outcome completion from payload text of the selected result
  * @param operation - Operation
  * @param outcome - Selected outcome
  * @param body - Payload JSON text expression
  * @param binding - Binding name
  * @param gateway - Whether a payload mismatch may come from a relaying intermediary
+ * @param observe - Statement that records the accepted payload's diagnostics, given their expression
  * @returns Statements that return the typed result
  */
 export function decodeOutcome(
@@ -59,6 +81,7 @@ export function decodeOutcome(
   body: string,
   binding: "http" | "ipc",
   gateway: boolean,
+  observe: (diagnostics: string) => string,
 ): string {
   const family = familyName(operation, outcome);
   if (!outcome.type)
@@ -70,6 +93,7 @@ export function decodeOutcome(
   return lines(
     `var completed = ${opName(operation, "OutcomeCodecs")}.Decode${outcome.name}Result(${body}, ${quote(binding)});`,
     `if (completed.IsFailed(out _, out var accepted)) { ${mismatch(operation, "gateway-response-mismatch", "Response payload contract mismatch", gateway)} }`,
+    observe("accepted.Diagnostics"),
     completedReturn(operation, outcome),
   );
 }

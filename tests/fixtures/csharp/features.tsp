@@ -170,7 +170,10 @@ op fetchRun(id: RunId): RunViewed;
 @@httpParameter(fetchRun, "id", "path", "id");
 @@httpResult(fetchRun, "viewed", 200, "application/json");
 
-op summary(): RunViewed;
+model RunSummary { latest: Payload; }
+@outcomes union Summarized { viewed: RunSummary }
+op summary(): Summarized;
+@@writeBack(merge, summary);
 @@publish(summary, #["http"]);
 @@httpBinding(summary, "GET", "/runs/summary", "-");
 @@httpResult(summary, "viewed", 200, "application/json");

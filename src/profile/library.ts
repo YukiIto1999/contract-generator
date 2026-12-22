@@ -103,6 +103,19 @@ function $publish(context: DecoratorContext, target: Operation, bindings: Bindin
 }
 
 /**
+ * Write-back sources retained for contract-wide validation
+ * @param context - Compiler decorator application
+ * @param target - Operation whose input is rebuilt from the sources' results
+ * @param sources - Read operations named by the author
+ */
+function $writeBack(context: DecoratorContext, target: Operation, ...sources: Operation[]): void {
+  operationMetadata(context.program, target).writeBack.push({
+    value: sources,
+    target: context.decoratorTarget,
+  });
+}
+
+/**
  * Explicit route declaration retained for whole-operation validation
  * @param context - Compiler decorator application
  * @param target - Operation receiving the route
@@ -263,6 +276,7 @@ export const $decorators = {
     outcomes: $outcomes,
     preserveLexical: $preserveLexical,
     publish: $publish,
+    writeBack: $writeBack,
     httpBinding: $httpBinding,
     httpMultipart: $httpMultipart,
     filePart: $filePart,

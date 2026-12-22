@@ -46,7 +46,7 @@ export function classificationSource(operation: Operation): string {
       const wrap = outcome.rejection ? "Err" : "Ok";
       return [
         `case ${name}: {`,
-        `  const decoded = payload(C.${operation.name}Outcomes[${name}], body, binding, mismatch);`,
+        `  const decoded = payload(C.${operation.name}Outcomes[${name}], body, binding, mismatch, observe);`,
         `  return decoded.isErr() ? decoded : ${wrap}(Object.freeze({ case: ${name} as const, value: decoded.value }));`,
         "}",
       ];
@@ -65,10 +65,11 @@ export function classificationSource(operation: Operation): string {
         ["body", "Wire body of the selected result"],
         ["binding", "Binding interpretation"],
         ["mismatch", "Contract mismatch classification"],
+        ["observe", "Record of the unknown members of an accepted payload"],
       ],
       returns: "Declared success, declared rejection or the classified mismatch",
     }),
-    `function classify${stem}(selected: ${payloadCase(operation)}, body: unknown, binding: C.WireBinding, mismatch: Mismatch): Result<C.${stem}Success, ${failureUnion(stem)}> {`,
+    `function classify${stem}(selected: ${payloadCase(operation)}, body: unknown, binding: C.WireBinding, mismatch: Mismatch, observe: Observe): Result<C.${stem}Success, ${failureUnion(stem)}> {`,
     "  switch (selected) {",
     indent(lines(cases), 2),
     "  }",
@@ -186,7 +187,7 @@ function selectedResultLines(operation: Operation): readonly string[] {
           "  if (received.isErr()) return received;",
           `  const body = read${stem}Body(selected, received.value);`,
           "  if (body.isErr()) return mismatch(body.error);",
-          `  return classify${stem}(selected, body.value, "http", mismatch);`,
+          `  return classify${stem}(selected, body.value, "http", mismatch, observer(record, ${quote(operation.name)}));`,
         ]
       : []),
   ];
@@ -210,13 +211,14 @@ export function httpExchangeSource(types: Types, operation: Operation, http: Htt
     tsdoc(`Deferred ${operation.name} HTTP exchange`, {
       params: [
         ["options", "Host origin and transport"],
+        ["record", "Recorder of the unknown members of an accepted payload"],
         ["input", "Public client input"],
         ["context", "Host cancellation and deadline"],
       ],
       returns: "Declared success, declared rejection or communication failure",
       throws: ["C.ContractDefect", "Invalid input or a response that violates the contract"],
     }),
-    `async function send${stem}Http(options: HttpClientOptions, input: C.${input}, context: C.CallContext): Promise<Result<C.${stem}Success, ${failureUnion(stem)}>> {`,
+    `async function send${stem}Http(options: HttpClientOptions, record: UnknownMembersRecorder | undefined, input: C.${input}, context: C.CallContext): Promise<Result<C.${stem}Success, ${failureUnion(stem)}>> {`,
     "  context.signal.throwIfAborted();",
     `  const request = build${stem}Request(options.baseUrl, input, context.signal);`,
     "  if (request.isErr()) return request;",
@@ -272,20 +274,21 @@ export function ipcExchangeSource(types: Types, operation: Operation): string {
     tsdoc(`Deferred ${operation.name} IPC exchange`, {
       params: [
         ["options", "Injected IPC mechanism"],
+        ["record", "Recorder of the unknown members of an accepted payload"],
         ["input", "Public client input"],
         ["context", "Host cancellation and deadline"],
       ],
       returns: "Declared success, declared rejection or communication failure",
       throws: ["C.ContractDefect", "Invalid input or a response that violates the contract"],
     }),
-    `async function send${stem}Ipc(options: IpcClientOptions, input: C.${inputName(types, operation)}, context: C.CallContext): Promise<Result<C.${stem}Success, ${failureUnion(stem)}>> {`,
+    `async function send${stem}Ipc(options: IpcClientOptions, record: UnknownMembersRecorder | undefined, input: C.${inputName(types, operation)}, context: C.CallContext): Promise<Result<C.${stem}Success, ${failureUnion(stem)}>> {`,
     "  context.signal.throwIfAborted();",
     `  const encoded = C.${inputName(types, operation)}.encode(input, "ipc");`,
     '  if (encoded.isErr()) throw new C.ContractDefect("Invalid client input", encoded.error);',
     `  const sent = await options.transport.request(${quote(ipc.command)}, encoded.value, context);`,
     "  if (sent.isErr()) return sent;",
     "  const envelope = readIpcEnvelope(sent.value);",
-    `  return classify${stem}(select${stem}Ipc(envelope["tag"]), envelope["body"], "ipc", ipcMismatch);`,
+    `  return classify${stem}(select${stem}Ipc(envelope["tag"]), envelope["body"], "ipc", ipcMismatch, observer(record, ${quote(operation.name)}));`,
     "}",
   );
 }

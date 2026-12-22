@@ -49,6 +49,8 @@ export interface OperationMetadata {
   readonly ipc: Applied<string>[];
   /** Explicit IPC result tags */
   readonly ipcResults: Applied<{ readonly outcome: string; readonly tag: string }>[];
+  /** Read operations the input is rebuilt from, one entry per declaration */
+  readonly writeBack: Applied<readonly Operation[]>[];
 }
 
 /** Credential scheme declared on a model that HTTP security requirements name */
@@ -119,6 +121,7 @@ export function operationMetadata(program: Program, operation: Operation): Opera
       security: [],
       ipc: [],
       ipcResults: [],
+      writeBack: [],
     };
     map.set(operation, metadata);
   }

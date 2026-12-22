@@ -105,6 +105,7 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | `@@httpSecurity(op, ...schemes)`                          | One set of credentials that satisfies the route; each application adds an alternative, and no schemes means no credentials |
 | `@@ipcBinding(op, command)`                               | The command name passed to the host transport                                                                              |
 | `@@ipcResult(op, outcome, tag)`                           | The response tag that identifies one outcome                                                                               |
+| `@@writeBack(op, ...sources)`                             | The input is rebuilt from results of the sources, so it is not sent once one of them carried unknown members               |
 | `@@bindingEncoding(target, binding, encoding)`            | The wire encoding for one binding only                                                                                     |
 
 Every instance of a model template, such as `Page<Item>`, is generated as its own named declaration with its own codec.
@@ -208,6 +209,27 @@ An unknown-member diagnostic names the containing object by its JSON pointer in 
 TypeScript `create`, `decode`, `fromWire`, and provider acceptance return `BoundaryRejection` on failure: read `error.violations` for known-member failures and `error.diagnostics` for unknown-member observations.
 Unknown values never enter either collection, including when a known member fails.
 `encode` and `toWire` retain their violation-array error type.
+
+A generated client ignores the unknown members of a result it accepts, whether a success or a declared rejection, and passes their locations and names, never their values, to a recorder the host supplies.
+In TypeScript the recorder is the optional `onUnknownMembers` of `HttpClientOptions` and `IpcClientOptions`, called as `(operation, diagnostics)` only when a payload carried at least one unknown member.
+In C# it is the `UnknownMembers` that `IClientRequirements.UnknownMembers` returns: `new UnknownMembers()` passes nothing to the host, and `new UnknownMembers(recorder)` calls `recorder(operation, members)` with an `ImmutableArray<UnknownProperty>`.
+The C# client checks for cancellation after the transport returns and before it decodes the response, so a call cancelled by then ends as `EffectExit.Canceled` and records nothing.
+An exception the recorder throws is a defect of the call, never a communication failure: C# ends the effect as `EffectExit.Defected`, and TypeScript rejects the awaited result with it.
+The Rust client has no recorder.
+
+Existing C# hosts migrate as follows: an `IClientRequirements` implementation adds `public UnknownMembers UnknownMembers { get; } = new();`, or `= new(recorder);` to record the members, and a direct caller of `<Operation>OutcomeCodecs.DecodeIpcEnvelope(json)` passes `DecodeIpcEnvelope(json, _ => { })` to keep ignoring them.
+
+A client that rebuilds a request from a result and drops the members it does not know would erase the sender's newer members when it sends the request back.
+`@@writeBack(op, ...sources)` declares that the input of `op` is rebuilt from results of the named read operations, and the client then refuses to send `op` once a result of any source carried unknown members.
+The client keeps this record by operation name, not by individual result, for the rest of its life: in TypeScript the client object that `createHttpClient` or `createIpcClient` returned, and in C# the `UnknownMembers` instance the requirements expose, shared by every operation run with them.
+A later result without unknown members does not lift the refusal, and the client records the source before calling the recorder, so a recorder that throws does not lift it either.
+TypeScript returns the refusal `{ kind: "writeBackRefused", sources }`, a `WriteBackRefusal` naming the sources that received unknown members, as the method's failure without sending anything.
+C# returns `<Operation>Failure.Communication` whose `CommunicationFailure.Reason` is `"write-back-refused"`, without sending anything.
+A call cancelled before it starts ends as the cancellation, not as the refusal.
+Rust keeps no record across calls, so its target reports an operation with `@@writeBack` as `rust-unsupported` at generation.
+An operation takes at most one `@@writeBack`, which names at least one source, none twice and not the operation itself; each source is a public operation published over every binding of `op`, so the same client observes it.
+The emitter reports any other declaration as `invalid-write-back`.
+The OpenAPI projection lists the sources of a write-back as the operation's `x-contract-write-back-sources`, and the reference document names them in the operation's section; only a generated client enforces the refusal, which generic OpenAPI and JSON Schema consumers do not.
 
 TypeScript codecs use synchronous stack-safe traversal without a canonical depth limit.
 They reuse completed immutable children, reject declared ancestor cycles rather than shared DAG children, and never read unknown local member values.
@@ -335,6 +357,7 @@ The emitter reports each of these at the declaration and generates nothing.
 | `@pattern` within that profile whose estimated .NET non-backtracking automaton exceeds 10000 nodes | C#                                                               |
 | `@preserveLexical` on a boolean or bytes scalar                                                    | Rust                                                             |
 | An HTTP method outside the nine standard methods                                                   | Rust                                                             |
+| `@@writeBack` on an operation                                                                      | Rust                                                             |
 | A nullable parameter placed in the path, the query, or a header                                    | All                                                              |
 | A nullable raw binary body                                                                         | All                                                              |
 | Two distinct numbers beyond the binary64 range referenced through a `const` or an alias            | All, because TypeSpec 1.17 does not expose their source spelling |

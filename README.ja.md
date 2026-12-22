@@ -105,6 +105,7 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 | `@@httpSecurity(op, ...schemes)`                          | 経路を満たす資格情報の組を一つ定める。付けるたびに選択肢が増え、方式のない組は認証なしを表す            |
 | `@@ipcBinding(op, command)`                               | host の transport へ渡す command 名を定める                                                             |
 | `@@ipcResult(op, outcome, tag)`                           | 一つの結果を識別する応答の tag を定める                                                                 |
+| `@@writeBack(op, ...sources)`                             | 入力を名指した操作の結果から組み立て直すので、そのどれかが未知の項目を運んだ後は送らない                |
 | `@@bindingEncoding(target, binding, encoding)`            | 一つの binding に限って wire の encoding を定める                                                       |
 
 `Page<Item>` のような model template の実体は、それぞれ独立した名前付きの宣言と codec として生成される。
@@ -215,6 +216,34 @@ TypeScript の `create`、`decode`、`fromWire`、提供側の入力受理は、
 既知の項目の違反は `error.violations`、未知の項目の診断は `error.diagnostics` から読む。
 既知の項目が不正な場合も診断は残すが、未知の値はいずれの配列にも含めない。
 `encode` と `toWire` の失敗型は、引き続き違反の配列である。
+
+生成した client は、受理した結果（成功と宣言した拒否のどちらも）が持つ未知の項目を無視し、その位置と名前を、値は渡さずに host が与える記録先へ渡す。
+TypeScript の記録先は、`HttpClientOptions` と `IpcClientOptions` の任意の `onUnknownMembers` であり、payload が未知の項目を一つ以上運んだときだけ `(operation, diagnostics)` で呼ぶ。
+C# の記録先は、`IClientRequirements.UnknownMembers` が返す `UnknownMembers` である。
+`new UnknownMembers()` は host へ何も渡さず、`new UnknownMembers(recorder)` は `recorder(operation, members)` を `ImmutableArray<UnknownProperty>` で呼ぶ。
+C# の client は、transport が返った後、応答を decode する前に取り消しを確かめるので、それまでに取り消された呼び出しは何も記録せずに `EffectExit.Canceled` で終わる。
+記録先が投げた例外は、通信の失敗ではなく呼び出しの欠陥であり、C# は effect を `EffectExit.Defected` で終え、TypeScript は待っている結果をその例外で reject する。
+Rust の client は記録先を持たない。
+
+既存の C# の host は次のように移行する。
+`IClientRequirements` の実装には `public UnknownMembers UnknownMembers { get; } = new();` を足し、項目を記録するなら `= new(recorder);` とする。
+`<Operation>OutcomeCodecs.DecodeIpcEnvelope(json)` を直接呼んでいた箇所は、`DecodeIpcEnvelope(json, _ => { })` として、これまでどおり未知の項目を無視する。
+
+結果から要求を組み立て直す client が、知らない項目を落として送り返すと、送り手の新しい項目を消してしまう。
+`@@writeBack(op, ...sources)` は、`op` の入力を名指した読み出しの操作の結果から組み立て直すことを宣言し、client はどれかの source の結果が未知の項目を運んだ後、`op` を送らない。
+client はこの記録を、個々の結果ではなく操作の名前で、その client が使われる間ずっと保つ。
+その範囲は、TypeScript では `createHttpClient` か `createIpcClient` が返した client の object、C# では requirements が公開する `UnknownMembers` の instance であり、それを使って実行する全ての操作が共有する。
+後の結果が未知の項目を持たなくても、拒否は解けない。
+client は記録先を呼ぶ前に source を記録するので、記録先が例外を投げても拒否は解けない。
+TypeScript は、何も送らずに、未知の項目を受け取った source の名前を持つ `WriteBackRefusal` の `{ kind: "writeBackRefused", sources }` を method の失敗として返す。
+C# は、何も送らずに、`CommunicationFailure.Reason` が `"write-back-refused"` の `<Operation>Failure.Communication` を返す。
+呼び出しの開始前に取り消された呼び出しは、拒否ではなく取り消しとして終わる。
+Rust は呼び出しをまたぐ記録を持たないので、Rust の生成は `@@writeBack` を付けた操作を `rust-unsupported` として報告する。
+一つの操作に付ける `@@writeBack` は一つまでで、source を一つ以上、重複させず、自身を含めずに名指す。
+各 source は、同じ client が観測できるよう、`op` の全ての binding で公開した公開の操作とする。
+emitter はそれ以外の宣言を `invalid-write-back` として報告する。
+OpenAPI の投影は書き戻しの source を操作の `x-contract-write-back-sources` に並べ、参照文書は操作の節でそれらを名指す。
+拒否を強制するのは生成した client だけであり、汎用の OpenAPI や JSON Schema の利用者は強制しない。
 
 TypeScript の codec は、深さの上限を契約に設けず、呼出し stack に依存しない同期処理を行う。
 構築済みの不変な子は再利用し、宣言した項目をたどって祖先へ戻る循環は拒否するが、同じ子の共有は拒否しない。
@@ -384,6 +413,7 @@ edition の下限は、その compiler での動作を確認した値ではな�
 | 共通 profile 内で、.NET の非 backtracking engine の見積りが 10000 を超える `@pattern` | C#                                               |
 | boolean か bytes の scalar に付けた `@preserveLexical`                                | Rust                                             |
 | 標準の九つの method 以外の HTTP method                                                | Rust                                             |
+| 操作に付けた `@@writeBack`                                                            | Rust                                             |
 | path・query・header に置いた nullable な引数                                          | 全言語                                           |
 | nullable な raw binary の body                                                        | 全言語                                           |
 | `const` か alias を経由して参照した、binary64 の範囲を越える相異なる二つの数値        | 全言語(TypeSpec 1.17 が元の綴りを公開しないため) |

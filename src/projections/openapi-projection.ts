@@ -49,6 +49,9 @@ function operationItem(operation: Operation, http: HttpBinding, types: NodeIndex
             Object.fromEntries(schemes.map((scheme) => [scheme.name, []])),
           ),
         }),
+    ...(operation.writeBackOf === undefined
+      ? {}
+      : { "x-contract-write-back-sources": operation.writeBackOf }),
   };
 }
 

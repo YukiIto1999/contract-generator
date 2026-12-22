@@ -241,6 +241,8 @@ export interface Operation {
   readonly http?: HttpBinding;
   /** IPC interpretation present exactly when the operation is published over IPC */
   readonly ipc?: IpcBinding;
+  /** Stable identities of the read operations whose results the input is rebuilt from, absent unless declared with `@writeBack` */
+  readonly writeBackOf?: readonly string[];
   /** Original operation declaration */
   readonly origin: Origin;
 }

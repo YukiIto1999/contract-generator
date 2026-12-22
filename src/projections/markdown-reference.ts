@@ -104,14 +104,27 @@ function outcomeRow(operation: Operation, outcome: Outcome, types: NodeIndex): s
 /** Reference section of one public operation
  * @param operation - Public operation
  * @param types - Complete interpreted node index
+ * @param names - Operation names by stable identity
  * @returns Markdown lines of the section
  */
-function operationLines(operation: Operation, types: NodeIndex): string[] {
+function operationLines(
+  operation: Operation,
+  types: NodeIndex,
+  names: ReadonlyMap<string, string>,
+): string[] {
   return [
     "### " + operation.name,
     "",
     operation.description,
     "",
+    ...(operation.writeBackOf === undefined
+      ? []
+      : [
+          "Write-back rebuilt from the results of " +
+            operation.writeBackOf.map((id) => "`" + names.get(id)! + "`").join(", ") +
+            ". A generated client does not send it once one of those results carried unknown members; generic OpenAPI and JSON Schema consumers do not enforce this refusal.",
+          "",
+        ]),
     "|Result|Channel|Payload|HTTP|IPC tag|",
     "|---|---|---|---|---|",
     ...operation.outcomes.map((outcome) => outcomeRow(operation, outcome, types)),
@@ -215,6 +228,7 @@ function kindLines(node: ContractType, types: NodeIndex): string[] {
  * @returns Markdown reference without unstable source coordinates
  */
 export function markdownReference(model: ContractModel, types: NodeIndex): string {
+  const names = new Map(model.operations.map((operation) => [operation.id, operation.name]));
   const lines = [
     "# " + model.namespace,
     "",
@@ -222,7 +236,7 @@ export function markdownReference(model: ContractModel, types: NodeIndex): strin
     "",
     "## Operations",
     "",
-    ...model.operations.flatMap((operation) => operationLines(operation, types)),
+    ...model.operations.flatMap((operation) => operationLines(operation, types, names)),
     "## Values",
     "",
     ...model.types

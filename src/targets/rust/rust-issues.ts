@@ -223,6 +223,12 @@ export function rustIssues(model: ContractModel, prefix: string): GenerationIssu
   for (const operation of model.operations) {
     checkHttp(operation, nodes, report);
     checkStreamedFiles(operation, report);
+    if (operation.writeBackOf !== undefined)
+      report(
+        operation.origin,
+        operation.id,
+        "The Rust client keeps no record across calls, so it cannot refuse a write-back whose source result carried unknown members",
+      );
   }
   checkDefaults(model, report);
   checkConstants(model, report);

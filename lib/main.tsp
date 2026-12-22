@@ -35,6 +35,13 @@ extern dec outcomes(target: Union);
 extern dec preserveLexical(target: Scalar);
 
 /**
+ * Request rebuilt from results of the named read operations and written back, so a client that received members unknown to it from any of them refuses to send it rather than drop those members
+ * @param target Operation whose input is built from results of the sources
+ * @param sources Public read operations whose results the input is rebuilt from
+ */
+extern dec writeBack(target: Operation, ...sources: Operation[]);
+
+/**
  * Mandatory transport interpretations
  * @param target Operation requiring every listed binding
  * @param bindings Required transports
