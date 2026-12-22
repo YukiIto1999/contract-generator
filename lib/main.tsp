@@ -64,6 +64,12 @@ extern dec httpBinding(target: Operation, method: valueof string, path: valueof 
  */
 extern dec httpMultipart(target: Operation, limits?: valueof Record<int32>);
 /**
+ * Largest accepted HTTP request body in bytes. On an operation it bounds that operation's request; on a namespace it bounds every operation of the namespace and its nested namespaces that has no nearer declaration. The provider stops reading a longer body and rejects it at the root with the maxBytes rule
+ * @param target Operation or namespace whose requests are bounded
+ * @param maxBytes Positive number of bytes
+ */
+extern dec httpBodyLimit(target: Operation | Namespace, maxBytes: valueof int32);
+/**
  * File part of a multipart/form-data request body: the part Content-Type is contentType, its Content-Disposition filename is filename and its body is contents
  * @param target Model with exactly a required string contentType, an optional or required string filename and a required base64-encoded bytes contents
  */

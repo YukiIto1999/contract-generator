@@ -78,6 +78,8 @@ export interface HttpBinding {
   readonly body: HttpBody;
   /** Declared body media type */
   readonly requestMediaType: string;
+  /** Largest accepted request body in bytes, absent when only the host bounds it */
+  readonly maxBodyBytes?: number;
   /** Nonbody parameter placements */
   readonly parameters: readonly HttpParameter[];
   /** Exhaustive unambiguous result mappings */

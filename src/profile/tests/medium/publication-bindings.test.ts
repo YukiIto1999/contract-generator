@@ -52,6 +52,23 @@ test("binding declarations without the matching publication are rejected", async
   expect(codes).toContain("unpublished-binding");
 });
 
+/** IPC-only publication of the bare operation */
+const ipcOnly = `${bare}
+  @@publish(run, #["ipc"]);
+  @@ipcBinding(run, "run");
+  @@ipcResult(run, "ok", "ok");`;
+
+test("a request body limit placed on an operation without an HTTP publication is rejected", async () => {
+  expect(await codesFrom(`${ipcOnly} @@httpBodyLimit(run, 1024);`)).toContain(
+    "unpublished-binding",
+  );
+});
+
+test("an operation without an HTTP publication may sit in a namespace with a request body limit", async () => {
+  const model = await modelFrom(`${ipcOnly} @@httpBodyLimit(Public, 1024);`);
+  expect(model.operations[0]?.http).toBeUndefined();
+});
+
 test("a published transport without its binding declaration is rejected", async () => {
   expect(await codesFrom(`${bare} @@publish(run, #["http"]);`)).toContain("http-binding-count");
   expect(await codesFrom(`${bare} @@publish(run, #["ipc"]);`)).toContain("ipc-binding-count");

@@ -1,5 +1,6 @@
 import { AsyncResult, Err, Ok, type Result } from "ts-results-es";
 import { expect, test } from "vite-plus/test";
+import { incrementalReader } from "./body-reader.fixture.js";
 import { loadGenerated, type LoadedContract } from "./load-generated.js";
 import { httpSampleModel } from "./model-builders.js";
 
@@ -87,9 +88,7 @@ function provider(observed: PlaceInput[] = []): Provider {
     handlers: unknown,
     readBody: unknown,
   ) => Provider;
-  const readBody = (request: Request): AsyncResult<Uint8Array, unknown> =>
-    new AsyncResult(request.arrayBuffer().then((buffer) => Ok(new Uint8Array(buffer))));
-  return create(handlers(observed), readBody);
+  return create(handlers(observed), incrementalReader());
 }
 
 /**

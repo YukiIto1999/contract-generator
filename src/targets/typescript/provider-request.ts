@@ -113,17 +113,18 @@ export function isTextual(types: Types, field: Field): boolean {
 function bodyReading(types: Types, input: ObjectType, http: HttpBinding): SourcePart {
   const body = http.body;
   const media = quote(mediaEssence(http.requestMediaType));
+  const limit = String(http.maxBodyBytes ?? "undefined");
   switch (body.kind) {
     case "none":
       return [
-        "const received = await parts.readBody(request, context);",
+        `const received = await bodyWithin(parts, request, context, ${limit});`,
         "if (received.isErr()) return received;",
         'if (received.value.length !== 0) return invalidInput([{ path: "", rule: "type" }]);',
         "return Ok(Object.create(null) as Record<string, unknown>);",
       ];
     case "parameters":
       return [
-        `const bytes = await requestBytes(parts, request, context, ${media});`,
+        `const bytes = await requestBytes(parts, request, context, ${media}, ${limit});`,
         "if (bytes.isErr()) return bytes;",
         "const members = C.parseJsonBytes(bytes.value).andThen(C.jsonObject);",
         "if (members.isErr()) return invalidInput(members.error);",
@@ -142,14 +143,14 @@ function bodyReading(types: Types, input: ObjectType, http: HttpBinding): Source
       return [
         "const parameters = Object.create(null) as Record<string, unknown>;",
         'if (request.body === null && !request.headers.has("content-type")) return Ok(parameters);',
-        `const bytes = await requestBytes(parts, request, context, ${media});`,
+        `const bytes = await requestBytes(parts, request, context, ${media}, ${limit});`,
         "if (bytes.isErr()) return bytes;",
         decode,
         "return Ok(parameters);",
       ];
     }
     case "multipart":
-      return formReading(types, input, body.parts, media);
+      return formReading(types, input, body.parts, media, limit);
   }
 }
 
@@ -159,6 +160,7 @@ function bodyReading(types: Types, input: ObjectType, http: HttpBinding): Source
  * @param input - Operation parameter object
  * @param formParts - Parts of the form body
  * @param media - Quoted request media type essence
+ * @param limit - Request body limit literal, undefined when only the host bounds it
  * @returns Statements producing the wire parameter object from the form
  */
 function formReading(
@@ -166,15 +168,16 @@ function formReading(
   input: ObjectType,
   formParts: Extract<HttpBinding["body"], { kind: "multipart" }>["parts"],
   media: string,
+  limit: string,
 ): SourcePart {
   const readings = formParts.map((part) => {
     const field = fieldOf(input, part.parameter);
     const kind = part.kind === "text" ? (isTextual(types, field) ? "text" : "token") : part.kind;
-    const limit = part.maxBytes === undefined ? "" : `, ${part.maxBytes}`;
-    return `${quote(field.wireName)}: [${quote(kind)}, ${part.repeated}${limit}]`;
+    const partLimit = part.maxBytes === undefined ? "" : `, ${part.maxBytes}`;
+    return `${quote(field.wireName)}: [${quote(kind)}, ${part.repeated}${partLimit}]`;
   });
   return [
-    `const bytes = await requestBytes(parts, request, context, ${media});`,
+    `const bytes = await requestBytes(parts, request, context, ${media}, ${limit});`,
     "if (bytes.isErr()) return bytes;",
     `return readForm(request.headers.get("content-type"), bytes.value, { ${readings.join(", ")} });`,
   ];
@@ -204,7 +207,13 @@ export function inputReadingSource(
       returns: "Wire parameter object or the typed inbound failure",
     }),
     `async function read${operationStem(operation)}Input<Env>(parts: ProviderParts<Env>, request: Request, context: C.CallContext): Promise<Result<Record<string, unknown>, InvalidInput | C.CommunicationFailure>> {`,
-    indent(lines(bodyReading(types, input, http))),
+    indent(
+      lines(
+        http.maxBodyBytes !== undefined &&
+          `if (Number(request.headers.get("content-length")) > ${http.maxBodyBytes}) return invalidInput([{ path: "", rule: "maxBytes" }]);`,
+        bodyReading(types, input, http),
+      ),
+    ),
     "}",
   );
 }

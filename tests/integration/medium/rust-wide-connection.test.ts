@@ -101,14 +101,26 @@ native("receives a raw binary request body with its path placement intact", asyn
   ).toMatchObject({ json: { accepted: { key: "k", data: "AP+A" } } });
 });
 
-native("rejects a raw binary request carrying another media type", async () => {
+const [binary, jsonType] = ["application/octet-stream", "application/json"];
+native.each([
+  ["a raw binary request one byte past its body limit", "PUT", "/uploads/k", binary, "maxBytes"],
+  ["a raw binary request carrying another media type", "PUT", "/uploads/k", jsonType, "type"],
+  ["a JSON body without a non-defaulted member", "POST", "/batch", jsonType, "required"],
+] as const)("rejects %s", async (_name, method, route, type, rule) => {
   const primary = await provider(built, replies("Primary"));
-  const refused = await fetch(`${primary.origin}/uploads/k`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: "[]",
+  const body = {
+    maxBytes: new Uint8Array([0, 255, 128, 1]),
+    type: "[]",
+    required: `{"rows":[${row}],"note":null}`,
+  }[rule];
+  const refused = await fetch(`${primary.origin}${route}`, {
+    method,
+    headers: { "content-type": type },
+    body,
   });
   expect(refused.status).toBe(400);
+  const path = rule === "required" ? "/mode" : "";
+  expect(field(await refused.json(), "violations")).toEqual([{ path, rule }]);
 });
 
 native("receives a browser multipart form with text, JSON and file parts", async () => {
@@ -191,17 +203,6 @@ native("sends a multipart form whose parts a standard reader recovers", async ()
   expect(sent.body.toString("latin1")).toContain(
     'Content-Disposition: form-data; name="pages"\r\nContent-Type: text/plain\r\n\r\n\r\n--',
   );
-});
-
-native("requires every non-defaulted member of a JSON body", async () => {
-  const primary = await provider(built, replies("Primary"));
-  const refused = await fetch(`${primary.origin}/batch`, {
-    method: "POST",
-    headers: json,
-    body: `{"rows":[${row}],"note":null}`,
-  });
-  expect(refused.status).toBe(400);
-  expect(field(await refused.json(), "violations")).toEqual([{ path: "/mode", rule: "required" }]);
 });
 
 native(

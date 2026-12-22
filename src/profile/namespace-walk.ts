@@ -9,6 +9,7 @@ import {
 } from "@typespec/compiler";
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
+import { checkNamespaceBodyLimit } from "./body-limit.js";
 import type { CompileState } from "./compile-state.js";
 import { visitConstant } from "./constant-models.js";
 import { visitGenericMark } from "./generic-shapes.js";
@@ -27,6 +28,7 @@ export function visitNamespace(
   operations: CompilerOperation[],
 ): void {
   inspectType(state, namespace);
+  checkNamespaceBodyLimit(state, namespace);
   const declarations = [
     ...namespace.scalars.values(),
     ...namespace.models.values(),

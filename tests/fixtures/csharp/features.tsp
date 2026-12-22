@@ -81,6 +81,7 @@ op route(pathId: string, token: string, @providerDefault("default") search?: str
 op upload(binary: bytes): Uploaded;
 @@publish(upload, #["http"]);
 @@httpBinding(upload, "POST", "/upload", "binary");
+@@httpBodyLimit(upload, 4);
 @@httpResult(upload, "stored", 200, "application/json");
 
 @filePart

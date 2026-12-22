@@ -86,6 +86,32 @@ function routeScenarios(): readonly Scenario[] {
   ];
 }
 
+/** Provider requests at and past the 4-byte request body limit of the upload operation
+ * @param upload - Upload request with the given fields
+ * @returns Scenarios for the request body limit
+ */
+function bodyLimitScenarios(
+  upload: (extra: Record<string, unknown>) => Record<string, unknown>,
+): readonly Scenario[] {
+  return [
+    [
+      "a byte body of exactly the declared request body limit is accepted",
+      upload({ ...octet, body: Buffer.from([1, 2, 3, 4]).toString("base64") }),
+      { exit: "responded", status: 200, handlerSaw: { bytes: "AQIDBA==" } },
+    ],
+    [
+      "a byte body one byte past the declared request body limit is rejected",
+      upload({ ...octet, body: Buffer.from([1, 2, 3, 4, 5]).toString("base64") }),
+      { exit: "input", violations: [{ path: "", rule: "maxBytes" }] },
+    ],
+    [
+      "a byte body of unknown length is read only until it passes the declared request body limit",
+      upload({ ...octet, trickle: 65536 }),
+      { exit: "input", violations: [{ path: "", rule: "maxBytes" }], produced: 5 },
+    ],
+  ];
+}
+
 /** Provider requests that raw byte bodies and unknown routes must complete
  * @returns Scenarios for the upload, image and routing behavior
  */
@@ -103,6 +129,7 @@ function binaryAndRoutingScenarios(): readonly Scenario[] {
       upload({ ...octet, body: Buffer.from([0, 255]).toString("base64") }),
       { exit: "responded", status: 200, handlerSaw: { bytes: "AP8=" } },
     ],
+    ...bodyLimitScenarios(upload),
     [
       "an absent byte body is required",
       upload({}),

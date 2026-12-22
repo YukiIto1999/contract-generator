@@ -1,6 +1,7 @@
 import type { DiagnosticTarget } from "@typespec/compiler";
 import type { HttpBinding, HttpParameter } from "../model/binding-model.js";
 import type { BindingContext } from "./binding-context.js";
+import { compileBodyLimit } from "./body-limit.js";
 import { compileBody } from "./http-body.js";
 import { compileParameters } from "./http-parameters.js";
 import { compileResults } from "./http-results.js";
@@ -38,6 +39,7 @@ export function compileHttp(context: BindingContext): HttpBinding | undefined {
   const { parameters, placed } = compileParameters(context);
   checkPlaceholders(context, route.target, path, parameters);
   const { body, requestMediaType } = compileBody(context, route, method, placed);
+  const maxBodyBytes = compileBodyLimit(context, body);
   const results = compileResults(context, method);
   const security = compileSecurity(context);
   return {
@@ -45,6 +47,7 @@ export function compileHttp(context: BindingContext): HttpBinding | undefined {
     path,
     body,
     requestMediaType,
+    ...(maxBodyBytes === undefined ? {} : { maxBodyBytes }),
     parameters,
     results,
     security,

@@ -11,6 +11,14 @@ fn invalid_parameter() -> ValidationFailure { ValidationFailure { violations: ve
 `,
   ),
   support(
+    "body_too_large",
+    String.raw`/// Native HTTP body rejection beyond the declared request body limit
+///
+/// - Return: structured maxBytes violation at the root
+fn body_too_large() -> ValidationFailure { ValidationFailure { violations: vec![Violation { path: String::new(), rule: "maxBytes".into() }], diagnostics: vec![] } }
+`,
+  ),
+  support(
     "invalid_json",
     String.raw`/// Native HTTP body syntax rejection
 ///

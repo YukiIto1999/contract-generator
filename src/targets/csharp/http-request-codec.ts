@@ -265,6 +265,13 @@ export function renderHttpRequestCodec(c: CSharpContext, operation: Operation): 
       `HTTP request projection of ${operation.name} for the types assembly, which alone can complete the input`,
     ),
     `public static class ${name(pascal(operation.name) + "HttpRequestCodec")} {`,
+    operation.http.maxBodyBytes !== undefined &&
+      lines(
+        doc(
+          "Largest accepted request body in bytes, which the host applies before reading the body and the provider rejects beyond at the root with the maxBytes rule",
+        ),
+        `public const long MaxBodyBytes = ${operation.http.maxBodyBytes};`,
+      ),
     members,
     renderTransportMembers(c, operation, shape),
     "}",
