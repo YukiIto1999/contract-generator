@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite-plus";
 import { ceilingSeconds } from "./scripts/verification/ceiling.ts";
+import { acceptanceSelection } from "./scripts/verification/environment.ts";
 import { selectedSuites } from "./scripts/verification/suites.ts";
 import { smallPool } from "./scripts/verification/small-pool.ts";
 
 /** Collection selected by the size runner, or every collection for local feedback */
-const suite = process.env.CONTRACT_TEST_SUITE;
+const suite = acceptanceSelection().suite;
 
 /** Small runner: worker without readable paths, test graph served from memory, no snapshot files */
 const smallRunner = {

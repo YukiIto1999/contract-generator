@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import type { Reporter, TestModule } from "vite-plus/test/node";
+import { acceptanceSelection } from "./environment.ts";
 import { selectedSuites } from "./suites.ts";
 
 /** Required test result manifest */
@@ -60,14 +61,12 @@ export default class AcceptanceReporter implements Reporter {
   onTestRunEnd: NonNullable<Reporter["onTestRunEnd"]> = (modules, errors, reason) => {
     if (reason !== "passed" || errors.length !== 0)
       throw new Error(`Acceptance did not pass: ${reason}; unhandled errors: ${errors.length}`);
-    const focused = process.env.CONTRACT_TEST_FOCUSED === "1";
+    const selection = acceptanceSelection();
     const required =
-      !focused &&
-      (process.env.CONTRACT_TEST_SUITE !== undefined ||
-        process.env.CONTRACT_TEST_REPORT !== undefined);
-    const expected = required ? selectedSuites(process.env.CONTRACT_TEST_SUITE) : this.expected;
+      !selection.focused && (selection.suite !== undefined || selection.report !== undefined);
+    const expected = required ? selectedSuites(selection.suite) : this.expected;
     const evidence = completeResults(modules, expected);
-    const destination = process.env.CONTRACT_TEST_REPORT;
+    const destination = selection.report;
     if (destination !== undefined) writeFileSync(destination, JSON.stringify(evidence));
     console.log(
       `[acceptance] ${evidence.modules.length} modules; ${evidence.ids.length} passed native test IDs; no skips`,
