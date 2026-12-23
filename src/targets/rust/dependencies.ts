@@ -22,7 +22,7 @@ export const rustDependencies = {
   percent_encoding: "2.3.2",
 } as const;
 
-/** Workspace lint policy of the languages/rust standard that every generated crate inherits */
+/** Workspace lint policy of the means/rust standard that every generated crate inherits */
 const workspaceLints = `[workspace.lints.rust]
 warnings = "deny"
 unsafe_code = "deny"
