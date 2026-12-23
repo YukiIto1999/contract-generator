@@ -97,6 +97,7 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | `@@publish(op, #["http", "ipc"])`                         | The operation must be generated for every listed binding                                                                   |
 | `@@httpBinding(op, method, path, body?)`                  | The route, with `body` as a parameter name, `"*"` for the remaining parameters, or `"-"` for no body                       |
 | `@@httpMultipart(op)`                                     | The `"*"` body is multipart/form-data with one part per remaining parameter                                                |
+| `@@httpBodyLimit(target, maxBytes)`                       | The largest accepted request body of an operation, or of every operation in a namespace without a nearer declaration       |
 | `@filePart`                                               | The model is a file part: `contentType`, optional `filename`, and base64 `contents`                                        |
 | `@@httpParameter(op, parameter, location, wireName)`      | A scalar parameter placed in `path`, `query`, or `header`                                                                  |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | The status, media type, and exact header values that identify one outcome                                                  |
@@ -234,7 +235,7 @@ The OpenAPI projection lists the sources of a write-back as the operation's `x-c
 TypeScript codecs use synchronous stack-safe traversal without a canonical depth limit.
 They reuse completed immutable children, reject declared ancestor cycles rather than shared DAG children, and never read unknown local member values.
 `encode` writes JSON directly; `toWire` produces an independently owned binding graph.
-Hosts remain responsible for byte and output limits before admission or sending.
+Hosts remain responsible for output limits before sending; a request body is bounded by `@@httpBodyLimit` where the operation declares one, and by the host otherwise.
 
 The JSON wire profile rejects duplicate object member names everywhere, including equal values, escaped-equivalent names, and unknown subtrees.
 Both text and UTF-8 byte entrypoints reject a leading BOM and ill-formed Unicode rather than replacing it.
@@ -321,7 +322,7 @@ Generated switches over closed types enumerate every variant without a default o
 The generated global analyzer configuration enables `TYPMOD021`, which rejects explicit catchall arms over closed types. Consumers import this configuration through `Contract.Analysis.props`, so adding a future variant requires an explicit consumer case.
 Effect-building methods take no deadline argument. The composition root supplies a clock, deadline diagnostics, an absolute `Deadline`, and the deadline-failure factory to `EffectRuntime`; native effects receive that same deadline through `Try`. IPC transports accept `Deadline` with the cancellation token last, and HTTP transports read `HttpRequestOptionsKey<Deadline>` through `ContractClient.DeadlineOption`.
 `IClientRequirements.Http` supplies an `IHttpTransport`, while `ServiceOrigin` supplies the destination. Use the generated `SocketsHttpTransport` for native HTTP: it owns its handler and connection pool, disables redirects after host configuration, and adds neither an `HttpClient` timeout nor response buffering. The host disposes the transport; each response belongs to its caller. A configuration callback must not retain or later mutate the handler. Custom transports implement the same no-redirect contract.
-Arrays have nominal immutable wrappers named `<ArrayName>Codec.Value`, backed by `ImmutableArray<T>`; nesting them in their codecs avoids introducing additional top-level contract-name exclusions. Their default struct value is invalid, and their factories copy and validate caller-owned collections. Private work stacks handle object, array, union, and provider-default traversal without a contract depth quota. Defaults preserve shared-child identity, do not merge distinct equal-valued children, and reuse unchanged children. JSON acceptance rejects duplicate names, a leading BOM, and ill-formed Unicode even inside unknown values, while preserving valid character and numeric spellings. Byte and output-size limits remain the host's responsibility.
+Arrays have nominal immutable wrappers named `<ArrayName>Codec.Value`, backed by `ImmutableArray<T>`; nesting them in their codecs avoids introducing additional top-level contract-name exclusions. Their default struct value is invalid, and their factories copy and validate caller-owned collections. Private work stacks handle object, array, union, and provider-default traversal without a contract depth quota. Defaults preserve shared-child identity, do not merge distinct equal-valued children, and reuse unchanged children. JSON acceptance rejects duplicate names, a leading BOM, and ill-formed Unicode even inside unknown values, while preserving valid character and numeric spellings. A request body is bounded by `@@httpBodyLimit` where the operation declares one; other input-size limits and output-size limits remain the host's responsibility.
 The support types `Accepted<T>`, `Violation`, `UnknownProperty`, `ContractFailure`, `Presence<T>`, `ExactDecimal` and `CommunicationFailure` live in the namespace `<Namespace>.Runtime`, next to `<Namespace>.Provider` and `<Namespace>.Client`; import it with `using <Namespace>.Runtime;`.
 The generated projects disable `ImplicitUsings` and qualify every framework and support name, so a contract declaration may take any name except `Runtime`, `Provider` and `Client`.
 A union case named `Value`, `Create`, `Equals` or like another member of its record, or like its union, is reported at the variant; give it another name with `@friendlyName`.
@@ -372,11 +373,23 @@ A scalar, literal, or enum parameter is a `text/plain` part spelled like a query
 The provider ignores a part that no parameter names, and rejects a duplicated single part or a malformed form at the form's position.
 `@@httpMultipart(op, #{ pages: 20000000, note: 64000 })` limits the body of each named part to that many bytes; for a repeated part the limit applies to each element, and `@maxItems` on the array limits their number.
 The generated provider in every language rejects a larger part as invalid input with the rule `maxBytes` at the part's position, such as `/note` or `/pages/1`, before the handler runs.
-The whole form is still read and written in memory like every other request body; the host's transport bounds the request size.
+The whole form is still read and written in memory like every other request body, within the request body limit below.
 The OpenAPI projection describes a file part as binary; when its `contentType` is a string literal or an enum of strings, the part's `encoding.contentType` lists those media types in declaration order, so a contract-driven tool sends only accepted media types.
 The IPC binding of the same operation carries the parameters as JSON, with a file part's `contents` in base64.
 A multipart operation is reported when its body selector is not `"*"`, when it declares `@@httpMultipart` twice, when a part name contains a quote, backslash, or control character, when a text or file part is nullable, when a repeated file part is optional or nullable, and when a `@filePart` model has another shape.
 A part limit is reported when it names no part (`unknown-part-limit`) or is not a positive integer (`invalid-part-limit`).
+
+`@@httpBodyLimit(op, 4194304)` limits an operation's request body to that many bytes, and `@@httpBodyLimit(Namespace, 4194304)` limits every operation of the namespace and its nested namespaces that declares none nearer.
+The generated provider in every language rejects a longer body as invalid input with the rule `maxBytes` at the root before the handler runs.
+The C# and Rust providers stop reading once the body passes the limit.
+The TypeScript provider first rejects a request whose declared `Content-Length` passes the limit, before checking the media type and without reading the body, even for an operation whose optional body parameter may be absent.
+It then passes the limit to the host-supplied `RequestBodyReader` and rejects a returned body longer than the limit.
+The reader must stop reading once more bytes than the limit have arrived and return the bytes it read, which are then longer than the limit; a reader that truncates to exactly the limit makes the provider accept the truncated body.
+The C# provider also exposes the limit as `<Operation>HttpRequestCodec.MaxBodyBytes` so a host can bound its transport with the same value.
+When every HTTP operation of the contract declares a limit, the C# types assembly also emits `<Namespace>.Runtime.HttpRequestLimits.MaxBodyBytes`, the largest of them, for a host that relays requests before routing them; it is absent when any HTTP operation declares no limit.
+The OpenAPI projection carries the limit as `x-contract-max-body-bytes` on the request body.
+A body limit is reported when one target declares it twice (`duplicate-body-limit`), when it is not a positive integer (`invalid-body-limit`), and when a part limit exceeds it (`part-limit-exceeds-body-limit`); every declaration is checked, including one that no operation inherits because each declares its own.
+A limit placed on an operation without an `http` publication is reported as `unpublished-binding`; such an operation may sit in a namespace that declares one.
 
 An outcome whose whole payload is `ContractGenerator.StreamedFile` is a binary file streamed as the response body instead of being held in memory:
 
@@ -420,7 +433,7 @@ Direct TypeScript rendering also rejects ineligible patterns with `typescript-pa
 Generated TypeScript uses synchronous RE2JS matching against the original string, compiling each distinct pattern source once per generated module and calling `.test`, not the full-match `.matches` API.
 Generator-owned default and literal/enum domain checks use the same safe executor; none of these paths executes authored patterns through native `RegExp` or falls back to it.
 For a fixed admitted pattern, this removes catastrophic backtracking, but does **not** bound total work across arbitrarily large input, many fields, or many patterns.
-Host request limits, scheduling, and resource budgets remain host responsibilities.
+Request size limits other than the request body limit of `@@httpBodyLimit`, scheduling, and resource budgets remain host responsibilities.
 This guarantee starts at the generator-owned profile/execution boundary.
 Before the emitter's preflight, TypeSpec 1.19.0's `@pattern` decorator constructs native `RegExp(pattern)` to check syntax and stores the original source; that decorator does not perform matching.
 Replacing generator-owned matching therefore does not remove frontend native regex parsing or establish an end-to-end resource bound for arbitrary hostile compiler input.

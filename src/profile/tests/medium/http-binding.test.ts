@@ -125,6 +125,104 @@ test("a bytes body parameter is a raw octet-stream request and any other body is
   expect(media("create")).toBe("application/json");
 });
 
+/** Two JSON operations of the public namespace Outer.Public, with the given body limit declarations
+ * @param limits - @httpBodyLimit declarations
+ * @returns Complete contract source
+ */
+function limitSource(limits: string): string {
+  return `namespace Outer.Public;
+    @outcomes union Result { ok: void }
+    op create(name: string): Result;
+    op rename(name: string): Result;
+    @@publish(create, #["http"]);
+    @@httpBinding(create, "POST", "/create");
+    @@httpResult(create, "ok", 204);
+    @@publish(rename, #["http"]);
+    @@httpBinding(rename, "POST", "/rename");
+    @@httpResult(rename, "ok", 204);
+    ${limits}`;
+}
+
+test.each([
+  ["nothing declares a limit", "", [undefined, undefined]],
+  ["an enclosing namespace bounds every operation", "@@httpBodyLimit(Outer, 4096);", [4096, 4096]],
+  [
+    "the nearest namespace wins over an outer one",
+    "@@httpBodyLimit(Outer, 4096); @@httpBodyLimit(Outer.Public, 1024);",
+    [1024, 1024],
+  ],
+  [
+    "an operation declaration wins over its namespace",
+    "@@httpBodyLimit(Outer, 4096); @@httpBodyLimit(Outer.Public.rename, 64);",
+    [4096, 64],
+  ],
+])("the request body limit when %s", async (_name, limits, expected) => {
+  const model = await modelFrom(limitSource(limits), "Outer.Public");
+  const limit = (name: string) =>
+    model.operations.find((operation) => operation.name === name)?.http?.maxBodyBytes;
+  expect([limit("create"), limit("rename")]).toEqual(expected);
+});
+
+test("a namespace declared in several places is bounded by its one limit declaration", async () => {
+  const model = await modelFrom(
+    `namespace Outer.Public {
+      @outcomes union Result { ok: void }
+      op create(name: string): Result;
+    }
+    namespace Outer.Public {
+      op rename(name: string): Result;
+    }
+    @@publish(Outer.Public.create, #["http"]);
+    @@httpBinding(Outer.Public.create, "POST", "/create");
+    @@httpResult(Outer.Public.create, "ok", 204);
+    @@publish(Outer.Public.rename, #["http"]);
+    @@httpBinding(Outer.Public.rename, "POST", "/rename");
+    @@httpResult(Outer.Public.rename, "ok", 204);
+    @@httpBodyLimit(Outer, 4096);`,
+    "Outer.Public",
+  );
+  expect(model.operations.map((operation) => operation.http?.maxBodyBytes)).toEqual([4096, 4096]);
+});
+
+test.each([
+  [
+    "a second declaration on one namespace",
+    limitSource("@@httpBodyLimit(Outer, 4096); @@httpBodyLimit(Outer, 1024);"),
+    "duplicate-body-limit",
+    "Outer.Public",
+  ],
+  [
+    "a limit that is not positive",
+    limitSource("@@httpBodyLimit(Outer, 0);"),
+    "invalid-body-limit",
+    "Outer.Public",
+  ],
+  [
+    "a second namespace declaration every operation overrides",
+    limitSource(
+      "@@httpBodyLimit(Outer, 4096); @@httpBodyLimit(Outer, 1024); @@httpBodyLimit(Outer.Public.create, 64); @@httpBodyLimit(Outer.Public.rename, 64);",
+    ),
+    "duplicate-body-limit",
+    "Outer.Public",
+  ],
+  [
+    "a namespace limit that is not positive and that every operation overrides",
+    limitSource(
+      "@@httpBodyLimit(Outer.Public, 0); @@httpBodyLimit(Outer.Public.create, 64); @@httpBodyLimit(Outer.Public.rename, 64);",
+    ),
+    "invalid-body-limit",
+    "Outer.Public",
+  ],
+  [
+    "a part limit the body limit can never reach",
+    `${multipartSource("title: string").replace("@@httpMultipart(send);", "@@httpMultipart(send, #{ title: 2048 });")} @@httpBodyLimit(Public, 1024);`,
+    "part-limit-exceeds-body-limit",
+    "Public",
+  ],
+])("the request body limit rejects %s", async (_name, source, expected, namespace) => {
+  expect(await codesFrom(source, namespace)).toContain(expected);
+});
+
 /** Multipart operation source with one file part model and the given parameters
  * @param parameters - Operation parameter list
  * @param selector - @httpBinding body selector

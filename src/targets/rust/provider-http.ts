@@ -32,10 +32,14 @@ function requestHead(plan: HttpPlan): string {
     binding.body.kind === "none"
       ? "if !bytes.is_empty() { return Err(ProviderFailure::InvalidInput(invalid_parameter())); }"
       : `let has_body = !bytes.is_empty() || parts.headers.contains_key(axum::http::header::CONTENT_TYPE); if has_body && parts.headers.get(axum::http::header::CONTENT_TYPE).and_then(|value| value.to_str().ok()).is_none_or(|value| !essence(value).eq_ignore_ascii_case(${quote(essenceOf(binding.requestMediaType))})) { return Err(ProviderFailure::InvalidInput(invalid_parameter())); }`;
+  const collect =
+    binding.maxBodyBytes === undefined
+      ? "let collected = token.run_until_cancelled(body.collect()).await.ok_or(ProviderFailure::Cancelled)?; collected.map_err(|_| if token.is_cancelled() { ProviderFailure::Cancelled } else { ProviderFailure::Communication })?.to_bytes()"
+      : `let collected = token.run_until_cancelled(http_body_util::Limited::new(body, ${binding.maxBodyBytes}).collect()).await.ok_or(ProviderFailure::Cancelled)?; collected.map_err(|error| if token.is_cancelled() { ProviderFailure::Cancelled } else if error.is::<http_body_util::LengthLimitError>() { ProviderFailure::InvalidInput(body_too_large()) } else { ProviderFailure::Communication })?.to_bytes()`;
   return `if parts.method.as_str() != ${quote(binding.method)} || !route_matches(${route}, parts.uri.path()) { return Err(ProviderFailure::UnknownOperation); }
     ${placed(plan, "path") ? `let mut path = route_parameters(${route}, parts.uri.path()).ok_or_else(|| ProviderFailure::InvalidInput(invalid_parameter()))?;` : ""}
     ${placed(plan, "query") ? 'let mut query: std::collections::HashMap<String, String> = url::form_urlencoded::parse(parts.uri.query().unwrap_or("").as_bytes()).into_owned().collect();' : ""}
-    let bytes = { use http_body_util::BodyExt as _; let collected = token.run_until_cancelled(body.collect()).await.ok_or(ProviderFailure::Cancelled)?; collected.map_err(|_| if token.is_cancelled() { ProviderFailure::Cancelled } else { ProviderFailure::Communication })?.to_bytes() };
+    let bytes = { use http_body_util::BodyExt as _; ${collect} };
     ${media}`;
 }
 

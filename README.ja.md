@@ -97,6 +97,7 @@ op submit(id: RequestId, label: ShortLabel, @providerDefault(3) limit?: int32): 
 | `@@publish(op, #["http", "ipc"])`                         | 列挙した binding のすべてで、その操作を生成する                                                         |
 | `@@httpBinding(op, method, path, body?)`                  | 経路を定め、`body` には引数名、残りの引数を表す `"*"`、body なしを表す `"-"` のいずれかを書く           |
 | `@@httpMultipart(op)`                                     | `"*"` の body を、残りの引数ごとに一つの part を持つ multipart/form-data にする                         |
+| `@@httpBodyLimit(target, maxBytes)`                       | 操作の要求 body の最大の大きさを定める。namespace に付けると、より近い宣言のない配下の操作すべてに効く  |
 | `@filePart`                                               | その model をファイルの part にする。`contentType`、任意の `filename`、base64 の `contents` を持つ      |
 | `@@httpParameter(op, parameter, location, wireName)`      | scalar の引数を `path`・`query`・`header` のいずれかに置く                                              |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | 一つの結果を識別する status、media type、header の厳密な値を定める                                      |
@@ -249,7 +250,7 @@ TypeScript の codec は、深さの上限を契約に設けず、呼出し stac
 構築済みの不変な子は再利用し、宣言した項目をたどって祖先へ戻る循環は拒否するが、同じ子の共有は拒否しない。
 未知のローカル項目の値は読み取らない。
 `encode` は JSON を直接書き出し、`toWire` は独立して所有できる binding の値を作る。
-入力を受け入れる前の byte 数の制限と送信前の出力制限は、host が担う。
+送信前の出力制限は host が担う。要求 body の大きさは、`@@httpBodyLimit` を宣言した操作ではその上限が、それ以外では host が縛る。
 
 JSON の wire profile は、値が等しい場合、escape を解くと名前が等しくなる場合、未知の部分にある場合も含め、object の項目名の重複を拒否する。
 文字列と UTF-8 byte 列の入口はいずれも、先頭の BOM と不正な Unicode を置換せずに拒否する。
@@ -373,7 +374,8 @@ object と provider の受理済み model は、再帰的な等価性や `with` 
 union と outcome の record は網羅できる case を保つが、複合 payload の比較・hash・文字列化では object graph を再帰的にたどらない。
 これらを wire 上の値の同値判定には使わず、値の構築と入出力には生成した factory と codec を使う。
 JSON の受理では、未知の値の内部も含めて、重複名、先頭の BOM、不正な Unicode を拒否する。
-有効な文字と数値の意味は保持し、入力 byte 数や出力サイズの制限は host が所有する。
+有効な文字と数値の意味は保持する。
+要求 body の大きさは操作が宣言した `@@httpBodyLimit` が縛り、それ以外の入力サイズの制限と出力サイズの制限は host が所有する。
 
 ### Rust
 
@@ -429,11 +431,23 @@ scalar・literal・enum の引数は query の値と同じ綴りの `text/plain`
 提供側は、どの引数も名指さない part を無視し、一つだけのはずの part の重複と壊れた form を form の位置で拒否する。
 `@@httpMultipart(op, #{ pages: 20000000, note: 64000 })` は、名指した part の body をそれぞれその byte 数までに縛る。繰り返す part では要素ごとに効き、要素の数は配列の `@maxItems` が縛る。
 生成した提供側は、どの言語でも、上限を越える part を handler の前に、part の位置(`/note` や `/pages/1`)の `maxBytes` の違反として拒否する。
-form は他の body と同じく全体をメモリ上で読み書きし、stream を持たない。要求の大きさは host の transport が縛る。
+form は他の body と同じく全体をメモリ上で読み書きし、stream を持たない。要求全体の大きさは後述の body の上限が縛る。
 OpenAPI の投影はファイルの part を binary として述べ、`contentType` が文字列の literal か文字列の enum なら、part の `encoding.contentType` にその media type を宣言の順に並べる。契約駆動の道具は受け付ける media type だけを送れる。
 同じ操作の IPC binding は引数を JSON で運び、ファイルの part の `contents` は base64 になる。
 body の selector が `"*"` でないとき、`@@httpMultipart` を二度宣言したとき、part 名が引用符・backslash・制御文字を含むとき、text かファイルの part が nullable なとき、繰り返すファイルの part が optional か nullable なとき、`@filePart` の model が別の形のときは、宣言の位置で報告する。
 part の上限は、どの part も名指さないとき(`unknown-part-limit`)と正の整数でないとき(`invalid-part-limit`)に報告する。
+
+`@@httpBodyLimit(op, 4194304)` は操作の要求 body をその byte 数までに縛り、`@@httpBodyLimit(Namespace, 4194304)` は、より近い宣言を持たない namespace と配下の namespace の操作すべてを縛る。
+生成した提供側は、どの言語でも、それより長い body を handler の前に根の位置の `maxBytes` の違反として拒否する。
+C# と Rust の提供側は、body が上限を越えた時点で読むのを止める。
+TypeScript の提供側は、宣言した `Content-Length` が上限を越える要求を、media type を確かめる前に、body を読まずに最初に拒否する。省略できる body の引数を持つ操作でも同じである。
+その後、上限を host が供給する `RequestBodyReader` へ渡し、上限より長い body が返れば拒否する。
+reader は、上限を越える byte が届いた時点で読むのを止め、読んだ byte をそのまま返さなければならない。返す配列は上限より長くなる。上限ちょうどに切り詰めて返す reader では、提供側は切り詰めた body を受け入れてしまう。
+C# の提供側は上限を `<Operation>HttpRequestCodec.MaxBodyBytes` としても公開し、host は同じ値で transport を縛れる。
+契約のすべての HTTP 操作が上限を宣言したときに限り、C# の型の assembly は、そのうち最大の値を `<Namespace>.Runtime.HttpRequestLimits.MaxBodyBytes` としても出力する。経路を選ぶ前に要求を中継する host のための値であり、上限を宣言しない HTTP 操作が一つでもあれば出力しない。
+OpenAPI の投影は、上限を要求 body の `x-contract-max-body-bytes` として載せる。
+同じ対象への二度の宣言(`duplicate-body-limit`)、正の整数でない値(`invalid-body-limit`)、body の上限を越える part の上限(`part-limit-exceeds-body-limit`)は報告する。どの操作も自身の宣言を持つために継がれない宣言も含め、すべての宣言を検査する。
+`http` の publication を持たない操作に直接置いた上限は `unpublished-binding` として報告する。そのような操作が上限を宣言した namespace の中にあることは妨げない。
 
 `@providerDefault` の中で入れ子にした binary64 の範囲を越える数値(`#{n: 9007199254740993}` など)は、emitter が動く前に TypeSpec 1.17 の compiler を停止させる。
 
@@ -464,7 +478,7 @@ TypeScript の直接 render も、同じ適格性検査に失敗した式を `ty
 異なる pattern source ごとに生成 module 内で一度 compile し、全文一致の `.matches` ではなく `.test` を呼ぶ。
 生成器が所有する既定値と literal・enum の値域検査も同じ安全な実行器を使い、いずれも契約に書かれた式を native `RegExp` で実行せず、そこへ fallback しない。
 受理した固定の式に対する破局的なバックトラッキングを除く保証であり、任意に長い入力、多数の field、多数の式に対する総作業量の上限を保証するものではない。
-要求サイズの制限、scheduling、resource budget は host が所有する。
+`@@httpBodyLimit` の要求 body の上限を除く要求サイズの制限、scheduling、resource budget は host が所有する。
 保証の境界は生成器が所有する profile と実行経路から始まる。
 emitter の事前検査より前に、TypeSpec 1.19.0 の `@pattern` decorator は native `RegExp(pattern)` を構築して構文を調べ、元の source を保存する。
 この decorator 自体は照合しない。

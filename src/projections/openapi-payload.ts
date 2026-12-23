@@ -174,7 +174,7 @@ function multipartBody(
   };
 }
 
-/** OpenAPI body projection for the declared HTTP placement
+/** OpenAPI body projection for the declared HTTP placement, carrying the declared request body limit as x-contract-max-body-bytes
  * @param operation - Public operation
  * @param http - Resolved HTTP binding
  * @param types - Complete interpreted node index
@@ -185,6 +185,19 @@ export function requestBody(
   http: HttpBinding,
   types: NodeIndex,
 ): JsonObject | undefined {
+  const body = bodyOf(operation, http, types);
+  return body === undefined || http.maxBodyBytes === undefined
+    ? body
+    : { ...body, "x-contract-max-body-bytes": http.maxBodyBytes };
+}
+
+/** OpenAPI body of the declared HTTP placement
+ * @param operation - Public operation
+ * @param http - Resolved HTTP binding
+ * @param types - Complete interpreted node index
+ * @returns Request body reference or absence of a body
+ */
+function bodyOf(operation: Operation, http: HttpBinding, types: NodeIndex): JsonObject | undefined {
   switch (http.body.kind) {
     case "none":
       return undefined;

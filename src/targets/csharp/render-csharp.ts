@@ -96,6 +96,27 @@ function renderConstants(c: CSharpContext): string {
   );
 }
 
+/** Ceiling a host relaying every HTTP operation applies before routing, present only when every HTTP operation declares a body limit
+ * @param c - Target context
+ * @returns Static class, or nothing when the contract has no HTTP operation or some HTTP operation accepts an unbounded body
+ */
+function renderHttpRequestLimits(c: CSharpContext): string {
+  const limits = c.model.operations.flatMap((operation) =>
+    operation.http ? [operation.http.maxBodyBytes] : [],
+  );
+  const bounded = limits.filter((limit) => limit !== undefined);
+  if (bounded.length === 0 || bounded.length !== limits.length) return "";
+  return lines(
+    doc("Request body limits of the contract's HTTP operations"),
+    "public static class HttpRequestLimits {",
+    doc(
+      "Largest request body any HTTP operation accepts in bytes, for a host that relays requests before routing them; each operation's own limit is its request codec's MaxBodyBytes",
+    ),
+    `public const long MaxBodyBytes = ${Math.max(...bounded)};`,
+    "}",
+  );
+}
+
 /** Runtime unit: fixed support, pattern matchers, provider defaults and the communication failure
  *
  * The runtime has a namespace of its own, so a contract declaration may take any of its names.
@@ -113,6 +134,7 @@ function runtimeSource(c: CSharpContext, namespace: string): string {
     renderPatterns(c),
     renderProviderDefaults(c, acceptanceNodes(c)),
     communicationFailure,
+    renderHttpRequestLimits(c),
     c.model.operations.some((operation) => operation.outcomes.some((outcome) => outcome.file)) &&
       streamedFile,
   );

@@ -3,6 +3,7 @@ import {
   type DiagnosticTarget,
   type Model,
   type ModelProperty,
+  type Namespace,
   type Operation,
   type Program,
   type Scalar,
@@ -86,7 +87,27 @@ export const stateKeys = {
   operations: Symbol.for("@yukiito1999/contract-generator.operations"),
   encodings: Symbol.for("@yukiito1999/contract-generator.encodings"),
   authSchemes: Symbol.for("@yukiito1999/contract-generator.authSchemes"),
+  bodyLimits: Symbol.for("@yukiito1999/contract-generator.bodyLimits"),
 } as const;
+
+/**
+ * Request body limit declarations of an operation or namespace without last-writer-wins behavior
+ * @param program - Compiler program with isolated decorator state
+ * @param target - Operation or namespace receiving the declaration
+ * @returns Every limit declared on the target for conflict validation
+ */
+export function bodyLimitMetadata(
+  program: Program,
+  target: Operation | Namespace,
+): Applied<number>[] {
+  const map = program.stateMap(stateKeys.bodyLimits) as Map<Type, Applied<number>[]>;
+  let declarations = map.get(target);
+  if (!declarations) {
+    declarations = [];
+    map.set(target, declarations);
+  }
+  return declarations;
+}
 
 /**
  * Whether a type is the library's streamed file result

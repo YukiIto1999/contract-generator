@@ -61,6 +61,17 @@ function placedParameter(c: CSharpContext, operation: Operation, parameter: Http
   );
 }
 
+/** Body bytes read within the declared request body limit
+ * @param operation - Operation
+ * @returns Statements that bind `rawBytes`, or reject a body beyond the limit without reading past it
+ */
+function readBody(operation: Operation): string {
+  const limit = operation.http!.maxBodyBytes;
+  if (limit === undefined)
+    return "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);";
+  return `if (await HttpWire.Bounded(request.Content, ${limit}, cancellationToken).ConfigureAwait(false) is not byte[] rawBytes) ${rejection('""', "maxBytes")}`;
+}
+
 /** Body bytes, text and media-type checks before the placed parameters are read
  * @param c - Target context
  * @param operation - Operation
@@ -71,12 +82,12 @@ function bodyChecks(c: CSharpContext, operation: Operation, shape: RequestShape)
   const http = operation.http!;
   if (shape === "multipart")
     return lines(
-      "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
+      readBody(operation),
       `if (HttpWire.Essence(request.Content?.Headers.ContentType?.ToString()) != "multipart/form-data") ${rejection('""', "type")}`,
       `if (HttpWire.FormDocument(rawBytes, request.Content?.Headers.ContentType?.ToString(), ${formParts(c, operation)}, ${formLimits(c, operation)}, out var text, out var formRule) is string formPath) return global::TypeModeling.Domain.Result.Failed(HttpWire.Reject(formPath, formRule));`,
     );
   return lines(
-    "byte[] rawBytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
+    readBody(operation),
     shape !== "binary" && `if (!HttpWire.Utf8(rawBytes, out var text)) ${rejection('""', "json")}`,
     shape === "none"
       ? `if (text.Length != 0) ${rejection('""', "type")}`

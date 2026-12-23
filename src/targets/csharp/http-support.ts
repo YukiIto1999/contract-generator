@@ -162,6 +162,76 @@ internal static partial class HttpWire
     /// <param name="rule">Semantic rule that the request broke</param>
     /// <returns>Rejection without unknown-member observations</returns>
     internal static ContractRuntime::ContractFailure Reject(string path, string rule) => new([new(path, rule)], []);
+    /// <summary>Request body read that stops at the first write that would pass the declared limit</summary>
+    /// <param name="content">Request content, or null for a request without a body</param>
+    /// <param name="limit">Largest accepted body in bytes</param>
+    /// <param name="cancellationToken">Host cancellation</param>
+    /// <returns>Complete body, or null when the declared length or the bytes produced exceed the limit</returns>
+    internal static async global::System.Threading.Tasks.Task<byte[]?> Bounded(global::System.Net.Http.HttpContent? content, long limit, global::System.Threading.CancellationToken cancellationToken)
+    {
+        if (content is null) return [];
+        if (content.Headers.ContentLength > limit) return null;
+        using var sink = new LimitedSink(limit);
+        try { await content.CopyToAsync(sink, cancellationToken).ConfigureAwait(false); }
+        catch (BodyLimitExceeded) { return null; }
+        return sink.ToArray();
+    }
+    /// <summary>Abort of a body copy once the content produces more bytes than the limit; not an I/O failure, so HttpContent does not wrap it</summary>
+    private sealed class BodyLimitExceeded : global::System.Exception;
+    /// <summary>Write-only buffer that refuses the write that would pass the limit, so content is copied incrementally rather than buffered whole first</summary>
+    /// <param name="limit">Largest accepted body in bytes</param>
+    private sealed class LimitedSink(long limit) : global::System.IO.Stream
+    {
+        /// <summary>Bytes accepted so far</summary>
+        private readonly global::System.IO.MemoryStream buffer = new();
+        /// <summary>Accepted bytes</summary>
+        /// <returns>Copy of every byte written</returns>
+        internal byte[] ToArray() => buffer.ToArray();
+        /// <inheritdoc />
+        public override bool CanRead => false;
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+        /// <inheritdoc />
+        public override bool CanWrite => true;
+        /// <inheritdoc />
+        public override long Length => buffer.Length;
+        /// <inheritdoc />
+        public override long Position { get => buffer.Length; set => throw new global::System.NotSupportedException(); }
+        /// <inheritdoc />
+        public override void Flush() { }
+        /// <inheritdoc />
+        public override int Read(byte[] destination, int offset, int count) => throw new global::System.NotSupportedException();
+        /// <inheritdoc />
+        public override long Seek(long offset, global::System.IO.SeekOrigin origin) => throw new global::System.NotSupportedException();
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new global::System.NotSupportedException();
+        /// <inheritdoc />
+        public override void Write(byte[] source, int offset, int count) => Write(new global::System.ReadOnlySpan<byte>(source, offset, count));
+        /// <inheritdoc />
+        public override void Write(global::System.ReadOnlySpan<byte> source)
+        {
+            if (buffer.Length + source.Length > limit) throw new BodyLimitExceeded();
+            buffer.Write(source);
+        }
+        /// <inheritdoc />
+        public override global::System.Threading.Tasks.Task WriteAsync(byte[] source, int offset, int count, global::System.Threading.CancellationToken cancellationToken)
+        {
+            Write(new global::System.ReadOnlySpan<byte>(source, offset, count));
+            return global::System.Threading.Tasks.Task.CompletedTask;
+        }
+        /// <inheritdoc />
+        public override global::System.Threading.Tasks.ValueTask WriteAsync(global::System.ReadOnlyMemory<byte> source, global::System.Threading.CancellationToken cancellationToken = default)
+        {
+            Write(source.Span);
+            return default;
+        }
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) buffer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
     /// <summary>Attachment disposition that carries a filename</summary>
     /// <param name="fileName">Attachment filename</param>
     /// <returns>Disposition with filename* in UTF-8, plus a quoted filename when the name is printable ASCII without a quote or backslash</returns>

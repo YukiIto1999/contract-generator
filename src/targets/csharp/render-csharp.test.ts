@@ -10,6 +10,7 @@ import {
   scalarOf,
   use,
 } from "./test-models.js";
+import { httpSampleModel } from "../typescript/model-builders.js";
 import { renderCSharp } from "./render-csharp.js";
 
 /** Two nominal roles over strings */
@@ -130,6 +131,21 @@ test("a contract type named like a generated operation family is a collision", (
   expect(result.unwrapErr().map((issue) => issue.reason)).toContainEqual(
     expect.stringContaining("collides with ChooseSuccess"),
   );
+});
+
+test("the relay ceiling is the largest body limit, and exists only when every HTTP operation declares one", () => {
+  const partial = httpSampleModel();
+  const bounded = {
+    ...partial,
+    operations: partial.operations.map((operation) => ({
+      ...operation,
+      http: { ...operation.http!, maxBodyBytes: operation.http!.maxBodyBytes ?? 64 },
+    })),
+  };
+  expect(typesSource(bounded)).toMatch(
+    /class HttpRequestLimits \{\s*\/\/\/[^\n]*\n\s*public const long MaxBodyBytes = 128;/,
+  );
+  expect(typesSource(partial)).not.toContain("HttpRequestLimits");
 });
 
 test("an enumeration of several JSON kinds is emitted rather than rejected", () => {

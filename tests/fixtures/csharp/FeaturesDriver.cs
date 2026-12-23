@@ -848,15 +848,15 @@ internal static class FeaturesDriver
                     header.Name,
                     header.Value.EnumerateArray().Select(value => value.GetString()!)
                 );
-        if (request.TryGetProperty("body", out var body))
-        {
+        var trickle = request.TryGetProperty("trickle", out var offered)
+            ? new TrickleContent(offered.GetInt32())
+            : null;
+        if (trickle is not null)
+            message.Content = trickle;
+        else if (request.TryGetProperty("body", out var body))
             message.Content = new ByteArrayContent(Convert.FromBase64String(body.GetString()!));
-            if (request.TryGetProperty("contentType", out var contentType))
-                message.Content.Headers.TryAddWithoutValidation(
-                    "Content-Type",
-                    contentType.GetString()
-                );
-        }
+        if (message.Content is not null && request.TryGetProperty("contentType", out var contentType))
+            message.Content.Headers.TryAddWithoutValidation("Content-Type", contentType.GetString());
         var clock = TimeProvider.System;
         var diagnostics = new FeatureDeadlineDiagnostics();
         var exit = await new EffectRuntime<IContractHandlers>(handlers, clock, diagnostics).Run(
@@ -986,6 +986,36 @@ internal static class FeaturesDriver
         {
             writer.WritePropertyName("handlerSaw");
             writer.WriteRawValue(handlers.Seen);
+        }
+        if (trickle is not null)
+            writer.WriteNumber("produced", trickle.Produced);
+    }
+
+    /// <summary>Request content of unknown length that produces its bytes one write at a time, counting each byte it hands over</summary>
+    /// <param name="offered">Bytes the content produces when read to the end</param>
+    private sealed class TrickleContent(int offered) : HttpContent
+    {
+        /// <summary>Bytes handed to the reader so far, including one the reader refused</summary>
+        public int Produced { get; private set; }
+
+        /// <inheritdoc />
+        protected override async Task SerializeToStreamAsync(
+            Stream stream,
+            System.Net.TransportContext? context
+        )
+        {
+            while (Produced < offered)
+            {
+                Produced++;
+                await stream.WriteAsync(new byte[] { 1 });
+            }
+        }
+
+        /// <inheritdoc />
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
         }
     }
 

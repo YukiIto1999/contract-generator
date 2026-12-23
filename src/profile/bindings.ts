@@ -3,7 +3,7 @@ import type { Binding } from "../model/contract-model.js";
 import type { BindingContext, BindingInput } from "./binding-context.js";
 import { compileHttp } from "./http-binding.js";
 import { compileIpc } from "./ipc-binding.js";
-import { operationMetadata } from "./metadata.js";
+import { bodyLimitMetadata, operationMetadata } from "./metadata.js";
 
 /** Published transport interpretations after whole-operation validation */
 export interface CompiledBindings {
@@ -62,13 +62,14 @@ function rejectUnpublishedMetadata(
   context: BindingContext,
   publications: ReadonlySet<Binding>,
 ): void {
-  const { issue, metadata, operation } = context;
+  const { issue, metadata, operation, program } = context;
   if (
     !publications.has("http") &&
     (metadata.http.length ||
       metadata.parameters.length ||
       metadata.httpResults.length ||
-      metadata.security.length)
+      metadata.security.length ||
+      bodyLimitMetadata(program, operation).length)
   )
     issue("unpublished-binding", operation, "HTTP metadata requires an explicit http publication");
   if (!publications.has("ipc") && (metadata.ipc.length || metadata.ipcResults.length))

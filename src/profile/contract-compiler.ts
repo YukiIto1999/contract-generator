@@ -8,6 +8,7 @@ import { Err, Ok, type Result } from "ts-results-es";
 import type { ContractModel, GenerationIssue, Operation } from "../model/contract-model.js";
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
+import { checkNamespaceBodyLimit } from "./body-limit.js";
 import { CompileState } from "./compile-state.js";
 import { completeConstants } from "./constant-models.js";
 import { normalizeFieldDefaults, validatePendingDefaults } from "./default-pipeline.js";
@@ -100,6 +101,7 @@ function normalizeOperations(state: CompileState, namespace: Namespace): Operati
   let ancestor = namespace.namespace;
   while (ancestor) {
     inspectType(state, ancestor);
+    checkNamespaceBodyLimit(state, ancestor);
     ancestor = ancestor.namespace;
   }
   const operations: CompilerOperation[] = [];

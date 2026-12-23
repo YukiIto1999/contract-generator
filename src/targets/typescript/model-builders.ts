@@ -201,6 +201,7 @@ export function httpSampleModel(): ContractModel {
         path: "/things/{id}",
         body: { kind: "parameters" },
         requestMediaType: "application/json",
+        maxBodyBytes: 128,
         parameters: [parameter("id", "path", "id"), parameter("token", "header", "x-token")],
         results: [result("Placed", "application/json")],
       }),
@@ -208,6 +209,44 @@ export function httpSampleModel(): ContractModel {
       get("blobJson", [outcome("Loaded", blob)], [result("Loaded", "application/json")]),
       get("blobRaw", [outcome("Loaded", blob)], [result("Loaded", "application/octet-stream")]),
     ],
+  };
+}
+
+/**
+ * Contract of two HTTP operations bounded to 16 request body bytes, each with one optional text parameter `note`
+ * @returns Model with `submit`, whose JSON body object carries the parameters, and `annotate`, whose body is the parameter itself; both answer `Done`
+ */
+export function httpBodyLimitModel(): ContractModel {
+  const text = scalarType("Text", "string");
+  const bounded = (
+    name: string,
+    inputName: string,
+    body: HttpBinding["body"],
+  ): [ObjectType, Operation] => {
+    const input = objectType(inputName, [member("note", text, true)]);
+    return [
+      input,
+      httpOperation(name, input, [outcome("Done")], {
+        method: "POST",
+        path: `/${name}`,
+        body,
+        requestMediaType: "application/json",
+        maxBodyBytes: 16,
+        parameters: [],
+        results: [sampleResult("Done")],
+      }),
+    ];
+  };
+  const [submitInput, submit] = bounded("submit", "SubmitInput", { kind: "parameters" });
+  const [annotateInput, annotate] = bounded("annotate", "AnnotateInput", {
+    kind: "parameter",
+    parameter: "note",
+  });
+  return {
+    namespace: "T",
+    name: "T",
+    types: [text, submitInput, annotateInput],
+    operations: [annotate, submit],
   };
 }
 

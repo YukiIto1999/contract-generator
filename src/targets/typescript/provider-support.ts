@@ -18,8 +18,9 @@ export interface NotFound {
 /**
  * Complete inbound request reader with host failure ownership
  * A read that the host cancelled rejects with the reason of the context signal, unchanged; only a failure of the transfer itself is the communication failure
+ * A read given maxBytes stops once more than maxBytes bytes arrived and returns everything it read, longer than maxBytes, which the provider then rejects with the maxBytes rule; truncating to maxBytes would make the provider accept the truncated body
  */
-export type RequestBodyReader = (request: Request, context: C.CallContext) => AsyncResult<Uint8Array, C.CommunicationFailure>;
+export type RequestBodyReader = (request: Request, context: C.CallContext, maxBytes?: number) => AsyncResult<Uint8Array, C.CommunicationFailure>;
 
 /** Provider collaborators shared by every generated operation function */
 interface ProviderParts<Env> {
@@ -104,16 +105,31 @@ function essence(value: string | null): string | undefined {
 }
 
 /**
+ * Request body bytes within the declared request body limit, read after the caller has rejected a longer declared Content-Length
+ * @param parts - Provider collaborators
+ * @param request - Host request
+ * @param context - Host cancellation and deadline
+ * @param maxBytes - Largest accepted body in bytes, absent when only the host bounds it
+ * @returns Complete body, or the maxBytes rejection of a body the reader returned longer than the limit, or the typed inbound failure
+ */
+async function bodyWithin<Env>(parts: ProviderParts<Env>, request: Request, context: C.CallContext, maxBytes: number | undefined): Promise<Result<Uint8Array, InvalidInput | C.CommunicationFailure>> {
+  if (maxBytes === undefined) return await parts.readBody(request, context);
+  const received = await parts.readBody(request, context, maxBytes);
+  return received.isOk() && received.value.length > maxBytes ? invalidInput([{ path: "", rule: "maxBytes" }]) : received;
+}
+
+/**
  * Request body bytes after media type verification
  * @param parts - Provider collaborators
  * @param request - Host request
  * @param context - Host cancellation and deadline
  * @param mediaType - Declared request media type
+ * @param maxBytes - Largest accepted body in bytes, absent when only the host bounds it
  * @returns Complete body or the typed inbound failure
  */
-async function requestBytes<Env>(parts: ProviderParts<Env>, request: Request, context: C.CallContext, mediaType: string): Promise<Result<Uint8Array, InvalidInput | C.CommunicationFailure>> {
+async function requestBytes<Env>(parts: ProviderParts<Env>, request: Request, context: C.CallContext, mediaType: string, maxBytes: number | undefined): Promise<Result<Uint8Array, InvalidInput | C.CommunicationFailure>> {
   if (essence(request.headers.get("content-type")) !== mediaType) return invalidInput([{ path: "", rule: "format" }]);
-  return await parts.readBody(request, context);
+  return await bodyWithin(parts, request, context, maxBytes);
 }
 
 /**

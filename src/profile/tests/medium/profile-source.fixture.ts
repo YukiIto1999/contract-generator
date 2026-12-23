@@ -73,12 +73,14 @@ export async function modelFrom(
 /**
  * Invalid declarations observed through the generation Result rather than exceptions
  * @param source - Actual malformed profile source
+ * @param namespace - Selected public namespace
  * @returns Expected generation issues and their original compiler program
  */
 export async function issuesFrom(
   source: string,
+  namespace = "Public",
 ): Promise<{ readonly issues: readonly GenerationIssue[]; readonly program: Program }> {
-  const { result, program } = await compileSource(source);
+  const { result, program } = await compileSource(source, namespace);
   expect(result.isErr()).toBe(true);
   return { issues: result.unwrapErr(), program };
 }
@@ -86,10 +88,11 @@ export async function issuesFrom(
 /**
  * Failure rules reported for a malformed declaration
  * @param source - Actual malformed profile source
+ * @param namespace - Selected public namespace
  * @returns The rule code of every reported generation issue
  */
-export async function codesFrom(source: string): Promise<readonly string[]> {
-  const { issues } = await issuesFrom(source);
+export async function codesFrom(source: string, namespace = "Public"): Promise<readonly string[]> {
+  const { issues } = await issuesFrom(source, namespace);
   return issues.map((issue) => issue.code);
 }
 
