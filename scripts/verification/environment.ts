@@ -64,6 +64,34 @@ const environmentNames = [
 /** Nix wrapper markers that enable the shell's host compiler and linker flags; the wrapper they belong to is identified by `NIX_CC` and `NIX_BINTOOLS` */
 const nativeWrapperTargetName = /^NIX_(?:CC|BINTOOLS)_WRAPPER_TARGET_HOST_[a-z0-9_]+$/;
 
+/** The size runner's acceptance selection, read only here among the package's modules */
+export interface AcceptanceSelection {
+  /** Collection named by `CONTRACT_TEST_SUITE`, or undefined for every collection */
+  readonly suite: string | undefined;
+  /** Evidence destination named by `CONTRACT_TEST_REPORT` */
+  readonly report: string | undefined;
+  /** `CONTRACT_TEST_FOCUSED=1`: a focused local run that does not require every suite */
+  readonly focused: boolean;
+}
+
+/** Acceptance selection from the process environment
+ * @returns Suite, report destination, and focus of this run
+ */
+export function acceptanceSelection(): AcceptanceSelection {
+  return {
+    suite: process.env.CONTRACT_TEST_SUITE,
+    report: process.env.CONTRACT_TEST_REPORT,
+    focused: process.env.CONTRACT_TEST_FOCUSED === "1",
+  };
+}
+
+/** Whole host environment for the native fixture tools, which resolve their own pinned tool locations from it
+ * @returns The process environment
+ */
+export function hostEnvironment(): NodeJS.ProcessEnv {
+  return process.env;
+}
+
 /** Deterministic public-tool environment without credential forwarding
  * @returns Environment shared by sandbox probes and check execution
  */
