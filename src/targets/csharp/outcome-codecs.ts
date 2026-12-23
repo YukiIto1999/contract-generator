@@ -131,15 +131,20 @@ function ipcEncoders(operation: Operation, ipc: NonNullable<Operation["ipc"]>): 
 function ipcMembers(operation: Operation): string {
   if (!operation.ipc) return "";
   return lines(
-    doc("Strict IPC response envelope acceptance", ["json"], "Selected typed operation result", {
-      throws: [
-        [
-          "global::System.InvalidOperationException",
-          "An envelope that breaks the operation contract",
+    doc(
+      "Strict IPC response envelope acceptance",
+      ["json", ["observe", "Record of the unknown members an accepted payload carried"]],
+      "Selected typed operation result",
+      {
+        throws: [
+          [
+            "global::System.InvalidOperationException",
+            "An envelope that breaks the operation contract",
+          ],
         ],
-      ],
-    }),
-    `public static global::TypeModeling.Domain.Result<${opName(operation, "Success")}, ${opName(operation, "Failure")}> DecodeIpcEnvelope(string json) {`,
+      },
+    ),
+    `public static global::TypeModeling.Domain.Result<${opName(operation, "Success")}, ${opName(operation, "Failure")}> DecodeIpcEnvelope(string json, global::System.Action<global::System.Collections.Immutable.ImmutableArray<ContractRuntime::UnknownProperty>> observe) {`,
     "try {",
     "using var document = ContractRuntime::Wire.Parse(json);",
     "var root = document.RootElement;",
@@ -152,7 +157,14 @@ function ipcMembers(operation: Operation): string {
         outcome.type
           ? `if (!root.TryGetProperty("body", out var body)) throw new global::System.InvalidOperationException("Missing IPC payload");`
           : `if (root.TryGetProperty("body", out _)) throw new global::System.InvalidOperationException("Void IPC result has a body");`,
-        decodeOutcome(operation, outcome, "body.GetRawText()", "ipc", false),
+        decodeOutcome(
+          operation,
+          outcome,
+          "body.GetRawText()",
+          "ipc",
+          false,
+          (diagnostics) => `observe(${diagnostics});`,
+        ),
         "}",
       );
     }),

@@ -67,6 +67,19 @@ JSONのwire profileは、未知項目のsubtreeも含めて重複する項目名
 診断の位置は未知項目を含むobjectを指し、キー名は項目の名前とする。
 未知項目の値は保持も再送もしない。
 未知のvariantは拒否する。
+利用側clientは、受理した結果の未知項目を無視し、その位置とキー名だけを、値を含めずにhostが与えた記録先へ渡す。
+記録先は、未知項目を一つ以上運んだpayloadについてだけ、操作名と診断を引数に、呼出しの中で同期的に呼ぶ。
+C#のclientは、transportから応答を得た後、decodeと記録の前に取消を確かめ、取り消された呼出しは記録先を呼ばずに取消として終える。
+記録先が投げた例外は呼出しの欠陥とし、通信の失敗や取消に変えない。
+C#の`IClientRequirements`は記録を`UnknownMembers`として要求し、`<Operation>OutcomeCodecs.DecodeIpcEnvelope`は受理したpayloadの未知項目を受け取る観測関数を第二引数に取る。
+`@@writeBack`を付けた操作は、入力を名指した読み出しの操作の結果から組み立て直す書き戻しとする。
+未知項目を落として組み立て直した要求は、送り手の新しい項目を消すためである。
+clientは、名指した操作のいずれかの結果が未知項目を運んだ後、その書き戻しを送らずに型付きの拒否を返す。
+clientは記録先を呼ぶ前に操作名を記録するので、記録先の例外は後の拒否を解かない。
+この記録は個々の結果ではなく操作名を単位とし、TypeScriptでは生成したclientのobject、C#ではclient requirementsが公開する記録のinstanceが存続する間保ち、後の結果では解かない。
+呼出しの開始前の取消は、書き戻しの拒否ではなく取消として返す。
+呼出しをまたぐ記録を持たないRustは、`@@writeBack`を付けた操作を生成時に拒否する。
+この拒否は生成したclientだけが強制するので、OpenAPIの投影は書き戻しのsourceを操作の`x-contract-write-back-sources`に並べ、`x-contract-limitations`と`docs/reference.md`に投影で強制できないことを明記する。
 `@constant`を付けたmodelは型を生成せず、継承元のmodelの名前付きの値として三言語に出す。
 その値は継承元のreaderで完成させ、継承元の制約を満たさない値は生成時に拒否する。
 propertyはliteral・enumのmember・それらのtupleに限り、tupleの要素の順を保つ。
@@ -249,6 +262,7 @@ OpenAPIは、`@httpSecurity`の組ごとに一つの要求をopの`security`へ�
 | G23 | 深いobject・配列・union、共有する子、循環する可変入力、未知項目と既知違反、重複名・BOM・不正Unicodeを含むJSON                                            | 三言語の構築・codec・既定値適用・終了処理をcall stackの深さに依存せず実行し、既定値適用後も共有と別個の子の区別を保ち、拒否時には違反・診断と直前の受理済み状態を保つ                                 | 隠れた深さ上限、再帰によるprocess終了、DAGの循環扱いや木への展開、未知subtreeでのwire検査の迂回、拒否時の診断の消失 |
 | G24 | 上限ちょうどと上限超えのpart、上限超えの繰り返し要素、64 MiBのStreamedFile、ASCIIと非ASCII・引用符を含むfilename、宣言範囲外のContent-Type、Rustでの宣言 | providerは上限超えだけを位置付きの`maxBytes`で拒否し、clientは読み出し前に結果を返してbodyを保持せずに全bytesを受け取り、filenameとmedia typeは往復で一致し、範囲外は欠陥にし、Rustは生成時に拒否する | 上限の黙殺、全体のbuffering、filenameの化けや取り違え、未対応の宣言の黙った削除                                     |
 | G25 | 二つの方式を組にした選択肢と単独の方式の選択肢を持つop、方式のない選択肢を持つop、宣言のないop、方式を持たないmodelや同じ組の重複                        | OpenAPIのopの`security`が組ごとに一つの要求を持ち、宣言のないopは`security`を持たず、名指された方式だけが`components.securitySchemes`に一度ずつ載り、不正な宣言は宣言位置付きで生成を拒否する         | 選択肢の連言と選言の取り違え、認証要求の黙った欠落、未宣言の方式の出力                                              |
+| G26 | `@@writeBack`のsourceが既知項目だけの結果と未知項目を含む結果を返した後の書き戻し、未知項目を受け取った後に取り消した書き戻し、Rustでの宣言              | 未知項目の位置と名前だけを記録先へ渡し、前者は送り、後者は送らずに拒否を返し、取り消した書き戻しは取消で終え、Rustは生成時に拒否する                                                                  | 未知項目の黙った欠落による送り手の項目の消去、記録先への値の漏出、取消の拒否への置換                                |
 
 PBTはこの実装の不変条件の検証に用いる。
 業務oracleの生成、MBTと形式手法の体系化はこのライブラリの責務に含めない。

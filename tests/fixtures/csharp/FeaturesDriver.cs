@@ -615,6 +615,125 @@ internal static class FeaturesDriver
                     )
             );
         }
+        else if (operation == "writeBack")
+        {
+            var recorded = new List<string>();
+            var session = new EffectRuntime<IClientRequirements>(
+                new FeatureClientRequirements(
+                    useLoopback ? loopback : transport,
+                    origin,
+                    Recording(recorded)
+                ),
+                clock,
+                diagnostics
+            );
+            writer.WriteStartObject("read");
+            WriteExit(
+                writer,
+                await session.Run(
+                    ContractClient.SummaryHttp(Required(SummaryInput.Create())),
+                    deadline,
+                    _ => new SummaryFailure.Communication(new("deadline")),
+                    CancellationToken.None
+                ),
+                _ => { },
+                failure =>
+                    WriteFailure(
+                        writer,
+                        failure is SummaryFailure.Communication communication
+                            ? communication.Failure.Reason
+                            : null,
+                        null
+                    )
+            );
+            writer.WriteEndObject();
+            writer.WriteStartObject("write");
+            WriteExit(
+                writer,
+                await session.Run(
+                    ContractClient.MergeHttp(Required(MergeInput.Create("one", "label"))),
+                    deadline,
+                    _ => new MergeFailure.Communication(new("deadline")),
+                    CancellationToken.None
+                ),
+                _ => { },
+                failure =>
+                    WriteFailure(
+                        writer,
+                        failure is MergeFailure.Communication communication
+                            ? communication.Failure.Reason
+                            : null,
+                        null
+                    )
+            );
+            writer.WriteEndObject();
+            WriteRecorded(writer, recorded);
+        }
+        else if (operation == "canceledReceipt")
+        {
+            var recorded = new List<string>();
+            using var caller = new CancellationTokenSource();
+            var late = new CancelingTransport(caller, request.GetProperty("body").GetString()!);
+            var session = new EffectRuntime<IClientRequirements>(
+                new FeatureClientRequirements(late, origin, Recording(recorded), late),
+                clock,
+                diagnostics
+            );
+            var input = Required(ChooseInput.Create());
+            WriteExit(
+                writer,
+                await session.Run(
+                    request.GetProperty("binding").GetString() == "ipc"
+                        ? ContractClient.ChooseIpc(input)
+                        : ContractClient.ChooseHttp(input),
+                    deadline,
+                    _ => new ChooseFailure.Communication(new("deadline")),
+                    caller.Token
+                ),
+                _ => { },
+                failure =>
+                    WriteFailure(
+                        writer,
+                        failure is ChooseFailure.Communication communication
+                            ? communication.Failure.Reason
+                            : null,
+                        null
+                    )
+            );
+            WriteRecorded(writer, recorded);
+        }
+        else if (operation == "failingRecorder")
+        {
+            var session = new EffectRuntime<IClientRequirements>(
+                new FeatureClientRequirements(
+                    transport,
+                    origin,
+                    new UnknownMembers(
+                        (_, _) => throw new IOException("Host log is unavailable")
+                    )
+                ),
+                clock,
+                diagnostics
+            );
+            WriteExit(
+                writer,
+                await session.Run(
+                    ContractClient.SummaryHttp(Required(SummaryInput.Create())),
+                    deadline,
+                    _ => new SummaryFailure.Communication(new("deadline")),
+                    CancellationToken.None
+                ),
+                _ => { },
+                failure =>
+                    WriteFailure(
+                        writer,
+                        failure is SummaryFailure.Communication communication
+                            ? communication.Failure.Reason
+                            : null,
+                        null
+                    )
+            );
+        }
         else
             throw new InvalidOperationException("Unknown fixture operation");
         if (useLoopback)
@@ -627,6 +746,36 @@ internal static class FeaturesDriver
                 writer.WriteRawValue(handlers.Seen);
             }
         }
+    }
+
+    /// <summary>Spelling of a whole recorder observation, with every member the generated code passed</summary>
+    private static readonly JsonSerializerOptions ObservationSpelling = new(
+        JsonSerializerDefaults.Web
+    );
+
+    /// <summary>Record of unknown members that keeps each whole observation the host recorder receives</summary>
+    /// <param name="recorded">Serialized observations in call order</param>
+    /// <returns>Record passing every observation to the list</returns>
+    private static UnknownMembers Recording(List<string> recorded) =>
+        new(
+            (name, members) =>
+                recorded.Add(
+                    JsonSerializer.Serialize(
+                        new { operation = name, members },
+                        ObservationSpelling
+                    )
+                )
+        );
+
+    /// <summary>Recorder observation output</summary>
+    /// <param name="writer">Observation output</param>
+    /// <param name="recorded">Serialized observations in call order</param>
+    private static void WriteRecorded(Utf8JsonWriter writer, List<string> recorded)
+    {
+        writer.WriteStartArray("recorded");
+        foreach (var entry in recorded)
+            writer.WriteRawValue(entry);
+        writer.WriteEndArray();
     }
 
     /// <summary>Typed generated outcome observation shared by every operation</summary>
@@ -1157,7 +1306,11 @@ internal sealed class FeatureHandlers : IContractHandlers
         Seen = """{"operation":"summary"}""";
         return new EffectContext<NoRequirements, SummaryRejection>().Succeed(
             FeaturesDriver.Required(
-                SummarySuccess.Viewed.Create(FeaturesDriver.Required(Payload.Create("summary")))
+                SummarySuccess.Viewed.Create(
+                    FeaturesDriver.Required(
+                        RunSummary.Create(FeaturesDriver.Required(Payload.Create("summary")))
+                    )
+                )
             )
         );
     }
@@ -1422,17 +1575,74 @@ internal sealed class FeatureClientRequirements : IClientRequirements
     /// <value>Absolute origin</value>
     public Uri ServiceOrigin { get; }
 
-    /// <summary>IPC transport that the features scenarios never select</summary>
-    /// <value>Transport reporting a communication failure when invoked</value>
-    public IIpcTransport Ipc { get; } = new UnselectedTransport();
+    /// <summary>Injected IPC transport</summary>
+    /// <value>Scenario transport, or one reporting a communication failure for scenarios that select only HTTP</value>
+    public IIpcTransport Ipc { get; }
+
+    /// <summary>Record of the unknown members of this client's accepted results</summary>
+    /// <value>Record shared by every call through these requirements</value>
+    public UnknownMembers UnknownMembers { get; }
 
     /// <summary>Client capability construction</summary>
     /// <param name="http">Caller-owned native transport</param>
     /// <param name="origin">Service origin</param>
-    internal FeatureClientRequirements(IHttpTransport http, Uri origin)
+    /// <param name="unknownMembers">Record of ignored unknown members, a fresh unrecorded one when absent</param>
+    /// <param name="ipc">IPC transport, an unselected one when absent</param>
+    internal FeatureClientRequirements(
+        IHttpTransport http,
+        Uri origin,
+        UnknownMembers? unknownMembers = null,
+        IIpcTransport? ipc = null
+    )
     {
         Http = http;
         ServiceOrigin = origin;
+        UnknownMembers = unknownMembers ?? new UnknownMembers();
+        Ipc = ipc ?? new UnselectedTransport();
+    }
+}
+
+/// <summary>Transport whose normal response arrives only after the caller has canceled the call</summary>
+/// <param name="caller">Caller cancellation that the transport triggers before it answers</param>
+/// <param name="body">First-result payload JSON of the answer</param>
+internal sealed class CancelingTransport(CancellationTokenSource caller, string body)
+    : IHttpTransport,
+        IIpcTransport
+{
+    /// <summary>Buffered first-result response returned after the caller canceled</summary>
+    /// <param name="request">Generated request</param>
+    /// <param name="cancellationToken">Runtime-owned cancellation notification</param>
+    /// <returns>Response whose body needs no further transport read</returns>
+    public async ValueTask<HttpResponseMessage> Send(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken
+    )
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        response.Headers.Add("x-case", "first");
+        await response.Content.LoadIntoBufferAsync(cancellationToken);
+        caller.Cancel();
+        return response;
+    }
+
+    /// <summary>First-result envelope returned after the caller canceled</summary>
+    /// <param name="command">Generated command name</param>
+    /// <param name="parameters">Generated JSON parameters object</param>
+    /// <param name="deadline">Forwarded host deadline</param>
+    /// <param name="cancellationToken">Runtime-owned cancellation notification</param>
+    /// <returns>Successful envelope text</returns>
+    public ValueTask<Result<string, CommunicationFailure>> Invoke(
+        string command,
+        string parameters,
+        Deadline deadline,
+        CancellationToken cancellationToken
+    )
+    {
+        caller.Cancel();
+        return new(Result.Succeeded<string>($$"""{"tag":"first","body":{{body}}}"""));
     }
 }
 

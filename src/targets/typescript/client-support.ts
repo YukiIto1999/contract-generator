@@ -35,13 +35,24 @@ export interface HttpClientOptions {
   readonly baseUrl: string;
   /** Injected HTTP exchange */
   readonly transport: HttpTransport;
+  /** Recorder of the unknown members that an accepted payload carried and the client ignored */
+  readonly onUnknownMembers?: UnknownMembersRecorder;
 }
 
 /** Injected IPC mechanism of an IPC client */
 export interface IpcClientOptions {
   /** Injected command exchange */
   readonly transport: IpcTransport;
+  /** Recorder of the unknown members that an accepted payload carried and the client ignored */
+  readonly onUnknownMembers?: UnknownMembersRecorder;
 }
+
+/**
+ * Host record of ignored unknown members, called only when an accepted payload carried at least one
+ * @param operation - Contract operation whose result carried the members
+ * @param diagnostics - Locations and names of the ignored members, without their values
+ */
+export type UnknownMembersRecorder = (operation: string, diagnostics: readonly C.Diagnostic[]) => void;
 
 /**
  * Body that the Fetch standard refuses to consume because it was read already or a reader holds its stream
@@ -116,6 +127,9 @@ export function createFetchTransport(fetcher: typeof fetch): HttpTransport {
 export const payloadSource = String.raw`/** Contract mismatch classification of a received response or message */
 type Mismatch = (violations: readonly C.Violation[]) => Result<never, C.CommunicationFailure>;
 
+/** Record of the unknown members an accepted payload carried */
+type Observe = (diagnostics: readonly C.Diagnostic[]) => void;
+
 /**
  * Payload acceptance of a selected result
  * @typeParam T - Payload type
@@ -123,147 +137,63 @@ type Mismatch = (violations: readonly C.Violation[]) => Result<never, C.Communic
  * @param body - Wire body of the selected result
  * @param binding - Binding interpretation
  * @param mismatch - Contract mismatch classification
+ * @param observe - Record of the unknown members the accepted payload carried
  * @returns Accepted payload or the classified mismatch
  */
-function payload<T>(codec: C.Codec<T>, body: unknown, binding: C.WireBinding, mismatch: Mismatch): Result<T, C.CommunicationFailure> {
+function payload<T>(codec: C.Codec<T>, body: unknown, binding: C.WireBinding, mismatch: Mismatch, observe: Observe): Result<T, C.CommunicationFailure> {
   const decoded = codec.fromWire(body, binding);
-  return decoded.isErr() ? mismatch(decoded.error.violations) : Ok(decoded.value.value);
+  if (decoded.isErr()) return mismatch(decoded.error.violations);
+  if (decoded.value.diagnostics.length !== 0) observe(decoded.value.diagnostics);
+  return Ok(decoded.value.value);
+}
+
+/**
+ * Observation of one operation's payloads through the host recorder
+ * @param recorder - Host recorder, absent when the host does not record
+ * @param operation - Contract operation name
+ * @returns Record of the unknown members of that operation's accepted payloads
+ */
+function observer(recorder: UnknownMembersRecorder | undefined, operation: string): Observe {
+  return (diagnostics) => recorder?.(operation, diagnostics);
 }
 `;
 
-/** Helpers used only by operations published over HTTP */
-export const httpHelperSource = String.raw`/**
- * Media type without parameters in canonical case
- * @param value - Content-Type header value
- * @returns Case-insensitive essence, absent without a header
- */
-function essence(value: string | null): string | undefined {
-  return value?.split(";")[0]?.trim().toLowerCase();
+/** Refusal of write-backs after a source result carried members this client does not know */
+export const writeBackSource = String.raw`/** Write-back that the client did not send because a result it is rebuilt from carried members this client does not know and would drop */
+export interface WriteBackRefusal {
+  /** Failure classification */
+  readonly kind: "writeBackRefused";
+  /** Read operations whose results carried the unknown members */
+  readonly sources: readonly string[];
 }
 
 /**
- * Classification of a response that does not match a declared result
- * @param status - Response status
- * @param violations - Contract rule failures
- * @returns Communication failure for an intermediary status
- * @throws {@link C.ContractDefect} Mismatch of any other response
+ * Recorder that remembers the operations that received unknown members, then passes each record on to the host recorder
+ * @param options - Host options, left untouched and read for their recorder at each record
+ * @param observed - Operations that received unknown members during this client's life
+ * @returns Recorder of this client's accepted payloads
  */
-function httpMismatch(status: number, violations: readonly C.Violation[]): Result<never, C.CommunicationFailure> {
-  if (status === 502 || status === 503 || status === 504)
-    return Err<C.CommunicationFailure>({ kind: "communication", message: "Intermediary response does not match a declared rejection" });
-  throw new C.ContractDefect("HTTP response violates contract", violations);
+function remembering(options: { readonly onUnknownMembers?: UnknownMembersRecorder }, observed: Set<string>): UnknownMembersRecorder {
+  return (operation, diagnostics) => {
+    observed.add(operation);
+    const recorder = options.onUnknownMembers;
+    recorder?.(operation, diagnostics);
+  };
 }
 
 /**
- * Release of an unread response body without observing its failure
- * @param response - Response already classified as a mismatch
+ * Write-back exchange unless one of its sources received unknown members
+ * @param observed - Operations that received unknown members
+ * @param sources - Read operations the write-back is rebuilt from
+ * @param signal - Host cancellation, observed before the refusal as every other call observes it before its exchange
+ * @param send - Exchange of the write-back
+ * @returns Exchange result, or the refusal without sending
+ * @throws The reason of a host signal aborted before the call
  */
-async function discardBody(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    // The response is classified; the release outcome carries no further meaning.
-  }
-}
-
-/**
- * Response body of a result without payload
- * @param bytes - Complete response body
- * @returns The absent payload, or a violation for any body
- */
-function absentBody(bytes: Uint8Array): Result<unknown, readonly C.Violation[]> {
-  return bytes.length === 0 ? Ok(undefined) : Err([{ path: "", rule: "type" }]);
-}
-
-/**
- * Wire text of a parameter value
- * @param wire - Wire representation of the input
- * @param member - Wire member name of the parameter
- * @returns Text or JSON token of the value, absent for an omitted optional parameter
- * @throws {@link C.ContractDefect} Representation without a JSON document
- */
-function wireText(wire: Record<string, unknown>, member: string): string | undefined {
-  if (!Object.hasOwn(wire, member)) return undefined;
-  const encoded = wire[member];
-  return typeof encoded === "string" ? encoded : C.stringifyJson(encoded);
-}
-
-/**
- * Failure of a request value that has no HTTP wire form
- * @returns Expected communication failure
- */
-function noWireForm(): Result<never, C.CommunicationFailure> {
-  return Err<C.CommunicationFailure>({ kind: "communication", message: "A request value has no HTTP wire form" });
-}
-
-/**
- * Request URL of a route template on the service origin
- * @param baseUrl - Service origin
- * @param template - Absolute route template
- * @param wire - Wire representation of the input
- * @param placements - Placeholder and wire member of every path parameter
- * @returns URL, absent when a path value cannot fill one segment or the URL would leave the origin
- * @throws {@link C.ContractDefect} Representation without a JSON document
- */
-function routeUrl(baseUrl: string, template: string, wire: Record<string, unknown>, placements: readonly (readonly [string, string])[]): URL | undefined {
-  let path = template;
-  for (const [placeholder, member] of placements) {
-    const text = wireText(wire, member)!;
-    if (text === "" || text === "." || text === "..") return undefined;
-    path = path.replace(placeholder, encodeURIComponent(text));
-  }
-  const origin = new URL(baseUrl);
-  const url = new URL(path, origin);
-  return url.protocol === origin.protocol && url.host === origin.host ? url : undefined;
-}
-`;
-
-/** Helpers used only by operations that place a parameter in the query */
-export const queryHelperSource = String.raw`/**
- * Placement of a present parameter value into the query parameters, where every text has a wire form
- * @param query - Query parameters of the request URL
- * @param name - Parameter name on the wire
- * @param wire - Wire representation of the input
- * @param member - Wire member name of the parameter
- * @throws {@link C.ContractDefect} Representation without a JSON document
- */
-function placeQuery(query: URLSearchParams, name: string, wire: Record<string, unknown>, member: string): void {
-  const text = wireText(wire, member);
-  if (text !== undefined) query.append(name, text);
-}
-`;
-
-/** Helpers used only by operations that place a parameter in a header */
-export const headerHelperSource = String.raw`/**
- * Header field value that cannot frame another header or request
- * @param text - Parameter text as written, before any Headers normalization
- * @returns Whether the text holds no control character other than horizontal tab
- */
-function headerText(text: string): boolean {
-  for (const char of text) if ((char < " " && char !== "\t") || char === "\u007f") return false;
-  return true;
-}
-
-/**
- * Placement of a present parameter value into the request headers
- * @param headers - Request headers
- * @param name - Parameter name on the wire
- * @param wire - Wire representation of the input
- * @param member - Wire member name of the parameter
- * @returns Whether the headers accepted the value, false when it has no header wire form
- * @throws {@link C.ContractDefect} Representation without a JSON document
- */
-function placeHeader(headers: Headers, name: string, wire: Record<string, unknown>, member: string): boolean {
-  const text = wireText(wire, member);
-  if (text === undefined) return true;
-  if (!headerText(text)) return false;
-  try {
-    headers.append(name, text);
-    return true;
-  } catch (cause) {
-    if (cause instanceof TypeError) return false;
-    throw cause;
-  }
+async function unlessAhead<T, E>(observed: ReadonlySet<string>, sources: readonly string[], signal: AbortSignal, send: () => Promise<Result<T, E>>): Promise<Result<T, E | WriteBackRefusal>> {
+  signal.throwIfAborted();
+  const ahead = sources.filter((source) => observed.has(source));
+  return ahead.length === 0 ? send() : Err<WriteBackRefusal>({ kind: "writeBackRefused", sources: ahead });
 }
 `;
 

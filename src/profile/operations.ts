@@ -12,7 +12,7 @@ import {
 import type { ObjectType, Operation, Outcome } from "../model/contract-model.js";
 import { compareText } from "../model/ordering.js";
 import { inspectType } from "./annotations.js";
-import { isStreamedFile } from "./metadata.js";
+import { isStreamedFile, operationMetadata } from "./metadata.js";
 import { compileBindings } from "./bindings.js";
 import type { CompileState } from "./compile-state.js";
 import { fieldsOf } from "./object-fields.js";
@@ -62,6 +62,7 @@ export function operationOf(state: CompileState, operation: CompilerOperation): 
     origin: (target) => state.origin(target),
     issue: (code, target, reason, subject) => state.issue(code, target, reason, subject ?? id),
   });
+  const writeBackOf = writeBackSources(state, operation, id);
   return {
     id,
     name: name[0]!.toLowerCase() + name.slice(1),
@@ -69,8 +70,40 @@ export function operationOf(state: CompileState, operation: CompilerOperation): 
     input: inputId,
     outcomes,
     ...bindings,
+    ...(writeBackOf ? { writeBackOf } : {}),
     origin: state.origin(operation),
   };
+}
+
+/**
+ * Read operations named by the single `@writeBack` declaration
+ * @param state - Normalization state receiving the failures
+ * @param operation - Resolved public compiler operation
+ * @param id - Stable operation identity
+ * @returns Distinct source identities in declaration order, absent without a declaration
+ */
+function writeBackSources(
+  state: CompileState,
+  operation: CompilerOperation,
+  id: string,
+): readonly string[] | undefined {
+  const declarations = operationMetadata(state.program, operation).writeBack;
+  if (declarations.length === 0) return undefined;
+  if (declarations.length > 1)
+    state.issue("invalid-write-back", operation, "An operation takes at most one @writeBack", id);
+  const sources = declarations.flatMap((entry) => entry.value.map((source) => getTypeName(source)));
+  if (sources.length === 0)
+    state.issue("invalid-write-back", operation, "@writeBack names at least one source", id);
+  if (sources.length !== new Set(sources).size)
+    state.issue(
+      "invalid-write-back",
+      operation,
+      "@writeBack names the same source more than once",
+      id,
+    );
+  if (sources.includes(id))
+    state.issue("invalid-write-back", operation, "@writeBack cannot name its own operation", id);
+  return [...new Set(sources)];
 }
 
 /**

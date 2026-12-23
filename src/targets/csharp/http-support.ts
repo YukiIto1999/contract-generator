@@ -80,6 +80,41 @@ internal static partial class HttpWire
         string? plain = disposition.FileName;
         return plain is { Length: >= 2 } && plain[0] == '"' && plain[^1] == '"' ? plain[1..^1] : plain;
     }
+    /// <summary>Native exchange whose failure to obtain a response is a communication failure</summary>
+    /// <param name="transport">Caller-owned native transport</param>
+    /// <param name="request">Constructed request</param>
+    /// <param name="cancellationToken">Runtime-owned cancellation notification</param>
+    /// <returns>Received response, which the caller disposes, or null when no response could be obtained</returns>
+    internal static async global::System.Threading.Tasks.ValueTask<global::System.Net.Http.HttpResponseMessage?> Send(IHttpTransport transport, global::System.Net.Http.HttpRequestMessage request, global::System.Threading.CancellationToken cancellationToken)
+    {
+        try { return await transport.Send(request, cancellationToken).ConfigureAwait(false); }
+        catch (global::System.Exception exception) when (Communication(exception, cancellationToken)) { return null; }
+    }
+    /// <summary>Complete body of a selected result</summary>
+    /// <param name="response">Native response</param>
+    /// <param name="cancellationToken">Runtime-owned cancellation notification</param>
+    /// <returns>Body bytes, or null when the body could not be read</returns>
+    internal static async global::System.Threading.Tasks.ValueTask<byte[]?> Bytes(global::System.Net.Http.HttpResponseMessage response, global::System.Threading.CancellationToken cancellationToken)
+    {
+        try { return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false); }
+        catch (global::System.Exception exception) when (Communication(exception, cancellationToken)) { return null; }
+    }
+    /// <summary>Unread body of a selected streamed file result</summary>
+    /// <param name="response">Native response</param>
+    /// <param name="cancellationToken">Runtime-owned cancellation notification</param>
+    /// <returns>Body stream, or null when the body could not be opened</returns>
+    internal static async global::System.Threading.Tasks.ValueTask<global::System.IO.Stream?> Contents(global::System.Net.Http.HttpResponseMessage response, global::System.Threading.CancellationToken cancellationToken)
+    {
+        try { return await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false); }
+        catch (global::System.Exception exception) when (Communication(exception, cancellationToken)) { return null; }
+    }
+    /// <summary>Failure of the native exchange itself</summary>
+    /// <param name="exception">Exception of the transport or the body read</param>
+    /// <param name="cancellationToken">Runtime-owned cancellation notification</param>
+    /// <returns>Whether the exception is an HTTP or I/O failure, or a cancellation the runtime did not request</returns>
+    private static bool Communication(global::System.Exception exception, global::System.Threading.CancellationToken cancellationToken) =>
+        exception is global::System.Net.Http.HttpRequestException or global::System.IO.IOException
+        || (exception is global::System.OperationCanceledException && !cancellationToken.IsCancellationRequested);
 }
 `;
 

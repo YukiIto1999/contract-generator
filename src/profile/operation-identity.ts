@@ -45,6 +45,32 @@ export function checkOperationIdentities(
       routed.push(operation);
     }
   }
+  checkWriteBackSources(state, operations);
+}
+
+/**
+ * Write-back sources that a generated client of the same binding can observe
+ * @param state - Normalization state receiving the failures
+ * @param operations - Complete normalized public operations
+ */
+function checkWriteBackSources(state: CompileState, operations: readonly Operation[]): void {
+  const byId = new Map(operations.map((operation) => [operation.id, operation]));
+  for (const operation of operations) {
+    for (const sourceId of operation.writeBackOf ?? []) {
+      const source = byId.get(sourceId);
+      const observable =
+        source !== undefined &&
+        (operation.http === undefined || source.http !== undefined) &&
+        (operation.ipc === undefined || source.ipc !== undefined);
+      if (!observable)
+        state.issue(
+          "invalid-write-back",
+          state.targetAt(operation.origin),
+          `@writeBack source ${sourceId} is not a public operation published over every binding of this operation`,
+          operation.id,
+        );
+    }
+  }
 }
 
 /**

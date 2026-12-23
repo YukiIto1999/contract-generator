@@ -199,6 +199,34 @@ test("a bodyless result is projected without content", () => {
   );
 });
 
+test("a write-back names its sources and states that only a generated client refuses it", () => {
+  const sample = projectionSample();
+  const files = renderProjections({
+    ...sample,
+    operations: sample.operations.map((operation) =>
+      operation.name === "submit" ? { ...operation, writeBackOf: ["Sample.fetch"] } : operation,
+    ),
+  });
+  const openApi = document(files, "http/openapi.json");
+  expect(member(openApi, "paths", "/submit", "post", "x-contract-write-back-sources")).toEqual([
+    "Sample.fetch",
+  ]);
+  expect(has(member(openApi, "paths", "/fetch", "get"), "x-contract-write-back-sources")).toBe(
+    false,
+  );
+  for (const path of jsonPaths)
+    expect(member(document(files, path), "x-contract-limitations")).toContainEqual(
+      expect.stringContaining("x-contract-write-back-sources"),
+    );
+  const reference = fileText(files, "docs/reference.md");
+  const submit = reference.slice(reference.indexOf("### submit"), reference.indexOf("### upload"));
+  expect(submit).toContain("Write-back rebuilt from the results of `fetch`.");
+  expect(submit).toContain("generic OpenAPI and JSON Schema consumers do not enforce this refusal");
+  expect(
+    reference.slice(reference.indexOf("### fetch"), reference.indexOf("### submit")),
+  ).not.toContain("Write-back");
+});
+
 test("a reference to an undeclared node is a defect, not a projection", () => {
   const sample = projectionSample();
   const broken = { ...sample, types: sample.types.filter((node) => node.id !== wideIntegerId) };

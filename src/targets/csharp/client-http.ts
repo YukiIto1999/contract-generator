@@ -2,7 +2,14 @@ import type { HttpParameter, HttpResult } from "../../model/binding-model.js";
 import type { ObjectType, Operation, Outcome } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
 import { inputOf } from "./acceptance.js";
-import { binaryOutcome, communicationReturn, decodeOutcome, mismatch } from "./client-outcome.js";
+import {
+  binaryOutcome,
+  communicationReturn,
+  decodeOutcome,
+  mismatch,
+  observeUnknown,
+  writeBackGuard,
+} from "./client-outcome.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
 import { binaryBody, formParts, requestShape, type RequestShape } from "./http-request-codec.js";
@@ -113,14 +120,15 @@ function selector(mapping: HttpResult, file: boolean): string {
  */
 function resultBody(c: CSharpContext, operation: Operation, mapping: HttpResult): string {
   const outcome = operation.outcomes.find((o) => o.name === mapping.outcome)!;
+  const observe = (diagnostics: string): string => `${observeUnknown(operation, diagnostics)};`;
   if (!outcome.type)
-    return `if (bytes.Length == 0) { ${decodeOutcome(operation, outcome, '""', "http", true)} }`;
+    return `if (bytes.Length == 0) { ${decodeOutcome(operation, outcome, '""', "http", true, observe)} }`;
   const node = c.node(outcome.type.id);
   if (node.kind === "scalar" && node.scalar === "bytes" && !isJsonMediaType(mapping.mediaType))
     return binaryOutcome(c, operation, outcome);
   return lines(
     `if (!HttpWire.Utf8(bytes, out var bodyText)) { ${mismatch(operation, "gateway-body-mismatch", "Invalid response UTF-8")} }`,
-    decodeOutcome(operation, outcome, "bodyText", "http", true),
+    decodeOutcome(operation, outcome, "bodyText", "http", true, observe),
   );
 }
 
@@ -133,7 +141,8 @@ function resultBody(c: CSharpContext, operation: Operation, mapping: HttpResult)
  */
 function fileOutcome(operation: Operation, outcome: Outcome): string {
   return lines(
-    "var contents = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);",
+    "var contents = await HttpWire.Contents(response, cancellationToken).ConfigureAwait(false);",
+    `if (contents is null) ${communicationReturn(operation, "http-communication")}`,
     `var completed = ${familyName(operation, outcome)}.${name(pascal(outcome.name))}.Create(new ContractRuntime::StreamedFile(response.Content.Headers.ContentType!.ToString(), HttpWire.FileName(response), contents));`,
     `if (completed.IsFailed(out _, out var accepted)) throw new global::System.InvalidOperationException("Invalid generated outcome completion");`,
     "handedOver = true;",
@@ -156,7 +165,9 @@ function resultBlocks(c: CSharpContext, operation: Operation): string {
         ? lines(`if (${selector(mapping, true)}) {`, fileOutcome(operation, outcome), "}")
         : lines(
             `if (${selector(mapping, false)}) {`,
-            "byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);",
+            "var bytes = await HttpWire.Bytes(response, cancellationToken).ConfigureAwait(false);",
+            `if (bytes is null) ${communicationReturn(operation, "http-communication")}`,
+            "cancellationToken.ThrowIfCancellationRequested();",
             resultBody(c, operation, mapping),
             "}",
           );
@@ -165,12 +176,17 @@ function resultBlocks(c: CSharpContext, operation: Operation): string {
 }
 
 /** Exchange whose response the method owns until a streamed file hands it over
+ *
+ * Only a failure to obtain the response or read its body is a communication failure; an exception of a later step, such as the host recorder, stays a defect.
  * @param c - Target context
  * @param operation - Operation
  * @returns Statements that send the request, select a result and dispose the response unless handed over
  */
 function exchange(c: CSharpContext, operation: Operation): string {
   const failure = opName(operation, "Failure");
+  const send =
+    "await HttpWire.Send(requirements.Http, request, cancellationToken).ConfigureAwait(false);";
+  const unanswered = `if (response is null) ${communicationReturn(operation, "http-communication")}`;
   const select = lines(
     "int status = (int)response.StatusCode;",
     "bool gateway = status is 502 or 503 or 504;",
@@ -179,12 +195,10 @@ function exchange(c: CSharpContext, operation: Operation): string {
     `throw new global::System.InvalidOperationException("Undeclared HTTP response selector");`,
   );
   if (!operation.outcomes.some((outcome) => outcome.file))
-    return lines(
-      "using var response = await requirements.Http.Send(request, cancellationToken).ConfigureAwait(false);",
-      select,
-    );
+    return lines(`using var response = ${send}`, unanswered, select);
   return lines(
-    "var response = await requirements.Http.Send(request, cancellationToken).ConfigureAwait(false);",
+    `var response = ${send}`,
+    unanswered,
     "bool handedOver = false;",
     "try {",
     select,
@@ -211,6 +225,7 @@ function requestStatements(c: CSharpContext, operation: Operation, shape: Reques
   const http = operation.http!;
   const refusal = communicationReturn(operation, "request-wire-form");
   return lines(
+    writeBackGuard(c, operation),
     requireValue(`${opName(operation, "HttpRequestCodec")}.Project(input)`, "projection"),
     `string path = ${quote(http.path)}; var query = new global::System.Collections.Generic.List<string>();`,
     `using var request = new global::System.Net.Http.HttpRequestMessage(); request.Method = new global::System.Net.Http.HttpMethod(${quote(http.method)});`,
@@ -246,10 +261,8 @@ export function renderHttpClient(c: CSharpContext, operation: Operation): string
     `return fx.Try<${result}>(async (requirements, deadline, cancellationToken) => {`,
     requestStatements(c, operation, requestShape(c, operation)),
     "cancellationToken.ThrowIfCancellationRequested();",
-    "try {",
     exchange(c, operation),
-    `} catch (global::System.OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested) { throw new global::System.Net.Http.HttpRequestException("Unattributed native HTTP cancellation", exception); }`,
-    `}, exception => exception is global::System.Net.Http.HttpRequestException or global::System.IO.IOException ? new ${failure}.Communication(new("http-communication")) : throw exception)${flatten(operation)};`,
+    `}, exception => throw exception)${flatten(operation)};`,
     "}",
   );
 }

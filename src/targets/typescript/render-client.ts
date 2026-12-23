@@ -1,13 +1,12 @@
 import type { ContractModel, Operation } from "../../model/contract-model.js";
 import { compareText } from "../../model/ordering.js";
 import { clientFileSource } from "./client-file-support.js";
+import { headerHelperSource, httpHelperSource, queryHelperSource } from "./client-http-support.js";
 import {
-  headerHelperSource,
-  httpHelperSource,
   ipcHelperSource,
   payloadSource,
-  queryHelperSource,
   transportSource,
+  writeBackSource,
 } from "./client-support.js";
 import { clientMultipartSource } from "./multipart-support.js";
 import {
@@ -25,19 +24,31 @@ import { indent, lines, quote, tsdoc } from "./source-text.js";
  * @param model - Contract with target-safe names
  * @param operation - Resolved operation
  * @param binding - Binding the method calls through
+ * @param record - Recorder expression the exchange receives with the host options
+ * @param sources - Names of the read operations a write-back is rebuilt from, absent for other operations
  * @returns Effect factory method delegating to `deferEffect`
  */
-function methodSource(model: ContractModel, operation: Operation, binding: "Http" | "Ipc"): string {
+function methodSource(
+  model: ContractModel,
+  operation: Operation,
+  binding: "Http" | "Ipc",
+  record: string,
+  sources: readonly string[] | undefined,
+): string {
   const stem = operationStem(operation);
   const input = inputName(new Map(model.types.map((type) => [type.id, type])), operation);
+  const send = `send${stem}${binding}(options, ${record}, input, { signal, deadlineAt })`;
   return lines(
     tsdoc(`Deferred ${operation.name} ${binding.toUpperCase()} call`, {
       params: [["input", "Input without provider default application"]],
-      returns:
-        "Caller-owned deferred Effect whose awaited result rejects with a contract defect for invalid input or a mismatching response",
+      returns: sources
+        ? "Caller-owned deferred Effect that refuses to send once a source result carried unknown members, and whose awaited result rejects with a contract defect for invalid input or a mismatching response"
+        : "Caller-owned deferred Effect whose awaited result rejects with a contract defect for invalid input or a mismatching response",
     }),
-    `${operation.name}(input: C.${input}): Effect<unknown, C.${stem}Rejection | C.CommunicationFailure, C.${stem}Success> {`,
-    `  return deferEffect((_env, signal, deadlineAt) => new AsyncResult(send${stem}${binding}(options, input, { signal, deadlineAt })));`,
+    `${operation.name}(input: C.${input}): Effect<unknown, C.${stem}Rejection | C.CommunicationFailure${sources ? " | WriteBackRefusal" : ""}, C.${stem}Success> {`,
+    sources
+      ? `  return deferEffect((_env, signal, deadlineAt) => new AsyncResult(unlessAhead(observed, [${sources.map(quote).join(", ")}], signal, () => ${send})));`
+      : `  return deferEffect((_env, signal, deadlineAt) => new AsyncResult(${send}));`,
     "}",
   );
 }
@@ -56,15 +67,34 @@ function factorySource(
   operations: readonly Operation[],
   model: ContractModel,
 ): string {
-  const methods = operations.map((operation) => methodSource(model, operation, binding));
+  const names = new Map(model.operations.map((operation) => [operation.id, operation.name]));
+  const writesBack = operations.some((operation) => operation.writeBackOf !== undefined);
+  const record = writesBack ? "remembered" : "options.onUnknownMembers";
+  const methods = operations.map((operation) =>
+    methodSource(
+      model,
+      operation,
+      binding,
+      record,
+      operation.writeBackOf?.map((id) => names.get(id)!),
+    ),
+  );
   return lines(
     tsdoc(`${binding.toUpperCase()} client without eager validation or I/O`, {
       params: [
         ["options", binding === "Http" ? "Host origin and transport" : "Injected IPC mechanism"],
       ],
-      returns: "Typed deferred operation methods",
+      returns: writesBack
+        ? "Typed deferred operation methods sharing the operations whose results carried unknown members"
+        : "Typed deferred operation methods",
     }),
     `export function ${name}(options: ${binding}ClientOptions) {`,
+    ...(writesBack
+      ? [
+          "  const observed = new Set<string>();",
+          "  const remembered = remembering(options, observed);",
+        ]
+      : []),
     "  return {",
     indent(methods.join(",\n"), 2),
     "  };",
@@ -98,6 +128,7 @@ export function renderClient(model: ContractModel, effectModule: string): string
     http.some((operation) => operation.outcomes.some((outcome) => outcome.file)) &&
       clientFileSource,
     ipc.length > 0 && ipcHelperSource,
+    operations.some((operation) => operation.writeBackOf !== undefined) && writeBackSource,
     ...operations.map(classificationSource),
     ...http.map((operation) => requestSource(types, operation, operation.http!)),
     ...http.map((operation) => httpExchangeSource(types, operation, operation.http!)),

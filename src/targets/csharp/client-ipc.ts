@@ -1,5 +1,6 @@
 import type { Operation } from "../../model/contract-model.js";
 import { flatten } from "./client-http.js";
+import { observeUnknown, writeBackGuard } from "./client-outcome.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
 import { lines, name, pascal, quote } from "./naming.js";
@@ -25,11 +26,14 @@ export function renderIpcClient(c: CSharpContext, operation: Operation): string 
     }),
     `public static global::EffectSystem.Domain.Effect<IClientRequirements, ${failure}, ${success}> ${name(pascal(operation.name) + "Ipc")}(${c.type(operation.input)} input) {`,
     `var fx = new global::EffectSystem.Domain.EffectContext<IClientRequirements, ${failure}>();`,
-    "return fx.Try<global::TypeModeling.Domain.Result<string, ContractRuntime::CommunicationFailure>>(async (requirements, deadline, cancellationToken) => {",
+    `return fx.Try<global::TypeModeling.Domain.Result<${success}, ${failure}>>(async (requirements, deadline, cancellationToken) => {`,
+    writeBackGuard(c, operation),
     requireValue(`${c.codec(operation.input)}.Encode(input, "ipc")`, "parameters"),
-    `return await requirements.Ipc.Invoke(${quote(operation.ipc!.command)}, parameters, deadline, cancellationToken).ConfigureAwait(false);`,
-    `}, exception => throw exception).Bind(result => result.IsFailed(out var failed, out var json) ? fx.Fail<string>(new ${failure}.Communication(failed.Failure)) : fx.Succeed(json))`,
-    `.Bind(json => fx.Sync<global::TypeModeling.Domain.Result<${success}, ${failure}>>(() => ${opName(operation, "OutcomeCodecs")}.DecodeIpcEnvelope(json))${flatten(operation)});`,
+    `var sent = await requirements.Ipc.Invoke(${quote(operation.ipc!.command)}, parameters, deadline, cancellationToken).ConfigureAwait(false);`,
+    "cancellationToken.ThrowIfCancellationRequested();",
+    `if (sent.IsFailed(out var failed, out var json)) return global::TypeModeling.Domain.Result.Failed<${failure}>(new ${failure}.Communication(failed.Failure));`,
+    `return ${opName(operation, "OutcomeCodecs")}.DecodeIpcEnvelope(json, diagnostics => ${observeUnknown(operation, "diagnostics")});`,
+    `}, exception => throw exception)${flatten(operation)};`,
     "}",
   );
 }

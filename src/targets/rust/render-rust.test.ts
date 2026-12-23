@@ -121,6 +121,20 @@ test("refuses a public HTTP projection type that collides with a canonical decla
   );
 });
 
+test("refuses a write-back operation rather than send it without the source check", () => {
+  const model = contract(
+    [text("Text")],
+    [
+      operation("read", "Text", "GET"),
+      { ...operation("save", "Text"), writeBackOf: ["Test.read"] },
+    ],
+    ["Text", "Text"],
+  );
+  expect(refusals(model)).toContain(
+    "rust-unsupported@1: The Rust client keeps no record across calls, so it cannot refuse a write-back whose source result carried unknown members",
+  );
+});
+
 test("refuses a unix timestamp encoding that cannot keep the temporal profile", () => {
   const model = contract([text("Stamp", "unixTimestamp")], [], []);
   expect(refusals(model).join("\n")).toContain("Unix timestamp encoding cannot preserve");

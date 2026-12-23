@@ -14,6 +14,7 @@ export const projectionLimitations = [
   "Provider-only default completion and unknown-property diagnostics",
   "Typed rejection, defect, cancellation and deadline channels",
   "Exact numeric and lexical guarantees beyond a generic validator's capabilities",
+  "Generated-client refusal to send a write-back once a result of an operation in its x-contract-write-back-sources carried unknown members",
 ];
 
 /** Exact constant projection without a binary64 round trip

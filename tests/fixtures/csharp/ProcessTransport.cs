@@ -115,6 +115,10 @@ internal sealed class FixtureClientRequirements : IClientRequirements
     /// <value>Native process transport</value>
     public IIpcTransport Ipc { get; }
 
+    /// <summary>Record of the unknown members of this client's accepted results</summary>
+    /// <value>Unrecorded record owned by these requirements</value>
+    public UnknownMembers UnknownMembers { get; } = new();
+
     /// <summary>Client capability construction</summary>
     /// <param name="http">Caller-owned native transport</param>
     /// <param name="origin">Service origin</param>
