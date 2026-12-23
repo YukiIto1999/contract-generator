@@ -427,10 +427,13 @@ body は JSON になり、その field は宣言した wire encoding に従う�
 `@filePart` の model の配列は、要素ごとに同じ名前の part を一つずつ置き、ファイルが無いことは空の配列で表す。
 scalar・literal・enum の引数は query の値と同じ綴りの `text/plain` の part に、それ以外の引数は `application/json` の part になる。
 提供側は、どの引数も名指さない part を無視し、一つだけのはずの part の重複と壊れた form を form の位置で拒否する。
-form は他の body と同じく全体をメモリ上で読み書きし、part ごとの大きさの上限も stream も持たない。要求の大きさは host の transport が縛る。
+`@@httpMultipart(op, #{ pages: 20000000, note: 64000 })` は、名指した part の body をそれぞれその byte 数までに縛る。繰り返す part では要素ごとに効き、要素の数は配列の `@maxItems` が縛る。
+生成した提供側は、どの言語でも、上限を越える part を handler の前に、part の位置(`/note` や `/pages/1`)の `maxBytes` の違反として拒否する。
+form は他の body と同じく全体をメモリ上で読み書きし、stream を持たない。要求の大きさは host の transport が縛る。
 OpenAPI の投影はファイルの part を binary として述べ、`contentType` が文字列の literal か文字列の enum なら、part の `encoding.contentType` にその media type を宣言の順に並べる。契約駆動の道具は受け付ける media type だけを送れる。
 同じ操作の IPC binding は引数を JSON で運び、ファイルの part の `contents` は base64 になる。
 body の selector が `"*"` でないとき、`@@httpMultipart` を二度宣言したとき、part 名が引用符・backslash・制御文字を含むとき、text かファイルの part が nullable なとき、繰り返すファイルの part が optional か nullable なとき、`@filePart` の model が別の形のときは、宣言の位置で報告する。
+part の上限は、どの part も名指さないとき(`unknown-part-limit`)と正の整数でないとき(`invalid-part-limit`)に報告する。
 
 `@providerDefault` の中で入れ子にした binary64 の範囲を越える数値(`#{n: 9007199254740993}` など)は、emitter が動く前に TypeSpec 1.17 の compiler を停止させる。
 
