@@ -32,14 +32,37 @@ function jsonUnicodeScalarString(text: string): boolean {
 }
 
 /**
- * Complete JSON syntax acceptance with exact numeric values
+ * Complete JSON syntax acceptance with exact numeric values within the contract's depth limit
  * @param text - Complete JSON document
- * @returns Entire parser value or syntax violation
+ * @returns Entire parser value, or the syntax or maxDepth violation at the root
  * @throws {@link Error} Unexpected parser callback failure
  */
 export function parseJson(text: string): Result<unknown, readonly Violation[]> {
+  return parseJsonWithin(text, jsonDepthLimit);
+}
+
+/**
+ * IPC response envelope acceptance, whose payload one level below the root is bounded by the contract's depth limit
+ * @param text - Complete JSON envelope
+ * @returns Entire parser value, or the syntax or maxDepth violation at the root
+ * @throws {@link Error} Unexpected parser callback failure
+ */
+export function parseIpcEnvelopeJson(text: string): Result<unknown, readonly Violation[]> {
+  return parseJsonWithin(text, jsonDepthLimit + 1);
+}
+
+/**
+ * Complete JSON syntax acceptance with exact numeric values
+ * @param text - Complete JSON document
+ * @param maxDepth - Deepest accepted nesting of arrays and objects
+ * @returns Entire parser value, or the syntax or maxDepth violation at the root
+ * @throws {@link Error} Unexpected parser callback failure
+ */
+function parseJsonWithin(text: string, maxDepth: number): Result<unknown, readonly Violation[]> {
   if (text.startsWith("\uFEFF") || !jsonUnicodeScalarString(text)) return Err(syntaxViolations);
   const syntaxFailure = {};
+  const depthFailure = {};
+  let depth = 0;
   const tokenizer = new JsonNumberTokenizer({ emitPartialTokens: false });
   const parser = new TokenParser({ keepStack: true, emitPartialValues: false });
   const members = new WeakMap<object, Set<string>>();
@@ -122,7 +145,12 @@ export function parseJson(text: string): Result<unknown, readonly Violation[]> {
     const start = sourceOffset(token.offset);
     finishString(start);
     if (token.token === TokenType.STRING) pendingString = start;
-    else parser.write(token);
+    else {
+      if (token.token === TokenType.LEFT_BRACE || token.token === TokenType.LEFT_BRACKET) {
+        if (++depth > maxDepth) throw depthFailure;
+      } else if (token.token === TokenType.RIGHT_BRACE || token.token === TokenType.RIGHT_BRACKET) depth--;
+      parser.write(token);
+    }
   };
 
   try {
@@ -131,6 +159,7 @@ export function parseJson(text: string): Result<unknown, readonly Violation[]> {
     finishString(text.length);
     return roots === 1 && parser.isEnded ? Ok(root) : Err(syntaxViolations);
   } catch (cause) {
+    if (cause === depthFailure) return Err(depthViolations);
     if (!callbackFailed && (cause === syntaxFailure || cause instanceof TokenizerError || cause instanceof TokenParserError)) {
       return Err(syntaxViolations);
     }

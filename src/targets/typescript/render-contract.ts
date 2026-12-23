@@ -37,7 +37,7 @@ export function renderContract(model: ContractModel): string {
     ...(context.patterns.size === 0
       ? []
       : [`import { RE2JS as ${context.patternEngine} } from "re2js";`]),
-    runtimeSource,
+    runtimeSource(model.maxJsonDepth),
     context.constants.join("\n\n"),
     types.map((type) => type.declaration).join("\n\n"),
     ...(model.generics ?? []).map((shape) => genericSource(context, shape)),

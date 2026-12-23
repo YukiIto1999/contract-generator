@@ -46,6 +46,7 @@ function model(pattern: string): ContractModel {
   return {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     operations: [],
     types: [scalarType("Text", "string", { constraints: { pattern } })],
   };
@@ -88,7 +89,7 @@ test("preflights located use-site patterns as well as scalar declarations", () =
     { ...field, type: { ...field.type, constraints: { pattern: "(?=a)" } } },
   ]);
   const result = renderTypeScript(
-    { namespace: "T", name: "T", types: [text, object], operations: [] },
+    { namespace: "T", name: "T", types: [text, object], operations: [], maxJsonDepth: 64 },
     options,
   );
   expect(result.isErr()).toBe(true);
@@ -109,7 +110,13 @@ test("emits one private compilation per distinct pattern and avoids import-name 
     scalarType("Second", "string", { constraints: { pattern } }),
     scalarType("PatternEngine", "string", { constraints: { pattern: "^b+$" } }),
   ];
-  const contract: ContractModel = { namespace: "T", name: "T", types, operations: [] };
+  const contract: ContractModel = {
+    namespace: "T",
+    name: "T",
+    types,
+    operations: [],
+    maxJsonDepth: 64,
+  };
   const files = renderTypeScript(contract, options).unwrap();
   const source = files.find((file) => file.path === "typescript/contract.ts")!.content;
   expect(source.match(/\.compile\(/g)).toHaveLength(2);
@@ -127,6 +134,7 @@ test("pattern-free generated contracts have no engine dependency", () => {
   const contract: ContractModel = {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     operations: [],
     types: [scalarType("Text", "string")],
   };

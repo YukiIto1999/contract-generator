@@ -70,6 +70,12 @@ extern dec httpMultipart(target: Operation, limits?: valueof Record<int32>);
  */
 extern dec httpBodyLimit(target: Operation | Namespace, maxBytes: valueof int32);
 /**
+ * Deepest accepted nesting of JSON arrays and objects, the outermost one counting as 1, in every document the contract decodes, including unknown members. On the selected namespace or its nearest declaring ancestor it bounds the whole contract; decoding a deeper document stops and rejects it at the root with the maxDepth rule
+ * @param target Namespace whose contract is bounded
+ * @param maxDepth Positive nesting depth
+ */
+extern dec jsonDepthLimit(target: Namespace, maxDepth: valueof int32);
+/**
  * File part of a multipart/form-data request body: the part Content-Type is contentType, its Content-Disposition filename is filename and its body is contents
  * @param target Model with exactly a required string contentType, an optional or required string filename and a required base64-encoded bytes contents
  */

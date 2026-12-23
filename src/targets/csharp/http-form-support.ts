@@ -8,10 +8,11 @@ internal static partial class HttpWire
     /// <param name="contentType">Request Content-Type, whose boundary parameter delimits the parts</param>
     /// <param name="parts">Declared part kind by part name: text, token, json, file or files</param>
     /// <param name="limits">Largest accepted part body in bytes by part name, per element of a repeated file part</param>
+    /// <param name="maxDepth">Deepest accepted JSON nesting of a json or token part</param>
     /// <param name="document">JSON object of the parts; an undeclared part becomes a null member</param>
-    /// <param name="rule">maxBytes for a part beyond its limit, otherwise format</param>
-    /// <returns>Pointer of a duplicated, malformed or oversized part, the empty pointer for a malformed form, or null when the form is read</returns>
-    internal static string? FormDocument(byte[] body, string? contentType, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts, global::System.Collections.Generic.IReadOnlyDictionary<string, int> limits, out string document, out string rule)
+    /// <param name="rule">maxBytes for a part beyond its limit, maxDepth for a json or token part nested deeper than maxDepth, otherwise format</param>
+    /// <returns>Pointer of a duplicated, malformed or oversized part, the empty pointer for a malformed form or a part nested too deeply, or null when the form is read</returns>
+    internal static string? FormDocument(byte[] body, string? contentType, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts, global::System.Collections.Generic.IReadOnlyDictionary<string, int> limits, int maxDepth, out string document, out string rule)
     {
         document = "";
         rule = "format";
@@ -51,15 +52,20 @@ internal static partial class HttpWire
                     continue;
                 }
                 if (!seen.Add(name)) return pointer;
+                if (kind is "json" or "token" && !WithinDepth(value, maxDepth))
+                {
+                    rule = "maxDepth";
+                    return "";
+                }
                 writer.WritePropertyName(name);
                 try
                 {
                     switch (kind)
                     {
                         case "file": WriteFile(writer, type ?? "text/plain", filename, value); break;
-                        case "json": writer.WriteRawValue(value); break;
+                        case "json": WriteJson(writer, value); break;
                         case "text": if (!Utf8(value.ToArray(), out var text)) return pointer; writer.WriteStringValue(text); break;
-                        case "token": if (!Utf8(value.ToArray(), out var token)) return pointer; writer.WriteRawValue(token); break;
+                        case "token": if (!Utf8(value.ToArray(), out _)) return pointer; WriteJson(writer, value); break;
                         default: writer.WriteNullValue(); break;
                     }
                 }
@@ -76,6 +82,38 @@ internal static partial class HttpWire
         }
         document = global::System.Text.Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
         return null;
+    }
+    /// <summary>Nesting bound of arrays and objects outside string tokens of UTF-8 JSON text</summary>
+    /// <param name="json">Part body</param>
+    /// <param name="maxDepth">Deepest accepted nesting</param>
+    /// <returns>Whether the text nests at most maxDepth deep</returns>
+    private static bool WithinDepth(global::System.ReadOnlySpan<byte> json, int maxDepth)
+    {
+        int depth = 0;
+        bool quoted = false;
+        for (int i = 0; i < json.Length; i++)
+        {
+            byte b = json[i];
+            if (quoted)
+            {
+                if (b == (byte)'\\') i++;
+                else if (b == (byte)'"') quoted = false;
+            }
+            else if (b == (byte)'"') quoted = true;
+            else if (b is (byte)'[' or (byte)'{') { if (++depth > maxDepth) return false; }
+            else if (b is (byte)']' or (byte)'}') depth--;
+        }
+        return true;
+    }
+    /// <summary>One complete JSON value of a part whose nesting WithinDepth already bounded, validated without the reader's default nesting quota</summary>
+    /// <param name="writer">JSON output</param>
+    /// <param name="json">Part body</param>
+    /// <exception cref="global::System.Text.Json.JsonException">The part is not one complete JSON value</exception>
+    private static void WriteJson(global::System.Text.Json.Utf8JsonWriter writer, global::System.ReadOnlySpan<byte> json)
+    {
+        var reader = new global::System.Text.Json.Utf8JsonReader(json, new global::System.Text.Json.JsonReaderOptions { MaxDepth = int.MaxValue });
+        while (reader.Read()) { }
+        writer.WriteRawValue(json, skipInputValidation: true);
     }
     /// <summary>Private file object of one file part</summary>
     /// <param name="writer">JSON output</param>
@@ -175,7 +213,8 @@ internal static partial class HttpWire
     /// <returns>Form content, or null when a file Content-Type or filename has no part header form</returns>
     internal static global::System.Net.Http.HttpContent? FormContent(string body, global::System.Collections.Generic.IReadOnlyDictionary<string, string> parts)
     {
-        using var document = global::System.Text.Json.JsonDocument.Parse(body);
+        // The body is the request codec's own encoding of a validated value, whose json parts the contract's depth limit bounds rather than the reader's default
+        using var document = global::System.Text.Json.JsonDocument.Parse(body, new global::System.Text.Json.JsonDocumentOptions { MaxDepth = int.MaxValue });
         var form = new global::System.Net.Http.MultipartContent("form-data") { HeaderEncodingSelector = (_, _) => global::System.Text.Encoding.UTF8 };
         foreach (var member in document.RootElement.EnumerateObject())
         {

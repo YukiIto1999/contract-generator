@@ -89,6 +89,7 @@ const narrow = objectType("Narrow", [
 export const recursiveModel: ContractModel = {
   namespace: "T",
   name: "T",
+  maxJsonDepth: 100_000,
   types: [text, count, node, nest, tag, link, choice, payload, pair, narrow],
   operations: [
     httpOperation("measure", payload, [outcome("Measured", count)], {

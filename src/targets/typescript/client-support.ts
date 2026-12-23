@@ -215,7 +215,7 @@ function ipcMismatch(violations: readonly C.Violation[]): never {
  * @throws {@link C.ContractDefect} Response that is not an envelope object
  */
 function readIpcEnvelope(text: string): Readonly<Record<string, unknown>> {
-  const envelope = C.parseJson(text).andThen(C.jsonObject);
+  const envelope = C.parseIpcEnvelopeJson(text).andThen(C.jsonObject);
   if (envelope.isErr()) throw new C.ContractDefect("Invalid IPC response", envelope.error);
   return envelope.value;
 }

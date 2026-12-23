@@ -273,6 +273,7 @@ export function projectionSample(): ContractModel {
   return {
     namespace: "Sample",
     name: "Sample",
+    maxJsonDepth: 64,
     types: sampleNodes().sort((left, right) => compareText(left.id, right.id)),
     operations: sampleOperations().sort((left, right) => compareText(left.id, right.id)),
   };

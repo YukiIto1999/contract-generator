@@ -40,3 +40,4 @@ op settle(sharing?: Sharing, rung?: Rung, ladder?: Step, tier?: Tier): Settlemen
 @@publish(settle, #["http"]);
 @@httpBinding(settle, "POST", "/settle");
 @@httpResult(settle, "done", 200, "application/json");
+@@jsonDepthLimit(DefaultSharing, 100000);

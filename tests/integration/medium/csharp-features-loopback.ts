@@ -1,4 +1,5 @@
 import { expect } from "vite-plus/test";
+import { nestText } from "./csharp-features-form-cases.js";
 import { essence, runDriver } from "./csharp-process.js";
 
 /** Recorded generated-client request and generated-provider response of one in-memory loopback exchange */
@@ -181,4 +182,33 @@ export async function expectFormRoundTrip(driver: string): Promise<void> {
   expect(body.toString("latin1")).toContain(
     'Content-Disposition: form-data; name="pages"\r\nContent-Type: text/plain\r\n\r\n\r\n--',
   );
+  await expectDeepFormRoundTrip(driver, input);
+}
+
+/** JSON parts at and one past the standard reader's default depth of 64, sent and accepted under the declared limit of 100
+ * @param driver - Built FeaturesDriver.dll path
+ * @param input - Accepted form input without a nest part
+ */
+async function expectDeepFormRoundTrip(
+  driver: string,
+  input: Record<string, unknown>,
+): Promise<void> {
+  const inputs = [64, 65].map((depth) => ({
+    ...input,
+    nest: JSON.parse(nestText(depth)) as unknown,
+  }));
+  const observations = await runDriver(
+    driver,
+    inputs.map((deep) => ({ operation: "form", input: deep })),
+  );
+  for (const [index, deep] of inputs.entries()) {
+    const filed = observations[index];
+    expect(filed).toMatchObject({ exit: "succeeded", case: "Filed", value: "filed" });
+    expect(filed!.handlerSaw).toEqual(deep);
+    const { request } = wireOf(filed);
+    const parts = await new Response(new Uint8Array(Buffer.from(request.bodyBase64, "base64")), {
+      headers: { "content-type": request.contentType! },
+    }).formData();
+    expect(JSON.parse(parts.get("nest") as string)).toEqual(deep.nest);
+  }
 }

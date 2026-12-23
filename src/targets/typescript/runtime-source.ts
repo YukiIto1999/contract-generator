@@ -6,16 +6,24 @@ import { runtimeTraversalSource } from "./runtime-traversal.js";
 import { runtimeTypesSource } from "./runtime-types.js";
 import { runtimeValuesSource } from "./runtime-values.js";
 
-/** Pure browser-compatible support emitted beside specialized declaration readers */
-export const runtimeSource: string = [
-  runtimeTypesSource,
-  runtimeValuesSource,
-  runtimeJsonSource,
-  runtimeTraversalSource,
-  runtimeNumbersSource,
-  runtimeTemporalSource,
-  runtimeCodecSource,
-].join("\n");
+/**
+ * Pure browser-compatible support emitted beside specialized declaration readers
+ * @param maxJsonDepth - Deepest accepted JSON nesting of the contract
+ * @returns Support source bound to the contract's JSON depth limit
+ */
+export function runtimeSource(maxJsonDepth: number): string {
+  return [
+    runtimeTypesSource,
+    "/** Deepest JSON nesting of arrays and objects that parsing accepts */",
+    `export const jsonDepthLimit: number = ${maxJsonDepth};`,
+    runtimeValuesSource,
+    runtimeJsonSource,
+    runtimeTraversalSource,
+    runtimeNumbersSource,
+    runtimeTemporalSource,
+    runtimeCodecSource,
+  ].join("\n");
+}
 
 /** Top-level declaration forms of the emitted support that a contract declaration must not shadow */
 const topLevelDeclaration =
@@ -40,5 +48,5 @@ function declaredNames(source: string): readonly string[] {
   return [...new Set([...imported, ...declared])];
 }
 
-/** Every identifier the emitted support binds, derived from the support itself so that it cannot drift */
-export const declaredRuntimeNames: readonly string[] = declaredNames(runtimeSource);
+/** Every identifier the emitted support binds, derived from the support itself so that it cannot drift; the depth limit's value binds no name */
+export const declaredRuntimeNames: readonly string[] = declaredNames(runtimeSource(1));

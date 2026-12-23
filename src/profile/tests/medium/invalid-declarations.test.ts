@@ -65,7 +65,9 @@ test.each([
 });
 
 test("recursive arrays remain inhabited through the empty array", async () => {
-  const model = await modelFrom("namespace Public; model Tree { children: Tree[]; }");
+  const model = await modelFrom(
+    "namespace Public; model Tree { children: Tree[]; } @@jsonDepthLimit(Public, 64);",
+  );
   expect(objectFrom(model, "Tree").fields[0]?.type.nullable).toBe(false);
 });
 

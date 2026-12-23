@@ -101,6 +101,7 @@ op store(key: RecordKey, data: bytes): StoreOutcome;
 @@publish(store, #["http", "ipc"]);
 @@httpBinding(store, "PUT", "/uploads/{key}", "data");
 @@httpBodyLimit(store, 3);
+@@jsonDepthLimit(Wide, 32);
 @@httpParameter(store, "key", "path", "key");
 @@httpResult(store, "stored", 204);
 @@httpResult(store, "conflict", 409, "application/json");

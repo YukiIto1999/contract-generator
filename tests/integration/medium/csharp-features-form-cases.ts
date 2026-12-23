@@ -66,6 +66,46 @@ function limitScenarios(): readonly Scenario[] {
   ];
 }
 
+/** JSON text of a nest part
+ * @param depth - Nesting depth of the part, at least one
+ * @returns Objects nested through inner
+ */
+export function nestText(depth: number): string {
+  return `${'{"inner":'.repeat(depth - 1)}{}${"}".repeat(depth - 1)}`;
+}
+
+/** Provider requests whose JSON and token parts meet the declared depth limit of 100
+ * @returns Scenarios for per-part nesting
+ */
+function depthScenarios(): readonly Scenario[] {
+  const nested = (depth: number): string =>
+    `${complete}${part("nest", nestText(depth), "\r\nContent-Type: application/json")}--b--\r\n`;
+  return [
+    [
+      "a JSON part nested exactly to the declared depth limit is accepted",
+      form("multipart/form-data; boundary=b", nested(100)),
+      {
+        exit: "responded",
+        status: 200,
+        handlerSaw: { title: "T", nest: JSON.parse(nestText(100)) as unknown },
+      },
+    ],
+    [
+      "a JSON part nested past the declared depth limit is rejected at the root",
+      form("multipart/form-data; boundary=b", nested(101)),
+      { exit: "input", violations: [{ path: "", rule: "maxDepth" }] },
+    ],
+    [
+      "a token part nested past the declared depth limit is rejected at the root",
+      form(
+        "multipart/form-data; boundary=b",
+        `${complete.replace(part("count", "7"), part("count", `${"[".repeat(101)}${"]".repeat(101)}`))}--b--\r\n`,
+      ),
+      { exit: "input", violations: [{ path: "", rule: "maxDepth" }] },
+    ],
+  ];
+}
+
 /** Provider requests of the multipart form operation
  * @returns Scenarios for multipart/form-data reading
  */
@@ -105,5 +145,6 @@ export function formScenarios(): readonly Scenario[] {
       { exit: "input", violations: [{ path: "", rule: "type" }] },
     ],
     ...limitScenarios(),
+    ...depthScenarios(),
   ];
 }

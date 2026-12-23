@@ -77,7 +77,7 @@ function collectReferences(
  * @param type - Normalized node
  * @returns Field, element or variant uses; none for leaf nodes
  */
-function childUses(type: ContractType): readonly TypeUse[] {
+export function childUses(type: ContractType): readonly TypeUse[] {
   switch (type.kind) {
     case "object":
       return type.fields.map((field) => field.type);

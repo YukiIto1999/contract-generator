@@ -24,6 +24,7 @@ interface ScalarCodec {
 const model: ContractModel = {
   namespace: "T",
   name: "T",
+  maxJsonDepth: 64,
   types: [
     scalarType("Instant", "utcDateTime"),
     scalarType("Offset", "offsetDateTime"),

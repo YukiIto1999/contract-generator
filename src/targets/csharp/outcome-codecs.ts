@@ -146,7 +146,7 @@ function ipcMembers(operation: Operation): string {
     ),
     `public static global::TypeModeling.Domain.Result<${opName(operation, "Success")}, ${opName(operation, "Failure")}> DecodeIpcEnvelope(string json, global::System.Action<global::System.Collections.Immutable.ImmutableArray<ContractRuntime::UnknownProperty>> observe) {`,
     "try {",
-    "using var document = ContractRuntime::Wire.Parse(json);",
+    "using var document = ContractRuntime::Wire.Parse(json, ContractRuntime::Wire.NestedDepthLimit);",
     "var root = document.RootElement;",
     `if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object || !root.TryGetProperty("tag", out var tag) || tag.ValueKind != global::System.Text.Json.JsonValueKind.String) throw new global::System.InvalidOperationException("Invalid IPC response envelope");`,
     "switch (tag.GetString()) {",
@@ -170,7 +170,8 @@ function ipcMembers(operation: Operation): string {
     }),
     `default: throw new global::System.InvalidOperationException("Unknown IPC result tag");`,
     "}",
-    `} catch (global::System.Text.Json.JsonException exception) { throw new global::System.InvalidOperationException("Invalid IPC response JSON", exception); }`,
+    `} catch (ContractRuntime::Wire.DepthException exception) { throw new global::System.InvalidOperationException("IPC response JSON violates maxDepth at the root", exception); }`,
+    `catch (global::System.Text.Json.JsonException exception) { throw new global::System.InvalidOperationException("Invalid IPC response JSON", exception); }`,
     "}",
     ipcEncoders(operation, operation.ipc),
   );

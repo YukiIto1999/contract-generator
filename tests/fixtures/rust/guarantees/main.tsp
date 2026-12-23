@@ -3,6 +3,8 @@ using ContractGenerator;
 
 namespace Guarantees;
 
+@@jsonDepthLimit(Guarantees, 100000);
+
 @doc("Integer written as a string on the IPC binding only")
 @bindingEncoding("ipc", "string")
 scalar IpcCount extends int32;

@@ -12,7 +12,13 @@ import type {
   TypeUse,
   UnionType,
 } from "../model/contract-model.js";
-import { constant, requiredNode, serialize, type NodeIndex } from "./reference-document.js";
+import {
+  constant,
+  projectionLimitations,
+  requiredNode,
+  serialize,
+  type NodeIndex,
+} from "./reference-document.js";
 
 /** Table-safe reference text
  * @param value - Authored contract text
@@ -233,6 +239,12 @@ export function markdownReference(model: ContractModel, types: NodeIndex): strin
     "# " + model.namespace,
     "",
     "Reference projection only. The authored contract and profile remain the definitions; this document is not a generation input.",
+    "",
+    "## Limitations",
+    "",
+    "The generated code enforces these meanings; a generic consumer of this reference does not.",
+    "",
+    ...projectionLimitations(model).map((limitation) => "- " + limitation),
     "",
     "## Operations",
     "",

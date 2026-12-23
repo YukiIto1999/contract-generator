@@ -28,6 +28,7 @@ interface Codec {
 const contract = loadGenerated({
   namespace: "T",
   name: "T",
+  maxJsonDepth: 64,
   operations: [],
   types: patterns.map(({ name, pattern }) =>
     scalarType(name, "string", { constraints: { pattern } }),
@@ -82,6 +83,7 @@ test.each([
   const model: ContractModel = {
     namespace: "T",
     name: "T",
+    maxJsonDepth: 64,
     operations: [],
     types: [
       scalarType("Text", "string", { constraints: { pattern: "^(a+)+$", maxLength: maximum } }),
@@ -114,6 +116,7 @@ test.each(cheapCases)(
     const codec = loadGenerated({
       namespace: "T",
       name: "T",
+      maxJsonDepth: 64,
       types: [first, second, object],
       operations: [],
     }).contract.Pair as Codec;
@@ -134,8 +137,13 @@ test.each(cheapCases)(
 test("rejected replacement neither mutates the accepted value nor changes unknown-member algebra", () => {
   const text = scalarType("Text", "string", { constraints: { pattern: "^(a+)+$" } });
   const object = objectType("Item", [member("value", text)]);
-  const codec = loadGenerated({ namespace: "T", name: "T", types: [text, object], operations: [] })
-    .contract.Item as Codec;
+  const codec = loadGenerated({
+    namespace: "T",
+    name: "T",
+    types: [text, object],
+    operations: [],
+    maxJsonDepth: 64,
+  }).contract.Item as Codec;
   const accepted = codec.create({ value: "a", future: true }).unwrap();
   expect(accepted.diagnostics).toEqual([{ path: "", key: "future" }]);
   expect(Object.isFrozen(accepted.value)).toBe(true);

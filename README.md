@@ -98,6 +98,7 @@ A successful outcome maps to a 2xx status and a declared rejection to a 4xx or 5
 | `@@httpBinding(op, method, path, body?)`                  | The route, with `body` as a parameter name, `"*"` for the remaining parameters, or `"-"` for no body                       |
 | `@@httpMultipart(op)`                                     | The `"*"` body is multipart/form-data with one part per remaining parameter                                                |
 | `@@httpBodyLimit(target, maxBytes)`                       | The largest accepted request body of an operation, or of every operation in a namespace without a nearer declaration       |
+| `@@jsonDepthLimit(namespace, maxDepth)`                   | The deepest accepted nesting of JSON arrays and objects in every document the contract decodes                             |
 | `@filePart`                                               | The model is a file part: `contentType`, optional `filename`, and base64 `contents`                                        |
 | `@@httpParameter(op, parameter, location, wireName)`      | A scalar parameter placed in `path`, `query`, or `header`                                                                  |
 | `@@httpResult(op, outcome, status, mediaType?, headers?)` | The status, media type, and exact header values that identify one outcome                                                  |
@@ -199,6 +200,7 @@ The reference projections come from the same interpreted contract as the generat
 The official `@typespec/openapi3` and `@typespec/json-schema` emitters do not read those declarations: they can run beside this emitter on the same contract, but their output describes a different HTTP surface and has no per-binding representation.
 Use `http/openapi.json` for contract-driven testing and exchange; the official emitters' output is not a substitute.
 `@@httpSecurity` appears only there, as the operation's `security` and `components.securitySchemes` named after the scheme models: generated clients and providers neither send nor verify credentials, which the host transport and authentication own.
+Meanings that the projections cannot express, among them the contract's JSON depth limit, which generic schema validation does not enforce, are listed as `x-contract-limitations` in the JSON projections and under Limitations in `docs/reference.md`.
 
 The generated handler interface is the contract side of the connection.
 A hand-written adapter implements it and calls the application, so the application does not depend on generated code.
@@ -232,7 +234,7 @@ An operation takes at most one `@@writeBack`, which names at least one source, n
 The emitter reports any other declaration as `invalid-write-back`.
 The OpenAPI projection lists the sources of a write-back as the operation's `x-contract-write-back-sources`, and the reference document names them in the operation's section; only a generated client enforces the refusal, which generic OpenAPI and JSON Schema consumers do not.
 
-TypeScript codecs use synchronous stack-safe traversal without a canonical depth limit.
+TypeScript codecs use synchronous stack-safe traversal, bounded in depth only by the contract's JSON depth limit.
 They reuse completed immutable children, reject declared ancestor cycles rather than shared DAG children, and never read unknown local member values.
 `encode` writes JSON directly; `toWire` produces an independently owned binding graph.
 Hosts remain responsible for output limits before sending; a request body is bounded by `@@httpBodyLimit` where the operation declares one, and by the host otherwise.
@@ -322,7 +324,7 @@ Generated switches over closed types enumerate every variant without a default o
 The generated global analyzer configuration enables `TYPMOD021`, which rejects explicit catchall arms over closed types. Consumers import this configuration through `Contract.Analysis.props`, so adding a future variant requires an explicit consumer case.
 Effect-building methods take no deadline argument. The composition root supplies a clock, deadline diagnostics, an absolute `Deadline`, and the deadline-failure factory to `EffectRuntime`; native effects receive that same deadline through `Try`. IPC transports accept `Deadline` with the cancellation token last, and HTTP transports read `HttpRequestOptionsKey<Deadline>` through `ContractClient.DeadlineOption`.
 `IClientRequirements.Http` supplies an `IHttpTransport`, while `ServiceOrigin` supplies the destination. Use the generated `SocketsHttpTransport` for native HTTP: it owns its handler and connection pool, disables redirects after host configuration, and adds neither an `HttpClient` timeout nor response buffering. The host disposes the transport; each response belongs to its caller. A configuration callback must not retain or later mutate the handler. Custom transports implement the same no-redirect contract.
-Arrays have nominal immutable wrappers named `<ArrayName>Codec.Value`, backed by `ImmutableArray<T>`; nesting them in their codecs avoids introducing additional top-level contract-name exclusions. Their default struct value is invalid, and their factories copy and validate caller-owned collections. Private work stacks handle object, array, union, and provider-default traversal without a contract depth quota. Defaults preserve shared-child identity, do not merge distinct equal-valued children, and reuse unchanged children. JSON acceptance rejects duplicate names, a leading BOM, and ill-formed Unicode even inside unknown values, while preserving valid character and numeric spellings. A request body is bounded by `@@httpBodyLimit` where the operation declares one; other input-size limits and output-size limits remain the host's responsibility.
+Arrays have nominal immutable wrappers named `<ArrayName>Codec.Value`, backed by `ImmutableArray<T>`; nesting them in their codecs avoids introducing additional top-level contract-name exclusions. Their default struct value is invalid, and their factories copy and validate caller-owned collections. Private work stacks handle object, array, union, and provider-default traversal, bounded in depth only by the contract's JSON depth limit. Defaults preserve shared-child identity, do not merge distinct equal-valued children, and reuse unchanged children. JSON acceptance rejects duplicate names, a leading BOM, and ill-formed Unicode even inside unknown values, while preserving valid character and numeric spellings. A request body is bounded by `@@httpBodyLimit` where the operation declares one and JSON nesting by the contract's JSON depth limit; other input-size limits and output-size limits remain the host's responsibility.
 The support types `Accepted<T>`, `Violation`, `UnknownProperty`, `ContractFailure`, `Presence<T>`, `ExactDecimal` and `CommunicationFailure` live in the namespace `<Namespace>.Runtime`, next to `<Namespace>.Provider` and `<Namespace>.Client`; import it with `using <Namespace>.Runtime;`.
 The generated projects disable `ImplicitUsings` and qualify every framework and support name, so a contract declaration may take any name except `Runtime`, `Provider` and `Client`.
 A union case named `Value`, `Create`, `Equals` or like another member of its record, or like its union, is reported at the variant; give it another name with `@friendlyName`.
@@ -391,6 +393,17 @@ The OpenAPI projection carries the limit as `x-contract-max-body-bytes` on the r
 A body limit is reported when one target declares it twice (`duplicate-body-limit`), when it is not a positive integer (`invalid-body-limit`), and when a part limit exceeds it (`part-limit-exceeds-body-limit`); every declaration is checked, including one that no operation inherits because each declares its own.
 A limit placed on an operation without an `http` publication is reported as `unpublished-binding`; such an operation may sit in a namespace that declares one.
 
+`@@jsonDepthLimit(Namespace, 64)` limits the nesting of JSON arrays and objects, the outermost one counting as 1, in every document the contract decodes, including unknown members and JSON form parts.
+The selected namespace or its nearest declaring ancestor supplies the limit.
+Decoding a deeper document stops before it is read into values and rejects it with the rule `maxDepth` at the root; brackets inside strings do not count.
+The text of each JSON form part and of each received path, query or header parameter is measured on its own, and a deeper one is also rejected at the root rather than at its name.
+An IPC result envelope may nest one level deeper than the limit, since its payload sits below its root; a client that receives a deeper result reports a defect that names `maxDepth` at the root.
+Without the declaration, the limit is 64, or the deepest nesting that a value of the contract's types reaches when that is deeper, an array whose `@maxItems` is 0 counting as one level without its element; the headroom above the types admits unknown members that a later sender nests deeper.
+64 is the default `MaxDepth` of System.Text.Json, so a contract without the declaration accepts the nesting that a default .NET JSON reader accepts.
+A contract with a recursive type reaches no deepest nesting and must declare the limit.
+Because unknown members count, a contract whose later versions may nest deeper than this limit should declare a limit that leaves room for them.
+A depth limit is reported when a namespace declares it twice (`duplicate-depth-limit`), when it is not a positive integer (`invalid-depth-limit`), when it is below the nesting of the contract's non-recursive types or of the smallest value of a recursive type, such as 2 for `model Tree { children: Tree[]; }` (`insufficient-depth-limit`), and when a contract with a recursive type declares none (`missing-depth-limit`).
+
 An outcome whose whole payload is `ContractGenerator.StreamedFile` is a binary file streamed as the response body instead of being held in memory:
 
 ```typespec
@@ -433,7 +446,7 @@ Direct TypeScript rendering also rejects ineligible patterns with `typescript-pa
 Generated TypeScript uses synchronous RE2JS matching against the original string, compiling each distinct pattern source once per generated module and calling `.test`, not the full-match `.matches` API.
 Generator-owned default and literal/enum domain checks use the same safe executor; none of these paths executes authored patterns through native `RegExp` or falls back to it.
 For a fixed admitted pattern, this removes catastrophic backtracking, but does **not** bound total work across arbitrarily large input, many fields, or many patterns.
-Request size limits other than the request body limit of `@@httpBodyLimit`, scheduling, and resource budgets remain host responsibilities.
+Request size limits other than the request body limit of `@@httpBodyLimit` and the JSON depth limit, scheduling, and resource budgets remain host responsibilities.
 This guarantee starts at the generator-owned profile/execution boundary.
 Before the emitter's preflight, TypeSpec 1.19.0's `@pattern` decorator constructs native `RegExp(pattern)` to check syntax and stores the original source; that decorator does not perform matching.
 Replacing generator-owned matching therefore does not remove frontend native regex parsing or establish an end-to-end resource bound for arbitrary hostile compiler input.

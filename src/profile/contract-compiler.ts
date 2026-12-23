@@ -14,6 +14,7 @@ import { completeConstants } from "./constant-models.js";
 import { normalizeFieldDefaults, validatePendingDefaults } from "./default-pipeline.js";
 import { validateDomains } from "./domains.js";
 import { sortIssuesByLocation, sortIssuesCanonically } from "./issue-ordering.js";
+import { compileDepthLimit } from "./json-depth.js";
 import { visitNamespace } from "./namespace-walk.js";
 import { operationOf } from "./operations.js";
 import { checkOperationIdentities } from "./operation-identity.js";
@@ -64,10 +65,11 @@ export function compileNamespace(
   normalizeFieldDefaults(state);
   validatePendingDefaults(state);
   const constants = completeConstants(state);
+  const maxJsonDepth = compileDepthLimit(state, state.namespace);
   validateDomains(state.types, operations, (origin) => state.targetAt(origin), state.issue);
   checkOperationIdentities(state, operations);
   sortIssuesCanonically(state.issues);
-  if (state.issues.length) return Err(state.issues);
+  if (state.issues.length || maxJsonDepth === undefined) return Err(state.issues);
   return Ok({
     namespace: state.namespaceName,
     name: pascalCase(state.namespaceName.split(".").at(-1) ?? state.namespaceName),
@@ -77,6 +79,7 @@ export function compileNamespace(
       ? {}
       : { generics: state.generics.sort((left, right) => compareText(left.id, right.id)) }),
     ...(constants.length === 0 ? {} : { constants }),
+    maxJsonDepth,
   });
 }
 

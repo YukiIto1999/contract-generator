@@ -115,6 +115,13 @@ internal static class OperationDriver
             case "downloaded":
                 Console.Out.Write("{\"tag\":\"downloaded\",\"body\":\"AP8=\"}\n");
                 break;
+            // Sample declares no depth limit, so its payloads nest at most 64 deep and the envelope one deeper
+            case "deep-at-limit":
+                Console.Out.Write($"{{\"tag\":\"queued\",\"body\":{{\"value\":\"wire\",\"extra\":{new string('[', 63)}{new string(']', 63)}}}}}\n");
+                break;
+            case "deep-past-limit":
+                Console.Out.Write($"{{\"tag\":\"queued\",\"body\":{{\"value\":\"wire\",\"extra\":{new string('[', 64)}{new string(']', 64)}}}}}\n");
+                break;
             default:
                 throw new InvalidOperationException("Unknown fixture peer behavior");
         }
@@ -378,6 +385,7 @@ internal static class OperationDriver
         {
             writer.WriteString("exit", "defected");
             writer.WriteString("defect", defect.Exception.GetType().Name);
+            writer.WriteString("message", defect.Exception.Message);
         }
         else
         {

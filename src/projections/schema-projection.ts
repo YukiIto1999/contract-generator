@@ -139,7 +139,7 @@ export function schemaDocument(
     $comment: "Reference projection only; not a complete validation schema or a regeneration input",
     "x-contract-generator-purpose": "reference-only",
     "x-contract-binding": binding,
-    "x-contract-limitations": projectionLimitations,
+    "x-contract-limitations": projectionLimitations(model),
     $defs: Object.fromEntries(
       model.types.map((node) => [node.id, nodeSchema(node, binding, types)]),
     ),

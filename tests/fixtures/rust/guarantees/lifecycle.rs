@@ -162,17 +162,45 @@ fn completed_deep_siblings_are_cleaned_on_every_failure_path() {
     assert_eq!(decode_tree(r#"{"label":"alive","children":[]}"#, Binding::Ipc).expect("later input remains independent").value.label(), "alive");
 }
 
+/// Nesting of the declared `@@jsonDepthLimit(Guarantees, 100000)`
+const DEPTH_LIMIT: usize = 100_000;
+
+fn rejected_for_depth(input: &str, binding: Binding) -> bool {
+    decode_tree(input, binding).expect_err("deeper than the declared limit").violations.iter().any(|v| v.path.is_empty() && v.rule == "maxDepth")
+}
+
 #[test]
-fn parser_has_neither_128_nor_65536_container_limit() {
-    for depth in [129, 65_537] {
+fn declared_depth_limit_replaces_the_128_and_65536_container_limits() {
+    // array_json(depth) nests 2 * depth + 2 containers, the leaf's empty array included;
+    // placing it under an unknown member of a root object adds one
+    let nesting = |depth: usize| 2 * depth + 2;
+    let deepest = DEPTH_LIMIT / 2 - 1;
+    assert_eq!(nesting(deepest), DEPTH_LIMIT);
+    for depth in [64, 32_768, deepest - 1, deepest] {
+        assert!(nesting(depth) > 128);
         let input = array_json(depth);
-        let accepted = decode_tree(&input, Binding::Ipc).expect("depth is not a contract limit").value;
+        let accepted = decode_tree(&input, Binding::Ipc).expect("nesting within the declared limit").value;
         assert_eq!(tree_leaf(&accepted, true), ("leaf", depth));
         let ignored = format!(r#"{{"label":"root","children":[],"unknown":{input}}}"#);
-        let accepted = decode_tree(&ignored, Binding::Http).expect("ignored depth is not a parser limit");
-        assert!(accepted.diagnostics.iter().any(|d| d.path.is_empty() && d.key == "unknown"));
-        drop(accepted);
+        if nesting(depth) < DEPTH_LIMIT {
+            let accepted = decode_tree(&ignored, Binding::Http).expect("unknown nesting within the declared limit");
+            assert!(accepted.diagnostics.iter().any(|d| d.path.is_empty() && d.key == "unknown"));
+        } else {
+            assert!(rejected_for_depth(&ignored, Binding::Http), "unknown members count toward the limit");
+        }
     }
+    assert!(rejected_for_depth(&array_json(deepest + 1), Binding::Ipc));
+}
+
+#[test]
+fn ipc_result_payload_at_the_declared_limit_is_accepted_and_one_level_deeper_panics_with_root_max_depth() {
+    // The payload nests exactly the declared limit; the envelope adds one level and the unknown member another
+    let payload = array_json(DEPTH_LIMIT / 2 - 1);
+    assert!(decode_grow_ipc_result(&format!(r#"{{"tag":"grown","body":{payload}}}"#)).is_ok());
+    let past = format!(r#"{{"tag":"grown","body":{{"label":"root","children":[],"unknown":{payload}}}}}"#);
+    let panic = std::panic::catch_unwind(|| decode_grow_ipc_result(&past)).expect_err("payload one level past the declared limit");
+    let message = panic.downcast_ref::<String>().expect("formatted panic message");
+    assert!(message.contains(r#"Violation { path: "", rule: "maxDepth" }"#), "{message}");
 }
 
 #[test]

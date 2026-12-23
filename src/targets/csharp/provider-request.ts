@@ -84,7 +84,7 @@ function bodyChecks(c: CSharpContext, operation: Operation, shape: RequestShape)
     return lines(
       readBody(operation),
       `if (HttpWire.Essence(request.Content?.Headers.ContentType?.ToString()) != "multipart/form-data") ${rejection('""', "type")}`,
-      `if (HttpWire.FormDocument(rawBytes, request.Content?.Headers.ContentType?.ToString(), ${formParts(c, operation)}, ${formLimits(c, operation)}, out var text, out var formRule) is string formPath) return global::TypeModeling.Domain.Result.Failed(HttpWire.Reject(formPath, formRule));`,
+      `if (HttpWire.FormDocument(rawBytes, request.Content?.Headers.ContentType?.ToString(), ${formParts(c, operation)}, ${formLimits(c, operation)}, ${c.model.maxJsonDepth}, out var text, out var formRule) is string formPath) return global::TypeModeling.Domain.Result.Failed(HttpWire.Reject(formPath, formRule));`,
     );
   return lines(
     readBody(operation),

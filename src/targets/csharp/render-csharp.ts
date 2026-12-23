@@ -117,6 +117,23 @@ function renderHttpRequestLimits(c: CSharpContext): string {
   );
 }
 
+/** JSON nesting limit that every parse of untrusted text applies
+ * @param c - Target context
+ * @returns Wire part declaring the contract's limit
+ */
+function renderJsonDepthLimit(c: CSharpContext): string {
+  return lines(
+    "internal static partial class Wire {",
+    doc("Deepest JSON nesting of arrays and objects that parsing accepts"),
+    `internal const int JsonDepthLimit = ${c.model.maxJsonDepth};`,
+    doc(
+      "Deepest accepted nesting of a document whose root holds separately bounded values one level down: an IPC result envelope or the object of a multipart form's parts",
+    ),
+    `internal const int NestedDepthLimit = ${Math.min(c.model.maxJsonDepth + 1, 2147483647)};`,
+    "}",
+  );
+}
+
 /** Runtime unit: fixed support, pattern matchers, provider defaults and the communication failure
  *
  * The runtime has a namespace of its own, so a contract declaration may take any of its names.
@@ -131,6 +148,7 @@ function runtimeSource(c: CSharpContext, namespace: string): string {
     `namespace ${namespace}.${runtimeNamespace};`,
     ...runtimeUsings.map((imported) => `using global::${imported};`),
     runtime,
+    renderJsonDepthLimit(c),
     renderPatterns(c),
     renderProviderDefaults(c, acceptanceNodes(c)),
     communicationFailure,

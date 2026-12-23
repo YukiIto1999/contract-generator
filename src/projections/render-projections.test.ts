@@ -98,6 +98,18 @@ test("every projection is labelled reference-only and states what it omits", () 
   expect(fileText(files, "docs/reference.md")).toContain("Reference projection only");
 });
 
+test("every projection states the contract's JSON depth limit as a limitation (G28)", () => {
+  const files = renderProjections({ ...projectionSample(), maxJsonDepth: 7 });
+  const stated = "JSON nesting of arrays and objects limited to 7 levels";
+  for (const path of jsonPaths) {
+    const limitations = member(document(files, path), "x-contract-limitations");
+    expect(
+      Array.isArray(limitations) && limitations.some((entry) => String(entry).startsWith(stated)),
+    ).toBe(true);
+  }
+  expect(fileText(files, "docs/reference.md")).toContain("- " + stated);
+});
+
 test("exact numeric bounds beyond 2^53 keep every digit in numeric and string encodings", () => {
   expect(String(Number(wideMinimum))).not.toBe(wideMinimum);
   const files = renderProjections(projectionSample());

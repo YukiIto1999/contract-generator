@@ -94,7 +94,7 @@ test("a recursive default expansion is rejected", async () => {
 
 test("a finite recursive default is accepted", async () => {
   const model = await modelFrom(
-    "namespace Public; model Tree { @providerDefault(null) child?: Tree | null; } model Root { @providerDefault(#{}) tree?: Tree; }",
+    "namespace Public; model Tree { @providerDefault(null) child?: Tree | null; } model Root { @providerDefault(#{}) tree?: Tree; } @@jsonDepthLimit(Public, 64);",
   );
   expect(objectFrom(model, "Root").fields[0]?.default).toEqual({ kind: "object", properties: {} });
 });

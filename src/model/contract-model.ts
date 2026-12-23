@@ -261,6 +261,8 @@ export interface ContractModel {
   readonly generics?: readonly GenericShape[];
   /** Values of `@constant` models, sorted by stable identity, absent when none is declared */
   readonly constants?: readonly ContractConstant[];
+  /** Deepest accepted JSON nesting of arrays and objects: the declared limit, or the deepest nesting of the non-recursive types */
+  readonly maxJsonDepth: number;
 }
 
 /** User-owned language integration without runtime policy defaults */
