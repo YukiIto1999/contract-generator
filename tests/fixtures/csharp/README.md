@@ -68,7 +68,7 @@ Each restore inside a test directory runs with `NuGetAudit=false`, then fails th
 Only these isolated duplicate restores opt out; the library and repository builds keep the default audit.
 A conditional or added package reference, a changed version or a different archive is therefore rejected rather than restored unaudited.
 The receipt is a point-in-time record of the advisories known at its audit time, not a claim that the packages are currently free of vulnerabilities; it does not expire, and rerunning the audit refreshes it.
-`npm run verify:push` prepares and audits in its acceptance worktree of the committed candidate whenever the preparation inputs differ from the previous acceptance there, and a release's `npm run verify:summary` audits online again before its acceptance.
+`npm run verify:push` prepares and audits in its acceptance clone of the committed candidate whenever the preparation inputs differ from the previous acceptance there, and a release's `npm run verify:summary` audits online again before its acceptance.
 The `test-csharp` task of `verify:push` lists the receipt as a cache input, so a new audit or a missing receipt invalidates earlier C# results.
 
 ## Build inputs and manual commands
