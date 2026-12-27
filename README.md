@@ -490,7 +490,7 @@ That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a clai
 From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop`. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
 Acceptance judges the commit to send, HEAD, and never the working tree's uncommitted changes: the entry checks HEAD out into a dedicated clone under `.devenv/state/accept/` and runs there, so editing may continue during the run.
 For a release, `npm run verify:summary` runs the same task graph on the release commit and then writes the tag summary, so it is that commit's acceptance; do not run `verify:push` on it first.
-`verify:push` checks build, types, format and lint, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
+`verify:push` checks build, types, format and lint, known vulnerabilities in the lock files, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
 While working, run the checks that the change touches; `npm run verify` runs every acceptance task except the per-language acceptance.
 The checks are tasks of an Nx task graph. The acceptance clone keeps its own content cache, so an acceptance reruns only what changed since the previous one there; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
 Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; the acceptance clone prepares and audits again when the preparation inputs change, and `npm run verify:summary` refreshes this point-in-time audit before release verification.
@@ -498,6 +498,11 @@ Native C# preparation audits the dependency package graph online and records its
 `npm test` rebuilds and runs every test collection through its size runner without reusing cached results; use it when a cache key is suspected to miss an input, not as acceptance.
 There is no separate `verify:full` alias for the same suite.
 [CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, the task graph and the inputs of its cache, and resource limits.
+
+## Contributing and security
+
+Development conventions are in [CONTRIBUTING.md](./CONTRIBUTING.md) (Japanese), and released changes in [CHANGELOG.md](./CHANGELOG.md).
+Report vulnerabilities as described in [SECURITY.md](./SECURITY.md), not in public issues.
 
 ## Architecture standard
 

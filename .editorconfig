@@ -1,12 +1,19 @@
 root = true
 
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.rs]
+indent_size = 4
+
 [*.cs]
+indent_size = 4
 dotnet_diagnostic.S104.severity = error
 dotnet_diagnostic.S138.severity = error
 dotnet_diagnostic.S134.severity = error
 dotnet_diagnostic.S3776.severity = error
-
-# 構築不能が機能の bottom 型。private ctor の不使用と非公開はこの型の目的。
-[src/TypeModeling/domain/Never.cs]
-dotnet_diagnostic.S3453.severity = none
-dotnet_diagnostic.S1144.severity = none

@@ -541,7 +541,7 @@ desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、
 受入が判定するのは送る候補の HEAD の commit であり、作業木の未 commit の変更は含めない。
 入口は HEAD を `.devenv/state/accept/` の下の受入専用の clone へ取り出してそこで走るため、受入の間も作業木で作業を続けられる。
 リリースでは、`npm run verify:summary` がリリースする commit に同じ task graph を実行してから tag の要約を作り、その commit の受入を兼ねるため、先に `verify:push` を実行しない。
-`verify:push` は、build・型・format・lint・module 境界・Small の test、local compiler・公開処理の受入と、生成した TypeScript・C#・最小版の Rust・実 WebView の受入を確認する。
+`verify:push` は、build・型・format・lint・lock file の既知の脆弱性・module 境界・Small の test、local compiler・公開処理の受入と、生成した TypeScript・C#・最小版の Rust・実 WebView の受入を確認する。
 作業中は変更が触れた検査を実行し、`npm run verify` は言語ごとの受入を除いた受入の task を実行する。
 検査は Nx の task graph の task であり、受入専用の clone は自身の内容 cache を持つため、受入は前回の受入から変わった task だけを実行する。
 C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回実行し、build の増分処理は native の build tool に委ねる。
@@ -556,6 +556,11 @@ yank、deprecate、unpublish、unlist された版、registry に無い版で失
 この入口は受入ではなく、cache の鍵が入力を漏らしている疑いがあるときに使う。
 同じ一式を重複して実行する `verify:full` の別名は置かない。
 準備・test の size と sandbox 化した runner・task graph と cache の入力・資源上限は、[CONTRIBUTING](./CONTRIBUTING.md#検証) に記載する。
+
+## 貢献と脆弱性の報告
+
+開発の規則は [CONTRIBUTING.md](./CONTRIBUTING.md)、リリースごとの変更は [CHANGELOG.md](./CHANGELOG.md)（英語）にある。
+脆弱性は公開の issue に書かず、[SECURITY.md](./SECURITY.md#セキュリティポリシー) の方法で報告する。
 
 ## アーキテクチャの標準
 
