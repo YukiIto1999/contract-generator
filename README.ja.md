@@ -564,7 +564,7 @@ yank、deprecate、unpublish、unlist された版、registry に無い版で失
 
 ## アーキテクチャの標準
 
-architecture-standard は `/home/nixos/environment/architecture-standard` にある。
+アーキテクチャの標準は [architecture-standard](https://github.com/YukiIto1999/architecture-standard) にある。
 適合は、つねに標準の現在の本文に照らして判定する。
 現行の契約と読み手向けの文書は、この README から辿る。
 

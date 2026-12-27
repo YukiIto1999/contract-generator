@@ -33,6 +33,8 @@ NuGet の閉包は最後の監査の記録から読むため、記録が無け�
 npm と Cargo の lock file の既知の脆弱性は、OSV と照合する `scan-dependencies` で判定する。
 `verify:push` は lock file が変わったときにこの照合を実行し、`verify:summary` は変わっていなくても `npm run scan:dependencies` で照合し直す。
 リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
+公開リポジトリの定時の workflow は、60 日間リポジトリに活動が無いと GitHub が止める。
+止まったかどうかは `gh workflow list --all` で確かめ、`gh workflow enable osv-scheduled.yml` で再開する。
 
 ## ブランチ
 
