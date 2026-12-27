@@ -33,7 +33,8 @@
     "verify:summary:run": "node scripts/verification/candidate.ts timeout --signal=TERM --kill-after=30s $(node scripts/verification/ceiling.ts verify-push)s nx run contract-generator:verify-summary",
     "prepare:native": "nx run contract-generator:prepare-native",
     "audit:native": "nx run contract-generator:audit-native",
-    "audit:registry": "node scripts/audit-registry-pins.ts"
+    "audit:registry": "node scripts/audit-registry-pins.ts",
+    "scan:dependencies": "nx run contract-generator:scan-dependencies --skip-nx-cache"
   },
   "dependencies": {
     "@eslint-community/regexpp": "4.12.3",

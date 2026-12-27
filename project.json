@@ -152,6 +152,18 @@
       "cache": false,
       "options": { "command": "node scripts/audit-native-packages.ts" }
     },
+    "scan-dependencies": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/package-lock.json",
+        "{workspaceRoot}/**/Cargo.lock",
+        "{workspaceRoot}/scripts/scan-dependencies.sh",
+        { "runtime": "osv-scanner --version" }
+      ],
+      "outputs": [],
+      "options": { "command": "bash scripts/scan-dependencies.sh" }
+    },
     "verify": {
       "executor": "nx:noop",
       "dependsOn": [
@@ -166,7 +178,14 @@
     },
     "verify-push": {
       "executor": "nx:noop",
-      "dependsOn": ["verify", "test-typescript", "test-csharp", "test-rust-minimum", "test-tauri"]
+      "dependsOn": [
+        "verify",
+        "scan-dependencies",
+        "test-typescript",
+        "test-csharp",
+        "test-rust-minimum",
+        "test-tauri"
+      ]
     },
     "verify-summary": {
       "executor": "nx:run-commands",
