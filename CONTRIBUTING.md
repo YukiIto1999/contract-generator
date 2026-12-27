@@ -6,6 +6,7 @@
 
 devenv が Node、.NET SDK、Rust と clippy、C の toolchain と、Medium の sandbox に使う `bwrap` を管理する。
 作業前に、リポジトリの root で `devenv shell` を実行し、`npm ci` で依存を導入する。
+direnv を使うなら、初回に `direnv allow` を実行すると、root へ移るだけで同じ環境になる。
 
 生成した C# を build する検証は、TypeModeling と EffectSystem の source を使う。
 `npm run prepare:native` は、`devenv.lock` に固定した二つの source を `work/native-dependencies/` へ書き込み可能な写しとして用意し、NuGet の依存を restore して脆弱性を監査する。
@@ -28,6 +29,10 @@ NuGet の閉包は最後の監査の記録から読むため、記録が無け�
 受入はこの照合を含めない。受入は送る commit の内容を判定し、registry の状態はその内容ではなく、照合を受入に入れると接続できない間は送れなくなるためである。
 代わりに、開発機の dotfiles の定時の user timer が main checkout でこの照合を毎日実行し、失敗は `dotfiles-doctor` の FAIL として残る。
 リリースでは `verify:summary` が受入の前にこの照合を実行する。
+
+npm と Cargo の lock file の既知の脆弱性は、OSV と照合する `scan-dependencies` で判定する。
+`verify:push` は lock file が変わったときにこの照合を実行し、`verify:summary` は変わっていなくても `npm run scan:dependencies` で照合し直す。
+リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
 
 ## ブランチ
 
@@ -88,12 +93,12 @@ devenv の外からは、`devenv shell -- npm run verify:push` のように同�
 package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` に包んだ `nx run` を呼ぶだけの入口であり、検査の定義を持たない。
 受入の `verify:push` と `verify:summary` は、同じ形の入口の `verify:push:run` と `verify:summary:run` を、送る候補を取り出した受入専用の clone で呼ぶ。
 
-| 目的             | 入口                                                                             | 確認する保証                                                                                                                                                                                                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 受入             | `npm run verify:push`                                                            | build、型検査、format・lint、公開 export と生成器の依存境界、Small の test、実 compiler を使う profile・生成・公開・復旧・所有権と fixture 準備の test、宣言した Rust 最小版での生成 Rust の実 compile と実行、生成 TypeScript・C# の実 compile と実行、HTTP・別 process の IPC、実 WebView の受入 |
-| 作業中の確認     | `npm run verify`                                                                 | 受入のうち、言語ごとの受入（TypeScript・C#・Rust・WebView）を除いた task                                                                                                                                                                                                                           |
-| 作業中の確認     | `vp test run`、`node scripts/verification/run-suite.ts <collection> <module>...` | 選んだ module の test                                                                                                                                                                                                                                                                              |
-| cache の鍵の照合 | `npm test`                                                                       | build と全 collection を size 別 runner で一度ずつ実行する検査であり、内容 cache の結果を使わない                                                                                                                                                                                                  |
+| 目的             | 入口                                                                             | 確認する保証                                                                                                                                                                                                                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 受入             | `npm run verify:push`                                                            | build、型検査、format・lint、lock file の既知の脆弱性の照合、公開 export と生成器の依存境界、Small の test、実 compiler を使う profile・生成・公開・復旧・所有権と fixture 準備の test、宣言した Rust 最小版での生成 Rust の実 compile と実行、生成 TypeScript・C# の実 compile と実行、HTTP・別 process の IPC、実 WebView の受入 |
+| 作業中の確認     | `npm run verify`                                                                 | 受入のうち、言語ごとの受入（TypeScript・C#・Rust・WebView）を除いた task                                                                                                                                                                                                                                                           |
+| 作業中の確認     | `vp test run`、`node scripts/verification/run-suite.ts <collection> <module>...` | 選んだ module の test                                                                                                                                                                                                                                                                                                              |
+| cache の鍵の照合 | `npm test`                                                                       | build と全 collection を size 別 runner で一度ずつ実行する検査であり、内容 cache の結果を使わない                                                                                                                                                                                                                                  |
 
 受入は、`develop` へ統合する内容に対して一度、`npm run verify:push` で行い、この入口の成功が受入を決める。
 受入が判定するのは送る候補、つまり HEAD の commit であり、作業木の未 commit の変更は受入に含めない。
@@ -183,7 +188,7 @@ devenv は `RUST_CONTRACT_TARGET_DIR` を Git の追跡対象外の `work/rust-t
 task の依存と結果の再利用は、Nx の task graph と内容 cache が担う。
 検証入口に、証跡の保存・鍵の算出・照合と、変更から影響範囲を導く planner を置かない。
 cache は Git の追跡対象外の `.nx/` にあり、`npx nx reset` で捨てても source は失われず、次の走行が必要な task を実行する。
-build と各 collection は target であり、`verify` は作業中の確認の target を、`verify-push` は `verify` と言語ごとの受入の target を、`test-all` は build と全 collection を束ねる target である。
+build と各 collection は target であり、`verify` は作業中の確認の target を、`verify-push` は `verify` と lock file の照合と言語ごとの受入の target を、`test-all` は build と全 collection を束ねる target である。
 `verify-push` は `test-rust-minimum` を、`test-all` は `test-rust` を使い、両者は別の test report を持つ。
 
 各 target の入力は、`nx.json` の `namedInputs` と `project.json` の `inputs` に宣言する。
@@ -240,7 +245,7 @@ root の型検査と lint は、WebView の受入を起動する Node 側の `te
 
 ## 文書
 
-公開する文書は、README(英語)、README.ja(日本語)、CHANGELOG(英語)、CONTRIBUTING、LICENSE、spec.md である。
+公開する文書は、README(英語)、README.ja(日本語)、CHANGELOG(英語)、CONTRIBUTING、SECURITY、LICENSE、spec.md である。
 README は英語版を正本とし、日本語版を同じ変更で正本に合わせる。
 生成器が保証する内容を変えるときは、同じ変更で `spec.md` の受入条件を改める。
 日本語の文書は、architecture-standard の `principles/documentation/sentence-endings.md` に従い、段落と箇条書きを句点で終わる完結した文で書き、一つの文を一行に置く。
@@ -251,8 +256,8 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 
 1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記し、`npm version X.Y.Z --no-git-tag-version` で `package.json` と `package-lock.json` の `version` を同じ版にする。
 2. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
-3. `main` を該当コミットへ進める。
-4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の clone での package の再監査、固定した版の取り下げの照合、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付ける。
+3. `main` を、`develop` へマージしたコミットへ fast-forward で進める。
+4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の clone での package の再監査、固定した版の取り下げの照合、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付け、`main`、`develop`、タグをプッシュする。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
 `npm run verify:summary` は、Nx の `verify-summary` target を実行する。
@@ -266,3 +271,16 @@ task が失敗している場合と、checkout に未 commit の変更がある�
 
 registry へは配布せず、利用側は checkout したリポジトリのリリースタグを参照する。
 利用側は `git tag -n99 vX.Y.Z` でその版の要約を読み、取り込んだ commit が tag の指す commit と一致することを確かめる。
+
+### 公開した版
+
+公開したタグは消さず、別のコミットへ付け直さない。
+利用側はタグの名前で中身を固定しているので、直すときは新しい版を新しいタグで出す。
+
+公開した版の取り下げは、タグをプッシュする所有者（YukiIto1999）が判断する。
+所有者でない者が中身を作った版は、修正版を待たずに直ちに取り下げる。
+重大な欠陥か脆弱性のある版は、修正版が出るまで使わせ続ける害のほうが大きいときに取り下げる。
+それ以外の欠陥は取り下げず、次の版で直して CHANGELOG に書く。
+
+取り下げるときは、タグを残したまま、README（英日）の導入の節に、取り下げた版、理由、代わりの版を書いて `main` へ出す。
+脆弱性と侵害は、GitHub のセキュリティアドバイザリでも知らせる。
