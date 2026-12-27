@@ -11,3 +11,9 @@ work/
 **/bin/
 **/obj/
 **/target/
+
+# 個人の道具の設定
+.vscode/
+.claude/
+.mcp.json
+CLAUDE.md
