@@ -68,7 +68,7 @@ nativeTest("rejects a consumer catchall that hides future closed cases with TYPM
   ).toEqual(["error TYPMOD021"]);
 });
 
-nativeTest("rejects an unconstructed consumer Effect with EFFSYS008 as an error", () => {
+nativeTest("rejects an unconstructed consumer Effect with CS8603 as an error", () => {
   const build = buildCSharpProject(contract.fixture(), "ExhaustivenessProbe.csproj", {
     Probe: "UnconstructedEffect",
   });
@@ -76,7 +76,7 @@ nativeTest("rejects an unconstructed consumer Effect with EFFSYS008 as an error"
   expect(
     generatedDiagnostics(build).map((diagnostic) => `${diagnostic.severity} ${diagnostic.code}`),
     build.output,
-  ).toEqual(["error EFFSYS008"]);
+  ).toEqual(["error CS8603"]);
 });
 
 for (const [probe, diagnostic] of [

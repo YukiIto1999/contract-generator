@@ -24,7 +24,7 @@ export function cancellationScenarios(
   binding: Binding,
   origin: string,
 ): readonly CancellationScenario[] {
-  const past = new Date(Date.now() - 60_000).toISOString();
+  const past = -60_000;
   const call = (label: string, extra: Record<string, unknown>): Record<string, unknown> =>
     submit(binding, origin, envelope(1, label), undefined, extra);
   const completed = { exit: "succeeded", case: "Completed" };
@@ -47,12 +47,12 @@ export function cancellationScenarios(
     ],
     [
       "a host deadline that expired before the call",
-      call("ok", { deadline: past }),
+      call("ok", { deadlineAfterMs: past }),
       { exit: "transport", reason: "deadline" },
     ],
     [
       "parent cancellation is reported ahead of an expired deadline",
-      call("ok", { cancel: "before", deadline: past }),
+      call("ok", { cancel: "before", deadlineAfterMs: past }),
       canceled("parent"),
     ],
     [

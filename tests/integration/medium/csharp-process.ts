@@ -120,12 +120,12 @@ export interface WorkerRun {
 
 /** Real worker process that dispatches a command through the generated provider
  * @param driver - Built OperationDriver.dll path
- * @param request - Command, parameters text and optional absolute deadline
+ * @param request - Command and parameters text
  * @returns Process outcome
  */
 export function runWorker(
   driver: string,
-  request: { readonly command: string; readonly parameters: string; readonly deadline?: string },
+  request: { readonly command: string; readonly parameters: string },
 ): WorkerRun {
   const run = spawnSync("dotnet", [driver, "--ipc-worker"], {
     input: JSON.stringify(request) + "\n",

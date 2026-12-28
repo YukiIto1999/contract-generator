@@ -276,7 +276,7 @@ internal static class DepthDriver
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         var handlers = new Handlers();
         var clock = TimeProvider.System;
-        var runtime = new EffectRuntime<IContractHandlers>(handlers, clock, new DeadlineDiagnostics());
+        var runtime = new EffectRuntime<IContractHandlers>(handlers, new DeadlineDiagnostics());
         var exit = await runtime.Run(ContractProvider.EchoHttp(request), Deadline.FromBudget(clock, TimeSpan.FromSeconds(120)), _ => new EchoFailure.Communication(new("deadline")), CancellationToken.None);
         switch (exit)
         {

@@ -64,7 +64,7 @@ internal sealed class ProcessTransport : IIpcTransport
                     writer.WriteStartObject();
                     writer.WriteString("command", command);
                     writer.WriteString("parameters", parameters);
-                    writer.WriteString("deadline", deadline.At);
+                    writer.WriteNumber("remainingTicks", deadline.RemainingForRemoteCall().Ticks);
                     writer.WriteEndObject();
                 }
                 await child.StandardInput.WriteLineAsync(

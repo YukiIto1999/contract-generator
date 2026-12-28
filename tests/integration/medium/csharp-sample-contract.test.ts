@@ -27,7 +27,7 @@ nativeTest(
   async () => {
     const { artifactsRoot } = sample.fixture();
     for (const owned of [
-      "bin/TypeModeling/debug/TypeModeling.dll",
+      "bin/TypeModeling/debug_net10.0/TypeModeling.dll",
       "bin/Contract.Types/debug/Contract.Types.dll",
       "obj/TypeModeling/project.assets.json",
       "obj/CodecDriver/project.assets.json",

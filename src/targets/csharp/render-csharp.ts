@@ -50,14 +50,6 @@ const extensionClasses = [
   "TypeModeling.Domain.ResultSequencing",
 ];
 
-/** Effect extension classes that the provider and client units call */
-const effectExtensionClasses = [
-  "EffectSystem.Domain.EffectFailureHandling",
-  "EffectSystem.Domain.EffectMapping",
-  "EffectSystem.Domain.EffectProvision",
-  "EffectSystem.Domain.EffectSequencing",
-];
-
 /** Header of one generated source file
  *
  * Generated code names every type through `global::` or the `ContractRuntime::` alias, so a contract declaration of any name hides nothing it uses.
@@ -182,11 +174,7 @@ function typesSource(c: CSharpContext, namespace: string): string {
  * @returns Source of one dependent assembly
  */
 function unitSource(namespace: string, unit: "Provider" | "Client", body: string): string {
-  return lines(
-    header(namespace, [...extensionClasses, ...effectExtensionClasses]),
-    `namespace ${namespace}.${unit};`,
-    body,
-  );
+  return lines(header(namespace, extensionClasses), `namespace ${namespace}.${unit};`, body);
 }
 
 /** Complete deterministic C# contract emission

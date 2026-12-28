@@ -4,6 +4,7 @@ import { codecShell } from "./codec-shell.js";
 import type { CSharpContext } from "./context.js";
 import { doc } from "./docs.js";
 import { lines, name, pascal, quote } from "./naming.js";
+import { payloadIdentity } from "./payload-identity.js";
 import { readIntoUse, writeIntoUse } from "./use-codec.js";
 
 /** One union variant with the use-site check of its payload */
@@ -63,6 +64,7 @@ function variantDeclaration(c: CSharpContext, node: UnionType, plan: VariantPlan
       "Closed variant",
     ),
     `internal static ${t} Complete(${payload} value) => new ${plan.record}(value);`,
+    payloadIdentity(plan.record),
     "}",
   );
 }

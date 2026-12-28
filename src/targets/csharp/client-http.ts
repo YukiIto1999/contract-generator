@@ -206,15 +206,6 @@ function exchange(c: CSharpContext, operation: Operation): string {
   );
 }
 
-/** Client result-to-effect flattening
- * @param operation - Operation
- * @returns Bind callback
- */
-export function flatten(operation: Operation): string {
-  const success = opName(operation, "Success");
-  return `.Bind(result => result.IsFailed(out var failed, out var succeeded) ? fx.Fail<${success}>(failed.Failure) : fx.Succeed(succeeded))`;
-}
-
 /** Request construction before the exchange
  * @param c - Target context
  * @param operation - Operation
@@ -246,7 +237,6 @@ function requestStatements(c: CSharpContext, operation: Operation, shape: Reques
 export function renderHttpClient(c: CSharpContext, operation: Operation): string {
   const success = opName(operation, "Success");
   const failure = opName(operation, "Failure");
-  const result = `global::TypeModeling.Domain.Result<${success}, ${failure}>`;
   return lines(
     doc("Native HTTP operation effect", ["input"], "Selected success or typed failure", {
       throws: [
@@ -258,11 +248,11 @@ export function renderHttpClient(c: CSharpContext, operation: Operation): string
     }),
     `public static global::EffectSystem.Domain.Effect<IClientRequirements, ${failure}, ${success}> ${name(pascal(operation.name) + "Http")}(${c.type(operation.input)} input) {`,
     `var fx = new global::EffectSystem.Domain.EffectContext<IClientRequirements, ${failure}>();`,
-    `return fx.Try<${result}>(async (requirements, deadline, cancellationToken) => {`,
+    `return fx.Async<${success}>(async (requirements, deadline, cancellationToken) => {`,
     requestStatements(c, operation, requestShape(c, operation)),
     "cancellationToken.ThrowIfCancellationRequested();",
     exchange(c, operation),
-    `}, exception => throw exception)${flatten(operation)};`,
+    "});",
     "}",
   );
 }

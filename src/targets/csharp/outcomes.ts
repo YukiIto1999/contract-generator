@@ -4,6 +4,7 @@ import { doc } from "./docs.js";
 import { renderHttpRequestCodec } from "./http-request-codec.js";
 import { lines, name, pascal } from "./naming.js";
 import { opName, renderOutcomeCodecs } from "./outcome-codecs.js";
+import { payloadIdentity } from "./payload-identity.js";
 
 /** Closed variant of one outcome
  * @param c - Target context
@@ -49,6 +50,8 @@ function outcomeVariant(
     "}",
     doc("Validated decoded outcome completion", parameters, "Completed outcome"),
     `internal static ${family} Complete(${argument}) => new ${variant}(${supplied});`,
+    (outcome.type === undefined ? outcome.file : c.node(outcome.type.id).kind === "object") &&
+      payloadIdentity(variant),
     "}",
   );
 }

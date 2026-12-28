@@ -182,7 +182,7 @@ nativeTest("a consumer in the tree is held to the analysis by the one shared imp
   for (const [probe, diagnostic] of [
     ["MissingChoice", "error CS8509"],
     ["FutureChoice", "error TYPMOD021"],
-    ["UnconstructedEffect", "error EFFSYS008"],
+    ["UnconstructedEffect", "error CS8603"],
   ] as const) {
     const build = buildCSharpProject(
       current(),
