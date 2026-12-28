@@ -297,7 +297,7 @@ pattern のない module は RE2JS を import しない。
 
 ### C#
 
-生成する project は、[TypeModeling `v0.5.0`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.5.0) と [EffectSystem `v0.6.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.6.0) の source を参照する。
+生成する project は、[TypeModeling `v0.7.2`](https://github.com/YukiIto1999/typemodeling-dotnet/tree/v0.7.2) と [EffectSystem `v0.8.0`](https://github.com/YukiIto1999/effectsystem-dotnet/tree/v0.8.0) の source を参照する。
 二つの checkout は `typemodeling-dotnet/` と `effectsystem-dotnet/` の名前で隣に並べる。
 project の絶対 path は、利用側の `Directory.Build.props` に、MSBuild の property `TypeModelingProjectPath` と `EffectSystemProjectPath` として一度だけ書く。
 `Directory.Build.props` は、MSBuild が各 project の directory から親へたどって最初に見つけた一つを自動で import する。
@@ -343,7 +343,10 @@ analyzer がないと、compiler は閉じた型に対して生成した switch 
 上の階層の設定も使うには、近い file の先頭で `<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />` を import する。
 
 types の単位だけを使う consumer では、`EffectSystemProjectPath` と `Contract.EffectAnalysis.props` の import を省ける。
-`csharp/Contract.EffectAnalysis.props` は、`EffectSystemProjectPath` が指す EffectSystem の checkout から `EffectSystem.Analysis.props` を import して `EffectSystem.Analyzers` を届け、`EFFSYS001` から `EFFSYS015` をエラーにする。
+`csharp/Contract.EffectAnalysis.props` は、`EffectSystemProjectPath` が指す EffectSystem の checkout から `EffectSystem.Analysis.props` を import して `EffectSystem.Analyzers` を届け、`CS8603` と、`EFFSYS001` から `EFFSYS015` のうち EffectSystem が廃止した `EFFSYS004` と `EFFSYS008` を除くものをエラーにする。
+初期化していない `Effect` は `null` なので、effect の代わりに `default` を返す利用側のコードは `CS8603` で失敗する。
+この設定が届く project では、`Effect` と関係のない、null になりうる戻り値も `CS8603` で失敗する。
+compiler が `CS8603` を報告するのは、null 許容参照型を有効にした（`<Nullable>enable</Nullable>`）コードだけであり、`default!` には報告しない。
 `Effect` を使う consumer は、上の例のとおり、`Contract.Analysis.props` の後にこの import を持つ。
 どちらの import も、analyzer の assembly を実行時の依存には含めない。
 生成した二つの file は、持ち主の props がそれまでに import されていない場合だけ import するので、`Directory.Build.props` が `TypeModeling.Analysis.props` や `EffectSystem.Analysis.props` を先に import していても、各 analyzer の取り込みは 1 回のままである。
@@ -354,8 +357,10 @@ props が届かなかった project を solution の build で失敗させるに
 生成する global analyzer configuration は `TYPMOD021` を有効にし、閉じた型に対する明示的な catchall arm を拒否する。
 利用側にも `Contract.Analysis.props` を通して設定が届くため、新しい variant には明示的な case の追加が必要になる。
 Effect を組み立てる method は deadline 引数を持たない。
-composition root が clock、期限の診断先、絶対期限 `Deadline`、期限超過時の failure factory を `EffectRuntime` に渡し、native effect は `Try` から同じ期限を受け取る。
+composition root は、requirements と期限の診断先から `EffectRuntime` を構築し、`Deadline.FromBudget(timeProvider, budget)` で作った一つの `Deadline` を、期限超過時の failure factory と一緒に `Run` へ渡す。
+native effect は `Try` と `Async` から同じ期限を受け取る。
 IPC transport は `Deadline` と末尾の cancellation token を受け取り、HTTP transport は `ContractClient.DeadlineOption` の `HttpRequestOptionsKey<Deadline>` から期限を読む。
+`Deadline` は自身の process の clock で残り時間を測るので、別の process へ送る IPC transport は `deadline.RemainingForRemoteCall()` を送り、受け取った host がその長さから `Deadline.FromBudget` で自身の期限を作る。
 `IClientRequirements.Http` で `IHttpTransport`、`ServiceOrigin` で接続先を渡す。
 native HTTP には、生成する `SocketsHttpTransport` を使える。
 handler と接続 pool を所有し、host による設定の後に redirect を無効にする。

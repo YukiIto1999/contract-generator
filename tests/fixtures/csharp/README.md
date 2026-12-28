@@ -11,10 +11,10 @@ The features driver exchanges real generated client and provider messages throug
 
 Use .NET 10 and C# 14 with source revisions that provide the APIs listed below:
 
-| Source                                                   | Required API                                                 | MSBuild property                                                            |
-| -------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `https://github.com/YukiIto1999/typemodeling-dotnet.git` | Typed result factories and opt-in `TYPMOD021`                | `TypeModelingProjectPath`, ending in `src/TypeModeling/TypeModeling.csproj` |
-| `https://github.com/YukiIto1999/effectsystem-dotnet.git` | Absolute `Deadline`, runtime clock, and deadline diagnostics | `EffectSystemProjectPath`, ending in `src/EffectSystem/EffectSystem.csproj` |
+| Source                                                   | Required API                                          | MSBuild property                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| `https://github.com/YukiIto1999/typemodeling-dotnet.git` | Typed result factories and opt-in `TYPMOD021`         | `TypeModelingProjectPath`, ending in `src/TypeModeling/TypeModeling.csproj` |
+| `https://github.com/YukiIto1999/effectsystem-dotnet.git` | `Deadline`, `EffectRuntime`, and deadline diagnostics | `EffectSystemProjectPath`, ending in `src/EffectSystem/EffectSystem.csproj` |
 
 The source repositories must be writable copies in sibling directories named `typemodeling-dotnet` and `effectsystem-dotnet`.
 The EffectSystem source project has relative project references to the sibling TypeModeling runtime and analyzer.
@@ -22,8 +22,8 @@ Neither generated code nor fixture projects contain workstation paths or unpubli
 Both MSBuild properties can be supplied explicitly or inherited from the environment; `devenv shell` exports them for the prepared checkouts under `work/native-dependencies`.
 
 TypeModeling exposes `Result.Succeeded(value)`, `Result.Failed(failure)`, and the typed `IsFailed(out failed, out value)` eliminator.
-Effect-building methods do not accept deadline metadata. Their native `Try` callbacks receive requirements, the runtime's `Deadline`, and the cancellation token.
-The composition root constructs `EffectRuntime` with explicit requirements, a clock, and a deadline-diagnostics collector, then calls `Run` with the absolute deadline and a typed deadline-failure factory.
+Effect-building methods do not accept deadline metadata. Their native `Try` and `Async` callbacks receive requirements, the runtime's `Deadline`, and the cancellation token.
+The composition root constructs `EffectRuntime` with explicit requirements and a deadline-diagnostics collector, then calls `Run` with a deadline from `Deadline.FromBudget` and a typed deadline-failure factory.
 The IPC transport accepts that same `Deadline` with the cancellation token last; HTTP transports read it through `ContractClient.DeadlineOption`.
 Parent cancellation remains cancellation, while expiration produces the host-selected typed deadline failure. The diagnostics collector records completed executions that overrun their deadline.
 
@@ -101,7 +101,7 @@ Each test directory also holds a `Directory.Build.props` above the generated out
 The default `ExhaustiveConsumer` matches every public variant without a catchall, including operation failures, provider failures and the runtime's generic `Result`.
 Its executable observes both union and enumeration variants and the ordinary rejection of unknown or null wire inputs.
 The `MissingChoice`, `MissingMixed`, `MissingSuccess`, `MissingRejection`, `MissingFailure`, `MissingProviderFailure`, `GuardedChoice` and `OpenExpression` probes are expected to fail with an exhaustiveness error.
-`UnconstructedEffect` is expected to fail with `EFFSYS008` when a consumer returns `default` instead of constructing an effect.
+`UnconstructedEffect` is expected to fail with `CS8603` when a consumer returns `default` instead of constructing an effect.
 `CompetingDeadlineTimer` must fail with `EFFSYS014` for creating another timer from an incoming deadline.
 `ReconstructedDeadline` must fail with `EFFSYS015` for forwarding a reconstructed deadline instead of the received value.
 These are native consumer compilation tests, not generated-source or project-wiring assertions.
@@ -149,7 +149,7 @@ For `submit`, the payload is `{"input":<Envelope>,"limit":<optional 1..3>}`.
 
 The handwritten fixture handler selects `Created` for `input.count=1`, `Queued` for `2`, and `Completed` for `3`.
 For the first two results its receipt is `limit:N`, exposing provider default application to `3` without client-side repair.
-The label `rej` selects the declared rejection; `zzz` introduces a cancellable 200 ms handler wait that completes; `hld` holds the handler for a cancellable 5 s, far beyond the 50 ms cancellation and deadline of the running-call scenarios, so a loaded machine cannot let it complete first; `dl` returns the absolute instant received by the native effect as `deadline:<ISO instant>`; `pid` returns the handler's process id.
+The label `rej` selects the declared rejection; `zzz` introduces a cancellable 200 ms handler wait that completes; `hld` holds the handler for a cancellable 5 s, far beyond the 50 ms cancellation and deadline of the running-call scenarios, so a loaded machine cannot let it complete first; `dl` returns the budget of the deadline received by the native effect as `budget:<TimeSpan>`, which over IPC is what remained at the call; `pid` returns the handler's process id.
 The adapter calls generated factories for receipts and rejections rather than recreating validation.
 
 IPC requests start the same executable with `--ipc-worker` in a separate process, pass the generated command and parameters, and return the provider's resolved tagged envelope.
@@ -160,10 +160,10 @@ A provider failure that is not a declared outcome is reported by the worker on s
 The kinds are `eof`, `garbage`, `truncated`, `unknown-tag`, `void-with-body`, `missing-body`, `wrong-body`, `queued`, `completed`, `rejected`, `downloaded`, and `deep-at-limit` and `deep-past-limit`, whose queued payloads nest exactly to and one level past the contract's effective depth limit of 64.
 This is generic injected IPC, not a native Tauri application or UI test.
 
-Optional scenario inputs are `cancel:"before"`, `cancel:"after"`, `cancelAfterMs`, an absolute ISO `deadline`, and `deadlineAfterMs` (relative to the moment the scenario starts).
-The fixture composition root supplies the runtime clock, deadline, failure factory, and diagnostics collector; the runtime owns deadline enforcement.
+Optional scenario inputs are `cancel:"before"`, `cancel:"after"`, `cancelAfterMs`, and `deadlineAfterMs` (relative to the moment the scenario starts; a negative value is a deadline that has already passed).
+The fixture composition root supplies the deadline, failure factory, and diagnostics collector; the runtime owns deadline enforcement.
 `cancel:"after"` cancels only after the generated runtime has returned, so its completed result must remain unchanged.
-Requests with `observeDeadline:true` add deadline instrumentation, including `httpDeadline` when the generated HTTP client forwards the deadline in request options; ordinary business observations do not include those fields.
+Requests with `observeDeadline:true` add deadline instrumentation, `remainingTicks` after the call, `deadlineOverruns`, and for HTTP `httpDeadlineForwarded`, whether the request options carried the same deadline instance; ordinary business observations do not include those fields.
 The driver can target a real HTTP fault server for undeclared statuses, wrong media types, declared gateway matches and mismatches, and truncated response bodies; `csharp-peers.ts` provides `startRawPeer` and `httpResponse` for hand-written HTTP/1.1 bytes, and `parseRawRequest` for the request the generated client sent.
 The output `exit` is `succeeded`, `declared`, `input`, `transport`, `defected`, or `canceled` with the generated case or host-owned reason where applicable.
 
@@ -225,7 +225,7 @@ Two further scalars observe that a value which broke its length skips its patter
 
 `csharp-shared-props.test.ts` builds the layout that the README prescribes: a `Directory.Build.props` at the root of a tree holds the dependency paths and the only import of each analysis file, with the generated output and a consumer below it.
 The builds inherit neither `TypeModelingProjectPath`, `EffectSystemProjectPath` nor `GeneratedContractRoot`, so only that file can supply them to the generated projects and the consumer.
-Each generated unit must build without a warning, the consumer must be held to `CS8509`, `TYPMOD021` and `EFFSYS008`, and MSBuild's evaluation of every project must name each analyzer project once, through the analysis props that the TypeModeling and EffectSystem checkouts own.
+Each generated unit must build without a warning, the consumer must be held to `CS8509`, `TYPMOD021` and `CS8603`, and MSBuild's evaluation of every project must name each analyzer project once, through the analysis props that the TypeModeling and EffectSystem checkouts own.
 A second consumer imports `EffectSystem.Analysis.props` before the generated files; its evaluation must still name each analyzer project once, with no repeated-import warning (MSB4011).
 `csharp-outside-tree.test.ts` places generated output where no `Directory.Build.props` is above it: the units must attach no analyzer of their own, and must still build when the environment names the dependency paths, with only the `CS8509` warnings that the TypeModeling analyzer suppresses in an analyzed tree.
 The other tests place the generated output beside the fixture directory, outside the tree of its `Directory.Build.props`, under a `Directory.Build.props` that the test directory holds above the output.

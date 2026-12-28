@@ -25,7 +25,7 @@ const shared: Readonly<Record<string, string>> = {
   json: "Complete JSON text",
   value: "Candidate value",
   decoded: "Whether decoding already validated the value against its own type",
-  deadline: "Host-owned absolute deadline, forwarded without a timer of its own",
+  deadline: "Host-owned deadline, forwarded without a timer of its own",
   input: "Operation input",
   request: "Native HTTP request",
   parameters: "JSON object holding the operation parameters",

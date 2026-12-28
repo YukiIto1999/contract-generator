@@ -6,10 +6,9 @@ namespace Consumer.Infrastructure;
 public static class CompetingDeadlineTimer
 {
     /// <summary>Invalid second cancellation source derived from an incoming deadline</summary>
-    /// <param name="deadline">Absolute deadline owned by the caller</param>
-    /// <param name="clock">Clock for measuring the remaining duration</param>
-    public static void Schedule(Deadline deadline, TimeProvider clock)
+    /// <param name="deadline">Deadline owned by the caller</param>
+    public static void Schedule(Deadline deadline)
     {
-        using var source = new CancellationTokenSource(deadline.Remaining(clock));
+        using var source = new CancellationTokenSource(deadline.RemainingForRemoteCall());
     }
 }

@@ -42,7 +42,6 @@ internal static class OperationDriver
         var diagnostics = new OperationDeadlineDiagnostics();
         var runtime = new EffectRuntime<IContractHandlers>(
             new FixtureHandlers(),
-            clock,
             diagnostics
         );
         while ((line = await Console.In.ReadLineAsync()) is not null)
@@ -51,9 +50,12 @@ internal static class OperationDriver
                 return PeerFault(peerFault);
             using var request = JsonDocument.Parse(line);
             var root = request.RootElement;
-            var deadline = root.TryGetProperty("deadline", out var at)
-                ? new Deadline(at.GetDateTimeOffset())
-                : Deadline.FromBudget(clock, TimeSpan.FromSeconds(30));
+            var deadline = Deadline.FromBudget(
+                clock,
+                root.TryGetProperty("remainingTicks", out var remaining)
+                    ? TimeSpan.FromTicks(remaining.GetInt64())
+                    : TimeSpan.FromSeconds(30)
+            );
             var exit = await runtime.Run(
                 ContractProvider.DispatchIpc(
                     root.GetProperty("command").GetString()!,
@@ -142,7 +144,6 @@ internal static class OperationDriver
         var diagnostics = new OperationDeadlineDiagnostics();
         var runtime = new EffectRuntime<IContractHandlers>(
             new FixtureHandlers(),
-            clock,
             diagnostics
         );
         while (listener.IsListening)
@@ -221,14 +222,12 @@ internal static class OperationDriver
         );
         var clock = TimeProvider.System;
         var diagnostics = new OperationDeadlineDiagnostics();
-        var deadline = request.TryGetProperty("deadline", out var d)
-            ? new Deadline(d.GetDateTimeOffset())
-            : Deadline.FromBudget(
-                clock,
-                request.TryGetProperty("deadlineAfterMs", out var after)
-                    ? TimeSpan.FromMilliseconds(after.GetInt32())
-                    : TimeSpan.FromSeconds(30)
-            );
+        var deadline = Deadline.FromBudget(
+            clock,
+            request.TryGetProperty("deadlineAfterMs", out var after)
+                ? TimeSpan.FromMilliseconds(after.GetInt32())
+                : TimeSpan.FromSeconds(30)
+        );
         using var parent = new CancellationTokenSource();
         string cancellation = request.TryGetProperty("cancel", out var cancel)
             ? cancel.GetString()!
@@ -242,13 +241,11 @@ internal static class OperationDriver
             : null;
         var consumer = new EffectRuntime<IClientRequirements>(
             new FixtureClientRequirements(recorder, origin, peer),
-            clock,
             diagnostics
         );
         recorder.Reset();
         var provider = new EffectRuntime<IContractHandlers>(
             new FixtureHandlers(),
-            clock,
             diagnostics
         );
         using var stream = new MemoryStream();
@@ -317,15 +314,12 @@ internal static class OperationDriver
                 throw new InvalidOperationException("Unknown fixture operation");
             if (request.TryGetProperty("observeDeadline", out var observe) && observe.GetBoolean())
             {
-                if (binding == "http" && recorder.Seen)
-                    writer.WriteString(
-                        "httpDeadline",
-                        recorder.Deadline.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)
+                if (binding == "http")
+                    writer.WriteBoolean(
+                        "httpDeadlineForwarded",
+                        ReferenceEquals(recorder.Deadline, deadline)
                     );
-                writer.WriteString(
-                    "runtimeDeadline",
-                    deadline.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)
-                );
+                writer.WriteNumber("remainingTicks", deadline.RemainingForRemoteCall().Ticks);
                 writer.WriteNumber("deadlineOverruns", diagnostics.Overruns.Count);
             }
             writer.WriteEndObject();
@@ -548,13 +542,9 @@ internal sealed class DeadlineRecorder : IHttpTransport
     /// <summary>Native transport that performs the exchange</summary>
     private readonly IHttpTransport _inner;
 
-    /// <summary>Metadata observation marker</summary>
-    /// <value>The last request carried the generated deadline option</value>
-    public bool Seen { get; private set; }
-
     /// <summary>Observed host deadline</summary>
-    /// <value>Absolute deadline forwarded by the generated client</value>
-    public Deadline Deadline { get; private set; }
+    /// <value>Deadline forwarded by the generated client, or null when the last request carried none</value>
+    public Deadline? Deadline { get; private set; }
 
     /// <summary>Recorder construction over the native transport</summary>
     /// <param name="inner">Native transport that follows no redirect</param>
@@ -566,8 +556,7 @@ internal sealed class DeadlineRecorder : IHttpTransport
     /// <summary>Observation reset before one scenario</summary>
     public void Reset()
     {
-        Seen = false;
-        Deadline = default;
+        Deadline = null;
     }
 
     /// <summary>Metadata observation before real network communication</summary>
@@ -579,8 +568,9 @@ internal sealed class DeadlineRecorder : IHttpTransport
         CancellationToken cancellationToken
     )
     {
-        Seen = request.Options.TryGetValue(ContractClient.DeadlineOption, out var deadline);
-        Deadline = deadline;
+        Deadline = request.Options.TryGetValue(ContractClient.DeadlineOption, out var deadline)
+            ? deadline
+            : null;
         return _inner.Send(request, cancellationToken);
     }
 }
@@ -589,7 +579,7 @@ internal sealed class DeadlineRecorder : IHttpTransport
 internal sealed class OperationDeadlineDiagnostics : IDeadlineDiagnostics
 {
     /// <summary>Recorded deadline observations</summary>
-    /// <value>Absolute deadlines paired with their observed overruns</value>
+    /// <value>Deadlines paired with their observed overruns</value>
     public List<(Deadline Deadline, TimeSpan Overrun)> Overruns { get; } = [];
 
     /// <summary>Retention of a runtime deadline observation</summary>

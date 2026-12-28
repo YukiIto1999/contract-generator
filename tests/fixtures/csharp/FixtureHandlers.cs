@@ -21,18 +21,18 @@ internal sealed class FixtureHandlers : IContractHandlers
         }
         if (input.Input.Label == "dl")
         {
-            return fx.Try<SubmitSuccess>((_, deadline, token) =>
+            return fx.Async<SubmitSuccess>((_, deadline, token) =>
             {
-                var observed = Required(Receipt.Create(value: "deadline:" + deadline.At.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+                var observed = Required(Receipt.Create(value: "budget:" + deadline.Budget.ToString("c", System.Globalization.CultureInfo.InvariantCulture)));
                 return new ValueTask<SubmitSuccess>(Required(SubmitSuccess.Created.Create(observed)));
-            }, exception => throw exception);
+            });
         }
         if (input.Input.Label == "pid")
             return fx.Succeed(Required(SubmitSuccess.Created.Create(Required(Receipt.Create(value: "pid:" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture))))));
         if (input.Input.Label == "zzz")
-            return fx.Try(async (_, deadline, token) => { await Task.Delay(200, token); return Required(SubmitSuccess.Completed.Create()); }, exception => throw exception);
+            return fx.Async(async (_, deadline, token) => { await Task.Delay(200, token); return Required(SubmitSuccess.Completed.Create()); });
         if (input.Input.Label == "hld")
-            return fx.Try(async (_, deadline, token) => { await Task.Delay(5000, token); return Required(SubmitSuccess.Completed.Create()); }, exception => throw exception);
+            return fx.Async(async (_, deadline, token) => { await Task.Delay(5000, token); return Required(SubmitSuccess.Completed.Create()); });
         var receipt = Required(Receipt.Create(value: "limit:" + input.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         if (input.Input.Count == 2) return fx.Succeed(Required(SubmitSuccess.Queued.Create(receipt)));
         if (input.Input.Count == 3) return fx.Succeed(Required(SubmitSuccess.Completed.Create()));

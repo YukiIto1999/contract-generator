@@ -28,7 +28,7 @@ export function analysisProps(): string {
   </ItemGroup>
   <Import Project="$(_ContractTypeModelingRoot)TypeModeling.Analysis.props" Condition="'$(TypeModelingAnalyzerProject)' == '' And '$(_ContractTypeModelingRoot)' != '' And Exists('$(_ContractTypeModelingRoot)TypeModeling.Analysis.props')" />
   <Target Name="RequireContractAnalysis" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(TypeModelingAnalyzerProject)' == ''" Text="TypeModeling.Analysis.props was not imported; set TypeModelingProjectPath to src/TypeModeling/TypeModeling.csproj of a TypeModeling v0.4.0 or later checkout" />
+    <Error Condition="'$(TypeModelingAnalyzerProject)' == ''" Text="TypeModeling.Analysis.props was not imported; set TypeModelingProjectPath to src/TypeModeling/TypeModeling.csproj of a TypeModeling v0.7.2 or later checkout" />
   </Target>
 </Project>
 `;
@@ -52,12 +52,12 @@ dotnet_diagnostic.TYPMOD021.severity = error
 export function effectAnalysisProps(): string {
   return `<Project>
   <PropertyGroup>
-    <WarningsAsErrors>$(WarningsAsErrors);EFFSYS001;EFFSYS002;EFFSYS003;EFFSYS004;EFFSYS005;EFFSYS006;EFFSYS007;EFFSYS008;EFFSYS009;EFFSYS010;EFFSYS011;EFFSYS012;EFFSYS013;EFFSYS014;EFFSYS015</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8603;EFFSYS001;EFFSYS002;EFFSYS003;EFFSYS005;EFFSYS006;EFFSYS007;EFFSYS009;EFFSYS010;EFFSYS011;EFFSYS012;EFFSYS013;EFFSYS014;EFFSYS015</WarningsAsErrors>
     <_ContractEffectSystemRoot Condition="'$(EffectSystemProjectPath)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(EffectSystemProjectPath)', '..', '..', '..'))</_ContractEffectSystemRoot>
   </PropertyGroup>
   <Import Project="$(_ContractEffectSystemRoot)EffectSystem.Analysis.props" Condition="'$(EffectSystemAnalyzerProject)' == '' And '$(_ContractEffectSystemRoot)' != '' And Exists('$(_ContractEffectSystemRoot)EffectSystem.Analysis.props')" />
   <Target Name="RequireContractEffectAnalysis" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(EffectSystemAnalyzerProject)' == ''" Text="EffectSystem.Analysis.props was not imported; set EffectSystemProjectPath to src/EffectSystem/EffectSystem.csproj of an EffectSystem v0.4.0 or later checkout" />
+    <Error Condition="'$(EffectSystemAnalyzerProject)' == ''" Text="EffectSystem.Analysis.props was not imported; set EffectSystemProjectPath to src/EffectSystem/EffectSystem.csproj of an EffectSystem v0.8.0 or later checkout" />
   </Target>
 </Project>
 `;

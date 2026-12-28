@@ -99,30 +99,29 @@ for (const binding of ["direct", "http", "ipc"] as const)
 nativeTest(
   "forwards the host deadline to handlers over direct and IPC calls and to the HTTP request options (G10)",
   async () => {
-    const deadline = new Date(Date.now() + 10 * 60_000);
-    deadline.setMilliseconds(123);
-    const at = deadline.toISOString();
+    const budgetMs = 10 * 60_000 + 123;
+    const ticks = (value: unknown): number => {
+      const [hours, minutes, seconds] = String(value)
+        .replace(/^budget:/, "")
+        .split(":")
+        .map(Number);
+      return Math.round(((hours! * 60 + minutes!) * 60 + seconds!) * 10_000_000);
+    };
     const [direct, ipc, http] = await runDriver(
       sample.driver("OperationDriver"),
       (["direct", "ipc", "http"] as const).map((binding) =>
         submit(binding, server().origin, envelope(1, "dl"), undefined, {
-          deadline: at,
+          deadlineAfterMs: budgetMs,
           observeDeadline: true,
         }),
       ),
     );
-    const instant = (value: unknown): number =>
-      new Date(String(value).replace(/^deadline:/, "")).getTime();
-    expect([instant(direct!.value), instant(ipc!.value), instant(http!.httpDeadline)]).toEqual([
-      deadline.getTime(),
-      deadline.getTime(),
-      deadline.getTime(),
-    ]);
-    expect([direct, ipc, http].map((result) => instant(result!.runtimeDeadline))).toEqual([
-      deadline.getTime(),
-      deadline.getTime(),
-      deadline.getTime(),
-    ]);
+    expect(ticks(direct!.value)).toBe(budgetMs * 10_000);
+    expect(http!.httpDeadlineForwarded).toBe(true);
+    // A monotonic timestamp has no meaning in the worker process, which receives what remained at the call
+    const received = ticks(ipc!.value);
+    expect(received).toBeLessThan(budgetMs * 10_000);
+    expect(received).toBeGreaterThan(Number(ipc!.remainingTicks));
     expect([direct, ipc, http].map((result) => result!.deadlineOverruns)).toEqual([0, 0, 0]);
     expect([direct, ipc, http].map((result) => result!.exit)).toEqual([
       "succeeded",
@@ -135,14 +134,12 @@ nativeTest(
 nativeTest(
   "records an expired execution deadline and preserves the boundary's typed failure",
   async () => {
-    const deadline = new Date(Date.now() - 60_000).toISOString();
     const [result] = await runDriver(sample.driver("OperationDriver"), [
       submit("direct", server().origin, envelope(1), undefined, {
-        deadline,
+        deadlineAfterMs: -60_000,
         observeDeadline: true,
       }),
     ]);
     expect(result).toMatchObject({ exit: "transport", reason: "deadline", deadlineOverruns: 1 });
-    expect(new Date(String(result!.runtimeDeadline)).getTime()).toBe(new Date(deadline).getTime());
   },
 );

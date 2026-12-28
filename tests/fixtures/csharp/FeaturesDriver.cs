@@ -154,7 +154,7 @@ internal static class FeaturesDriver
         var handlers = new FeatureHandlers("first");
         var clock = TimeProvider.System;
         var diagnostics = new FeatureDeadlineDiagnostics();
-        var exit = await new EffectRuntime<IContractHandlers>(handlers, clock, diagnostics).Run(
+        var exit = await new EffectRuntime<IContractHandlers>(handlers, diagnostics).Run(
             ContractProvider.DispatchIpc(
                 request.GetProperty("command").GetString()!,
                 request.GetProperty("parameters").GetString()!
@@ -196,7 +196,7 @@ internal static class FeaturesDriver
         );
         var clock = TimeProvider.System;
         var diagnostics = new FeatureDeadlineDiagnostics();
-        var exit = await new EffectRuntime<IContractHandlers>(handlers, clock, diagnostics).Run(
+        var exit = await new EffectRuntime<IContractHandlers>(handlers, diagnostics).Run(
             ContractProvider.Defaults(input),
             Deadline.FromBudget(clock, TimeSpan.FromSeconds(30)),
             _ => new DefaultsFailure.Communication(new("deadline")),
@@ -387,12 +387,11 @@ internal static class FeaturesDriver
         var clock = TimeProvider.System;
         var diagnostics = new FeatureDeadlineDiagnostics();
         var deadline = Deadline.FromBudget(clock, TimeSpan.FromSeconds(30));
-        var loopback = new LoopbackTransport(handlers, clock, diagnostics);
+        var loopback = new LoopbackTransport(handlers, diagnostics);
         bool useLoopback = !request.TryGetProperty("url", out var url);
         var origin = new Uri(useLoopback ? "http://loopback.invalid/" : url.GetString()!);
         var consumer = new EffectRuntime<IClientRequirements>(
             new FeatureClientRequirements(useLoopback ? loopback : transport, origin),
-            clock,
             diagnostics
         );
         if (operation == "choose")
@@ -644,7 +643,6 @@ internal static class FeaturesDriver
                     origin,
                     Recording(recorded)
                 ),
-                clock,
                 diagnostics
             );
             writer.WriteStartObject("read");
@@ -696,7 +694,6 @@ internal static class FeaturesDriver
             var late = new CancelingTransport(caller, request.GetProperty("body").GetString()!);
             var session = new EffectRuntime<IClientRequirements>(
                 new FeatureClientRequirements(late, origin, Recording(recorded), late),
-                clock,
                 diagnostics
             );
             var input = Required(ChooseInput.Create());
@@ -732,7 +729,6 @@ internal static class FeaturesDriver
                         (_, _) => throw new IOException("Host log is unavailable")
                     )
                 ),
-                clock,
                 diagnostics
             );
             WriteExit(
@@ -879,7 +875,7 @@ internal static class FeaturesDriver
             message.Content.Headers.TryAddWithoutValidation("Content-Type", contentType.GetString());
         var clock = TimeProvider.System;
         var diagnostics = new FeatureDeadlineDiagnostics();
-        var exit = await new EffectRuntime<IContractHandlers>(handlers, clock, diagnostics).Run(
+        var exit = await new EffectRuntime<IContractHandlers>(handlers, diagnostics).Run(
             ContractProvider.DispatchHttp(message),
             Deadline.FromBudget(clock, TimeSpan.FromSeconds(30)),
             _ => new ProviderFailure.Choose(new ChooseFailure.Communication(new("deadline"))),
@@ -1054,14 +1050,13 @@ internal static class FeaturesDriver
         );
         var clock = TimeProvider.System;
         var diagnostics = new FeatureDeadlineDiagnostics();
-        var streaming = new StreamingTransport(handlers, clock, diagnostics);
+        var streaming = new StreamingTransport(handlers, diagnostics);
         bool peer = request.TryGetProperty("url", out var url);
         var consumer = new EffectRuntime<IClientRequirements>(
             new FeatureClientRequirements(
                 peer ? transport : streaming,
                 new Uri(peer ? url.GetString()! : "http://loopback.invalid/")
             ),
-            clock,
             diagnostics
         );
         var input = Required(
@@ -1387,9 +1382,6 @@ internal sealed class LoopbackTransport : IHttpTransport
     /// <summary>Provider adapter</summary>
     private readonly FeatureHandlers _handlers;
 
-    /// <summary>Host-owned clock shared with the consumer boundary</summary>
-    private readonly TimeProvider _clock;
-
     /// <summary>Host-owned deadline observation collector</summary>
     private readonly FeatureDeadlineDiagnostics _diagnostics;
 
@@ -1399,16 +1391,13 @@ internal sealed class LoopbackTransport : IHttpTransport
 
     /// <summary>Loopback construction</summary>
     /// <param name="handlers">Handwritten provider adapter</param>
-    /// <param name="clock">Host-owned runtime clock</param>
     /// <param name="diagnostics">Host-owned deadline observation collector</param>
     public LoopbackTransport(
         FeatureHandlers handlers,
-        TimeProvider clock,
         FeatureDeadlineDiagnostics diagnostics
     )
     {
         _handlers = handlers;
-        _clock = clock;
         _diagnostics = diagnostics;
     }
 
@@ -1426,7 +1415,7 @@ internal sealed class LoopbackTransport : IHttpTransport
             : await request.Content.ReadAsByteArrayAsync(cancellationToken);
         if (!request.Options.TryGetValue(ContractClient.DeadlineOption, out var deadline))
             throw new InvalidOperationException("Missing runtime deadline");
-        var exit = await new EffectRuntime<IContractHandlers>(_handlers, _clock, _diagnostics).Run(
+        var exit = await new EffectRuntime<IContractHandlers>(_handlers, _diagnostics).Run(
             ContractProvider.DispatchHttp(request),
             deadline,
             _ => new ProviderFailure.Choose(new ChooseFailure.Communication(new("deadline"))),
@@ -1471,9 +1460,6 @@ internal sealed class StreamingTransport : IHttpTransport
     /// <summary>Provider adapter</summary>
     private readonly FeatureHandlers _handlers;
 
-    /// <summary>Host-owned clock shared with the consumer boundary</summary>
-    private readonly TimeProvider _clock;
-
     /// <summary>Host-owned deadline observation collector</summary>
     private readonly FeatureDeadlineDiagnostics _diagnostics;
 
@@ -1483,16 +1469,13 @@ internal sealed class StreamingTransport : IHttpTransport
 
     /// <summary>Loopback construction</summary>
     /// <param name="handlers">Handwritten provider adapter</param>
-    /// <param name="clock">Host-owned runtime clock</param>
     /// <param name="diagnostics">Host-owned deadline observation collector</param>
     public StreamingTransport(
         FeatureHandlers handlers,
-        TimeProvider clock,
         FeatureDeadlineDiagnostics diagnostics
     )
     {
         _handlers = handlers;
-        _clock = clock;
         _diagnostics = diagnostics;
     }
 
@@ -1507,7 +1490,7 @@ internal sealed class StreamingTransport : IHttpTransport
     {
         if (!request.Options.TryGetValue(ContractClient.DeadlineOption, out var deadline))
             throw new InvalidOperationException("Missing runtime deadline");
-        var exit = await new EffectRuntime<IContractHandlers>(_handlers, _clock, _diagnostics).Run(
+        var exit = await new EffectRuntime<IContractHandlers>(_handlers, _diagnostics).Run(
             ContractProvider.DispatchHttp(request),
             deadline,
             _ => new ProviderFailure.Choose(new ChooseFailure.Communication(new("deadline"))),
@@ -1717,7 +1700,7 @@ internal sealed class UnselectedTransport : IIpcTransport
 internal sealed class FeatureDeadlineDiagnostics : IDeadlineDiagnostics
 {
     /// <summary>Recorded deadline observations</summary>
-    /// <value>Absolute deadlines paired with their observed overruns</value>
+    /// <value>Deadlines paired with their observed overruns</value>
     public List<(Deadline Deadline, TimeSpan Overrun)> Overruns { get; } = [];
 
     /// <summary>Retention of a runtime deadline observation</summary>
