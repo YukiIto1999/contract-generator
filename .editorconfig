@@ -13,7 +13,9 @@ indent_size = 4
 
 [*.cs]
 indent_size = 4
+# file と関数の行数、入れ子の深さ、認知的複雑度の上限
 dotnet_diagnostic.S104.severity = error
 dotnet_diagnostic.S138.severity = error
 dotnet_diagnostic.S134.severity = error
 dotnet_diagnostic.S3776.severity = error
+# 文書コメントの欠落(CS1591)は既定の警告のまま（生成した C# での欠落の、fixture のビルドによる検出）

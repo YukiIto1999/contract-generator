@@ -119,7 +119,7 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 C#・Rust・WebView の受入は cache せず毎回実行する。
 `npm test` は受入ではなく、cache の鍵が入力を漏らしている具体的な疑いがあるときに、cache を使わない結果と照らす入口である。
 受入は影響範囲で検査を選んで省かないため、選択によらない全量の回帰を分析として別に持たず、`verify:full` は定義しない。
-test の置き場の外にある判定器（task graph と cache の鍵、型検査の設定、runner・collection の分類・test report の検査・構造検査の script、C# の依存の監査の照合、走行の上限）は、root の [`.gitattributes`](./.gitattributes) に `judge` 属性で宣言する。
+test の置き場の外にある判定器（task graph と cache の鍵、型検査の設定、字下げと C# の診断の設定、runner・collection の分類・test report の検査・構造検査の script、C# の依存の監査の照合、走行の上限）は、root の [`.gitattributes`](./.gitattributes) に `judge` 属性で宣言する。
 同じ変更で変えた判定器は、比較元の版の宣言で `git --attr-source=<比較元> diff --name-status <比較元> -- ':(attr:judge)'` から挙げ、test の置き場の変更と `.gitattributes` の変更と合わせて出所を示す。
 build と test と lint の設定を一つに持つ `vite.config.ts` と、入口の script を持つ `package.json` は判定器だけの file ではないため宣言せず、変えたときは差分の該当箇所を判定器の変更として挙げる。
 
