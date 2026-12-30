@@ -121,7 +121,8 @@ Run the built `CodecDriver.dll` and send one JSON object per input line:
 { "type": "ShortLabel", "payload": "\"😀😀😀\"" }
 ```
 
-The standard response contains `accepted`, optional `encoded`, `diagnostics`, and `violations` as specified in `work/implementation-brief.md`.
+The standard response contains `accepted`, optional `encoded`, `diagnostics`, and `violations`.
+`encoded` is the JSON text of an accepted value; each entry of `diagnostics` holds the `path` and `key` of an unknown property, and each entry of `violations` holds the `path` and `rule` of a violated constraint.
 `payload` is raw JSON text for codec cases and a primitive string for `ShortLabelConstruction`.
 Supported boundaries are `Envelope`, `EnvelopeConstruction`, `RequestId`, `RecordId`, `ShortLabel`, `ShortLabelConstruction`, `SmallCount`, `ExactDecimal`, `ExactTimestamp`, `Item`, `DefaultRequestId` and `DefaultRequestIdEncode`.
 `EnvelopeConstruction` decodes a baseline through `EnvelopeCodec`, calls the generated `Envelope.Create` overload with a mutable `Item[]`, mutates that source array, and encodes the completed generated value.
