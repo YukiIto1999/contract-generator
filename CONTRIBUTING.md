@@ -30,43 +30,6 @@ NuGet の閉包は最後の監査の記録から読むため、記録が無け�
 代わりに、開発機の dotfiles の定時の user timer が main checkout でこの照合を毎日実行し、失敗は `dotfiles-doctor` の FAIL として残る。
 リリースでは `verify:summary` が受入の前にこの照合を実行する。
 
-npm と Cargo の lock file の既知の脆弱性は、OSV と照合する `scan-dependencies` で判定する。
-`verify:push` は lock file が変わったときにこの照合を実行し、`verify:summary` は変わっていなくても `npm run scan:dependencies` で照合し直す。
-リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
-公開リポジトリの定時の workflow は、60 日間リポジトリに活動が無いと GitHub が止める。
-止まったかどうかは `gh workflow list --all` で確かめ、`gh workflow enable osv-scheduled.yml` で再開する。
-
-## ブランチ
-
-統合ブランチは `develop`、リリースブランチは `main` である。
-変更は `develop` から枝を切り、作業後に `develop` へ戻す。
-`main` へは直接コミットしない。
-
-ブランチ名には、commit の型と同じ prefix を付ける。
-
-| prefix      | 用途                         |
-| ----------- | ---------------------------- |
-| `feat/`     | 機能追加                     |
-| `fix/`      | バグ修正                     |
-| `refactor/` | 挙動を変えない構造改善       |
-| `docs/`     | ドキュメント                 |
-| `test/`     | テスト                       |
-| `style/`    | 挙動に影響しない表記の統一   |
-| `chore/`    | 雑務・依存更新・リリース準備 |
-| `ci/`       | CI 設定                      |
-
-## コミット
-
-commit の件名は `型: 要約` の一行で書き、型はブランチの prefix に揃え、本文は付けない。
-要約の書き方は、[README](./README.ja.md#アーキテクチャの標準) が宣言する architecture-standard の `means/git.md`「コミットの件名には、変更の対象と、そこで成り立つ結果を書く」と `principles/documentation/sentence-endings.md` に従う。
-一つのコミットには一つの関心だけを含め、無関係な変更は分ける。
-`Co-authored-by` のような自動生成の痕跡は残さず、`commit-msg` フックがそれを拒否する。
-
-## マージ
-
-フックはマージコミットにも一行の `型: 要約` を求めるので、`develop` へは `--no-ff` でマージし、マージコミットを `chore: <作業名>の枝の統合` と書く。
-作業ブランチは、マージした後に削除する。
-
 ## 構成
 
 | path                        | 内容                                                            |
@@ -244,14 +207,55 @@ root の型検査と lint は、WebView の受入を起動する Node 側の `te
 生成コードへ入力を中継する driver は、生成コードを呼び出すだけにし、生成器と同じ検証を driver の中に実装しない。
 利用側の言語で書く契約の test は、契約から定めた期待値を持ち、保証の一つひとつを個別の test として報告する。
 
+### 依存の既知の脆弱性
+
+npm と Cargo の lock file の既知の脆弱性は、OSV と照合する `scan-dependencies` だけで判定する。
+`verify:push` は lock file が変わったときにこの照合を実行し、`verify:summary` は変わっていなくても `npm run scan:dependencies` で照合し直す。
+依存を変えたときは、書き換わった lock file を同じコミットに含める。
+リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
+公開リポジトリの定時の workflow は、60 日間リポジトリに活動が無いと GitHub が止める。
+止まったかどうかは `gh workflow list --all` で確かめ、`gh workflow enable osv-scheduled.yml` で再開する。
+
+## ブランチ
+
+統合ブランチは `develop`、リリースブランチは `main` である。
+変更は `develop` から枝を切り、作業後に `develop` へ戻す。
+`main` へは直接コミットしない。
+
+ブランチ名には、コミットの型と同じ prefix を付ける。
+
+| prefix      | 用途                         |
+| ----------- | ---------------------------- |
+| `feat/`     | 機能追加                     |
+| `fix/`      | バグ修正                     |
+| `refactor/` | 挙動を変えない構造改善       |
+| `docs/`     | ドキュメント                 |
+| `test/`     | テスト                       |
+| `style/`    | 挙動に影響しない表記の統一   |
+| `chore/`    | 雑務・依存更新・リリース準備 |
+| `build/`    | ビルドと検証の構成           |
+| `ci/`       | CI 設定                      |
+
+## コミット
+
+コミットの件名は `型: 要約` の一行で書き、型はブランチの prefix に揃え、本文は付けない。
+要約の書き方は、[README](./README.ja.md#アーキテクチャの標準) が宣言する architecture-standard の `means/git.md` の「コミットの件名には、変更の対象と、そこで成り立つ結果を書く」と `principles/documentation/sentence-endings.md` に従う。
+一つのコミットには一つの関心だけを含め、無関係な変更は分ける。
+`Co-authored-by` のような自動生成の痕跡は残さない。
+
+## マージ
+
+`develop` へは `--no-ff` でマージし、マージコミットの件名も一行で `chore: <作業名>の枝の統合` と書く。
+作業ブランチは、マージした後に削除する。
+
 ## 文書
 
-公開する文書は、README(英語)、README.ja(日本語)、CHANGELOG(英語)、CONTRIBUTING、SECURITY、LICENSE、spec.md である。
+公開する文書は、README（英語）、README.ja（日本語）、CHANGELOG（英語）、CONTRIBUTING、SECURITY、LICENSE、spec.md である。
 README は英語版を正本とし、日本語版を同じ変更で正本に合わせる。
 生成器が保証する内容を変えるときは、同じ変更で `spec.md` の受入条件を改める。
 日本語の文書は、architecture-standard の `principles/documentation/sentence-endings.md` に従い、段落と箇条書きを句点で終わる完結した文で書き、一つの文を一行に置く。
 継続する読み手のための文書は `docs/` に置いて Git で追跡し、計画、調査、実験、下書きは Git の追跡対象から除外した `work/` に置く。
-設計判断の理由は、`work/` だけに残さず、コード、テスト、commit、実装コメントから辿れるようにする。
+設計判断の理由は、`work/` だけに残さず、コード、テスト、コミット、実装コメントから辿れるようにする。
 
 ## リリース
 
@@ -270,7 +274,7 @@ command が失敗した場合、以前の file を今回の要約として使わ
 task が失敗している場合と、checkout に未 commit の変更がある場合は、新しい要約を作らずに失敗する。
 要約も同じ local 実行者の記録であり、署名済みの attestation や第三者の検証ではない。
 
-registry へは配布せず、利用側は checkout したリポジトリのリリースタグを参照する。
+パッケージレジストリへは配布せず、利用側はチェックアウトしたリポジトリのリリースタグを参照する。
 利用側は `git tag -n99 vX.Y.Z` でその版の要約を読み、取り込んだ commit が tag の指す commit と一致することを確かめる。
 
 ### 公開した版
