@@ -20,19 +20,24 @@ This README is for developers who author a contract and use the generated code i
 | Failures      | A declared rejection, a contract mismatch, a communication failure, and a cancellation stay separate                                            |
 | Output        | Either every selected language is generated or the previous output stays untouched, and the same input gives the same bytes                     |
 
-[spec.md](./spec.md) states these as acceptance conditions.
+[spec.md](spec.md) states these as acceptance conditions.
+
+## Requirements
+
+- Node.js 24.11 or later within 24.x, or 26 or later
+- `@typespec/compiler` 1.19.0
 
 ## Installation
 
-Check out the repository into the same workspace, install its dependencies, and build it.
-The package is not published to a registry.
+Check out the repository into the same workspace and pin the version with a `vX.Y.Z` tag on `main`.
+The library is not published to a package registry.
+
+Install its dependencies and build it.
 
 ```sh
 npm ci
 npm run build
 ```
-
-It requires Node 24.11 or later within 24.x, or Node 26 or later, and `@typespec/compiler` 1.19.0.
 
 ## Authoring a contract
 
@@ -351,7 +356,7 @@ The minimum-version proof is the existing native Rust collection run once with `
 That collection builds every generated dependency unit for the three fixed contracts and executes the public construction and codec observations.
 Without that switch, native builds allow newer compatible compilers.
 
-## Limits
+## Limitations
 
 The emitter reports each of these at the declaration and generates nothing.
 
@@ -485,13 +490,13 @@ External schema validators own their execution safety; the generated runtime's g
 Verify browser and Tauri compatibility in the target environment with the generated consumer and its required dependencies installed.
 
 The IPC binding is a request and a response over a transport that the host supplies.
-Its fixtures include generic separate-process transports and a [real Tauri/Wry webview](./tests/fixtures/tauri/README.md) with generated TypeScript consumers and Rust provider dispatch.
+Its fixtures include generic separate-process transports and a [real Tauri/Wry webview](tests/fixtures/tauri/README.md) with generated TypeScript consumers and Rust provider dispatch.
 That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a claim of acceptance on Windows, macOS, or mobile.
 
 ## Contributing and security
 
-Development conventions are in [CONTRIBUTING.md](./CONTRIBUTING.md) (Japanese), and released changes in [CHANGELOG.md](./CHANGELOG.md).
-Report vulnerabilities as described in [SECURITY.md](./SECURITY.md), not in public issues.
+Development conventions are in [CONTRIBUTING.md](CONTRIBUTING.md) (Japanese), and released changes in [CHANGELOG.md](CHANGELOG.md).
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 ## Architecture standard
 
@@ -532,4 +537,4 @@ Having no service and no customers to separate, it has no value for 計画停止
 
 ## License
 
-MIT
+[MIT](LICENSE)

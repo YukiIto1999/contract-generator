@@ -20,19 +20,24 @@ Contract Generator は、一つの公開契約から、契約の意味を保つ 
 | 失敗       | 宣言した拒否、契約の不一致、通信の失敗、取り消しを混ぜない                                                    |
 | 出力       | 選んだ言語をすべて生成するか、直前の出力に手を付けないかのどちらかであり、同じ入力からは同じ bytes を生成する |
 
-これらは [spec.md](./spec.md) に受入条件として定めてある。
+これらは [spec.md](spec.md) に受入条件として定めてある。
+
+## 必要なもの
+
+- Node.js 24.11 以降の 24 系、または 26 以降
+- `@typespec/compiler` 1.19.0
 
 ## 導入
 
-リポジトリを同じ workspace に checkout し、依存を導入して build する。
-package は registry へ配布しない。
+リポジトリを同じワークスペースにチェックアウトし、`main` の `vX.Y.Z` タグで版を固定する。
+パッケージレジストリへは公開していない。
+
+依存を導入して build する。
 
 ```sh
 npm ci
 npm run build
 ```
-
-Node は 24.11 以降の 24 系か 26 以降を使い、`@typespec/compiler` は 1.19.0 を使う。
 
 ## 契約の記述
 
@@ -410,7 +415,7 @@ edition の下限は、その compiler での動作を確認した値ではな�
 この検証群が、三つの固定契約の全依存単位を build し、公開した構築と codec の結果を観測する。
 この指定のない通常の native build は、より新しい互換性のある compiler も受け入れる。
 
-## 制限
+## 制約
 
 次のものは、emitter が宣言の位置で報告し、何も生成しない。
 
@@ -536,13 +541,13 @@ pattern の検証にも共通の結果型を使う。
 browser や Tauri の互換性は、生成物と必要な依存を組み込んだ対象環境で確かめる。
 
 IPC の binding は、host が供給する transport の上の要求と応答である。
-fixture には、汎用の別 process 間 transport と、生成した TypeScript consumer から Rust の provider dispatch へ接続する[実 Tauri/Wry webview](./tests/fixtures/tauri/README.md)がある。
+fixture には、汎用の別 process 間 transport と、生成した TypeScript consumer から Rust の provider dispatch へ接続する[実 Tauri/Wry webview](tests/fixtures/tauri/README.md)がある。
 desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、Windows、macOS、mobile での受入を示すものではない。
 
-## 貢献と脆弱性の報告
+## 開発とセキュリティ
 
-開発の規則は [CONTRIBUTING.md](./CONTRIBUTING.md)、リリースごとの変更は [CHANGELOG.md](./CHANGELOG.md)（英語）にある。
-脆弱性は公開の issue に書かず、[SECURITY.md](./SECURITY.md#セキュリティポリシー) の方法で報告する。
+開発の規則は [CONTRIBUTING.md](CONTRIBUTING.md)、リリースごとの変更は [CHANGELOG.md](CHANGELOG.md)（英語）にある。
+脆弱性は公開の issue に書かず、[SECURITY.md](SECURITY.md#セキュリティポリシー) の方法で報告する。
 
 ## アーキテクチャの標準
 
@@ -584,4 +589,4 @@ UI は、`tsp` が emitter の診断を表示するターミナルである。
 
 ## ライセンス
 
-MIT
+[MIT](LICENSE)
