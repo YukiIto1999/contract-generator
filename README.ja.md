@@ -1,3 +1,6 @@
+<!-- Markdown で宣言できない文書の言語を支援技術に伝えるための囲み -->
+<div lang="ja">
+
 [English](README.md) | [日本語](README.ja.md)
 
 # Contract Generator
@@ -590,3 +593,5 @@ UI は、`tsp` が emitter の診断を表示するターミナルである。
 ## ライセンス
 
 [MIT](LICENSE)
+
+</div>
