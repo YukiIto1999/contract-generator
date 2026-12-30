@@ -511,7 +511,38 @@ Report vulnerabilities as described in [SECURITY.md](./SECURITY.md), not in publ
 
 The architecture standard is [architecture-standard](https://github.com/YukiIto1999/architecture-standard) (Japanese).
 Conformance is always judged against the current text of the standard.
+Application follows the section 適用のしかた (how to apply) in the standard's README.
 The current contracts and reader-facing documents start at this README.
+
+### System properties
+
+The values use the vocabulary of the standard's README.
+
+- 利用者: 不特定多数
+- 権限の差: なし
+- UI: ターミナル
+- ロケール: 一つ
+- 配布: する
+- アクセス元: 同じマシン
+- 呼び出し元: 同じプロセスだけ
+- 実行形態: 都度起動
+- 永続データ: 作り直せる
+- 正本の所在: システム外
+- 保存義務: なし
+- 個人情報: なし
+- 法令や契約の要求: なし
+- 外部の利用者: いる
+- 可用性の合意: なし
+- 同時更新: なし
+- 寿命: 継続する
+- AI モデル: なし
+- 金額: 扱わない
+- 在庫: 扱わない
+
+Contract Generator is an emitter that the TypeSpec compiler `tsp` loads into its own process for one compile, and it is distributed as release tags of this public repository.
+The UI is the terminal, where `tsp` prints the emitter's diagnostics.
+The state it works on is the consumer's contract source. The generated files can be recreated by another compile, and one run at a time owns an output directory.
+Having no service and no customers to separate, it has no value for 計画停止 and テナント.
 
 ## License
 
