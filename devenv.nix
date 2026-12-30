@@ -2,6 +2,7 @@
 
 {
   packages = [
+    pkgs.git
     pkgs.nodejs_24
     pkgs.dotnet-sdk_10
     pkgs.rustc
