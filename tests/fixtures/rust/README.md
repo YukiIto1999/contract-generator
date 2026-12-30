@@ -37,7 +37,7 @@ The body-cancellation check sends `Expect: 100-continue` and waits for the serve
 
 Generated product manifests own the exact direct versions in `src/targets/rust/dependencies.ts::rustDependencies`. In particular, `serde_json` must retain `arbitrary_precision`; a binary64 JSON parser is not interchangeable.
 
-The integration compiler is rustc/cargo **1.94.0** from the Nixpkgs revision pinned in `devenv.yaml`; enter it with `devenv shell` from the repository root.
+The integration compiler is rustc/cargo **1.94.0** from the Nixpkgs revision pinned in `devenv.lock`; enter it with `devenv shell` from the repository root.
 `src/targets/rust/dependencies.ts::rustMinimumVersion` owns the supported compiler floor and supplies every generated manifest and generated Rust README.
 The floor is **1.94.0**, rather than an older compiler inferred only from edition 2024.
 This is a tested-support policy, not a claim that every older compiler is incapable of compiling the output or that a frozen Nix pin automatically tracks new stable releases.

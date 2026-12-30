@@ -1,8 +1,8 @@
 inputs:
   nixpkgs:
-    url: github:NixOS/nixpkgs/456e8a9468b9d46bd8c9524425026c00745bc4d2
-  devenv:
-    url: github:cachix/devenv/5f5109c83854577191634f7b86fc6e0c8fd44964?dir=src/modules
+    url: github:NixOS/nixpkgs/nixpkgs-unstable
+  # 生成した C# が参照する typemodeling-dotnet v0.7.2 と effectsystem-dotnet v0.8.0
+  # 固定は release タグが指す commit
   typemodeling-dotnet:
     url: github:YukiIto1999/typemodeling-dotnet/3c0a664e6fcd52efa6444ef28ef2e9c4c1bef73e
     flake: false
