@@ -73,7 +73,7 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 二つの受入が同じ clone を同時に使わないよう、`verify-candidate` は `$DEVENV_STATE/accept/lock` の錠を取り、受入の process には錠の file descriptor を渡さない。
 受入の走行中に作業木を変えても受入に混ざらないため、受入の間も作業木で作業を続けられる。
 `verify:push:run` と `verify:summary:run` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で受入専用の clone に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
-リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 4 の `npm run verify:summary` で受入を行う。
+リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 3 の `npm run verify:summary` で受入を行う。
 この入口は `verify-push` と同じ task graph を実行してから tag の要約を作るため、同じ候補に `verify:push` を重ねて実行しない。
 受入は、`develop` へ統合する開発者が自分で走らせる。
 作業中は変更が触れた性質の検査だけを回し、Git のコミットごとに受入の入口を待たない。
@@ -259,10 +259,11 @@ README は英語版を正本とし、日本語版を同じ変更で正本に合�
 
 ## リリース
 
-1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記し、`npm version X.Y.Z --no-git-tag-version` で `package.json` と `package-lock.json` の `version` を同じ版にする。
+1. `develop` から切った `chore/vX.Y.Z` の枝で、`CHANGELOG.md` の Unreleased の内容を、セマンティックバージョニングに従う該当バージョンの節へ移し、空の Unreleased の節を残す。
+   同じ枝で `npm version X.Y.Z --no-git-tag-version` を実行し、`package.json` と `package-lock.json` の `version` を同じ版にする。
 2. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
-3. `main` を、`develop` へマージしたコミットへ fast-forward で進める。
-4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の clone での package の再監査、固定した版の取り下げの照合、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付け、`main`、`develop`、タグをプッシュする。
+3. マージしたコミットで、外部へ接続できる状態で `devenv shell -- npm run verify:summary` を実行し、受入専用の clone での package の再監査、固定した版の取り下げの照合、lock file の照合、受入、要約の作成が通ることを確かめる。
+4. `main` をそのコミットへ fast-forward で進め、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で要約を本文にした注釈タグを付け、`main`、`develop`、タグをプッシュする。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
 `npm run verify:summary` は、Nx の `verify-summary` target を実行する。
