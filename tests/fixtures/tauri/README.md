@@ -14,7 +14,6 @@ The Rust compiler floor is owned by `src/targets/rust/dependencies.ts::rustMinim
 The fixture pins `tauri` 2.13.1, `tauri-runtime-wry` 2.14.0, `wry` 0.58.2 and `tauri-build` 2.8.1 exactly in `materialize.ts`, which is their single declaration; `Cargo.lock` fixes the complete transitive resolution after explicit initial adoption.
 Why these versions: the architecture standard follows the latest upstream series (`tools/README.md` item 7), these are the newest stable releases of the 2.x series as published in the crates.io index, and `tauri` 2.13.1 declares Rust 1.92, below the 1.94.0 floor.
 They replace 2.12.5 because its GTK 0.18 bindings resolve `glib` 0.18, which has the unsound `VariantStrIter` (RUSTSEC-2024-0429) fixed only in 0.20; 2.13.1 binds GTK 0.19 and `glib` 0.22.
-Tauri 3.0 exists only as alpha releases and is not adopted, because its required mechanisms and the fixture's behavior on it have not been exercised.
 Moving to newer releases is an intentional edit of the pins and the lockfile, followed by new acceptance evidence; availability in a local Cargo cache is never a reason to choose a version.
 This is a Linux runtime acceptance target, not evidence for Windows, macOS, mobile, packaging, installers, or updates.
 

@@ -112,13 +112,13 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 `verify:push:run` と `verify:summary:run` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で受入専用の clone に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
 リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 4 の `npm run verify:summary` で受入を行う。
 この入口は `verify-push` と同じ task graph を実行してから tag の要約を作るため、同じ候補に `verify:push` を重ねて実行しない。
-受入を判定する実行者は統合する開発者であり、このリポジトリは pre-push hook と CI を置かず、Git の global hook 設定も変更しない。
+受入は、`develop` へ統合する開発者が自分で走らせる。
 作業中は変更が触れた性質の検査だけを回し、Git のコミットごとに受入の入口を待たない。
 `verify-push` は `verify` の task を同じ task graph に含める。
 受入専用の clone は作業木と別の Nx の内容 cache を自身の `.nx/` に持ち、前回までの受入と同じ入力の task の結果を再利用し、作業木の `npm run verify` の結果は使わない。
 C#・Rust・WebView の受入は cache せず毎回実行する。
 `npm test` は受入ではなく、cache の鍵が入力を漏らしている具体的な疑いがあるときに、cache を使わない結果と照らす入口である。
-受入は影響範囲で検査を選んで省かないため、選択によらない全量の回帰を分析として別に持たず、`verify:full` は定義しない。
+受入は影響範囲で検査を選んで省かず、毎回すべての検査の結果で判定する。
 test の置き場の外にある判定器（task graph と cache の鍵、型検査の設定、字下げと C# の診断の設定、runner・collection の分類・test report の検査・構造検査の script、C# の依存の監査の照合、走行の上限）は、root の [`.gitattributes`](./.gitattributes) に `judge` 属性で宣言する。
 同じ変更で変えた判定器は、比較元の版の宣言で `git --attr-source=<比較元> diff --name-status <比較元> -- ':(attr:judge)'` から挙げ、test の置き場の変更と `.gitattributes` の変更と合わせて出所を示す。
 build と test と lint の設定を一つに持つ `vite.config.ts` と、入口の script を持つ `package.json` は判定器だけの file ではないため宣言せず、変えたときは差分の該当箇所を判定器の変更として挙げる。
@@ -176,7 +176,7 @@ C# の隔離した restore は監査を繰り返さず、解決した全 package
 新しい版、古い版、版を読み取れない出力は失敗とする。
 `test-rust-minimum` は `test-rust` と別の target であり、別の test report（`rust-minimum.tests.json`）を持つ。
 どちらも cache せず実行するため、新しい compiler や `npm test` で得た結果を `verify:push` の最小版の結果として使わない。
-Rust の最小版のための別の test は置かず、同じ `rust` collection の既存の test が、その版の実際の compiler で生成 crate を build して実行する。
+最小版の検証も同じ `rust` collection の test で行い、その版の実際の compiler で生成 crate を build して実行する。
 `npm test` の `test-rust` と開発中の fixture helper は、この変数がなければ `rustMinimumVersion` 以上の版を受け入れる。
 Rust と WebView の初回の依存取得は受入走行と分け、[fixture の手順](./tests/fixtures/tauri/README.md) に従う。
 検証入口は `RUST_CONTRACT_FETCH=0` を設定し、受入の途中で Rust の依存を取得しない。
@@ -188,7 +188,6 @@ devenv は `RUST_CONTRACT_TARGET_DIR` を Git の追跡対象外の `work/rust-t
 ### task graph と内容 cache
 
 task の依存と結果の再利用は、Nx の task graph と内容 cache が担う。
-検証入口に、証跡の保存・鍵の算出・照合と、変更から影響範囲を導く planner を置かない。
 cache は Git の追跡対象外の `.nx/` にあり、`npx nx reset` で捨てても source は失われず、次の走行が必要な task を実行する。
 build と各 collection は target であり、`verify` は作業中の確認の target を、`verify-push` は `verify` と lock file の照合と言語ごとの受入の target を、`test-all` は build と全 collection を束ねる target である。
 `verify-push` は `test-rust-minimum` を、`test-all` は `test-rust` を使い、両者は別の test report を持つ。
