@@ -1,8 +1,13 @@
 # Changelog
 
-This project follows [Semantic Versioning](https://semver.org/).
+All notable changes to this project will be documented in this file.
 
-## 0.4.0 - 2026-12-28
+The format is based on [Keep a Changelog](https://keepachangelog.com/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.4.0] - 2026-12-28
 
 ### Added
 
@@ -25,13 +30,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - The OpenAPI projection of a repeated multipart file part now carries the `@minItems` and `@maxItems` declared on the parameter and on its array type, taking the tighter bound where both declare one. It dropped them, so a contract-driven fuzzer sent part lists outside the declared bounds and reported their rejection as a failure. Generated code is unchanged.
 
-## 0.3.0 - 2026-12-16
+## [0.3.0] - 2026-12-16
 
 ### Changed
 
 - Breaking: the emitter requires `@typespec/compiler` 1.19.0 instead of 1.17.0 as its exact peer dependency. Compiler 1.17.0 installs `tar` 7.5.22, which has known path traversal and file overwrite vulnerabilities fixed only in `tar` 8; 1.19.0 installs `tar` 8. Consumers update their `@typespec/compiler` to 1.19.0. The generated code is unchanged. A `typeref(...)` value, which compiler 1.19.0 adds behind its `typeref` feature, is reported as `unsupported-default` when used as a provider default.
 
-## 0.2.0 - 2026-12-15
+## [0.2.0] - 2026-12-15
 
 ### Added
 
@@ -61,7 +66,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `verify:push` and `verify:summary` accept the commit to send, HEAD, in a dedicated worktree under `.devenv/state/accept/` instead of the working tree, so uncommitted changes never enter an acceptance and editing may continue while it runs. That worktree installs npm dependencies and prepares and audits the native sources when their inputs change, keeps its own Nx cache, and shares the working tree's Rust target. `verify:summary` audits the native packages online again and writes the tag text to that worktree's `work/verification/release-summary.txt`.
 - The generated C# projects are built and tested against TypeModeling `v0.5.0` and EffectSystem `v0.6.0`, which the development shell pins and the README names, instead of TypeModeling `v0.4.0` and EffectSystem `v0.4.0`. The generated code is unchanged.
 
-## 0.1.1 - 2026-12-09
+## [0.1.1] - 2026-12-09
 
 ### Fixed
 
@@ -83,7 +88,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - Generated Rust manifests pin `serde_json` 1.0.157, `tokio` 1.54.1 and `url` 2.5.9 instead of 1.0.151, 1.53.1 and 2.5.8. The earlier pins carried RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (`serde_json`), RUSTSEC-2026-0386 (`tokio`) and RUSTSEC-2026-0592 (`url`). Direct dependency versions remain exact; consumers regenerate and update their `Cargo.lock`.
 
-## 0.1.0 - 2026-11-16
+## [0.1.0] - 2026-11-16
 
 First release.
 
