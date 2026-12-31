@@ -20,19 +20,24 @@ This README is for developers who author a contract and use the generated code i
 | Failures      | A declared rejection, a contract mismatch, a communication failure, and a cancellation stay separate                                            |
 | Output        | Either every selected language is generated or the previous output stays untouched, and the same input gives the same bytes                     |
 
-[spec.md](./spec.md) states these as acceptance conditions.
+[spec.md](spec.md) states these as acceptance conditions.
+
+## Requirements
+
+- Node.js 24.11 or later within 24.x, or 26 or later
+- `@typespec/compiler` 1.19.0
 
 ## Installation
 
-Check out the repository into the same workspace, install its dependencies, and build it.
-The package is not published to a registry.
+Check out the repository into the same workspace and pin the version with a `vX.Y.Z` tag on `main`.
+The library is not published to a package registry.
+
+Install its dependencies and build it.
 
 ```sh
 npm ci
 npm run build
 ```
-
-It requires Node 24.11 or later within 24.x, or Node 26 or later, and `@typespec/compiler` 1.19.0.
 
 ## Authoring a contract
 
@@ -351,7 +356,7 @@ The minimum-version proof is the existing native Rust collection run once with `
 That collection builds every generated dependency unit for the three fixed contracts and executes the public construction and codec observations.
 Without that switch, native builds allow newer compatible compilers.
 
-## Limits
+## Limitations
 
 The emitter reports each of these at the declaration and generates nothing.
 
@@ -485,34 +490,51 @@ External schema validators own their execution safety; the generated runtime's g
 Verify browser and Tauri compatibility in the target environment with the generated consumer and its required dependencies installed.
 
 The IPC binding is a request and a response over a transport that the host supplies.
-Its fixtures include generic separate-process transports and a [real Tauri/Wry webview](./tests/fixtures/tauri/README.md) with generated TypeScript consumers and Rust provider dispatch.
+Its fixtures include generic separate-process transports and a [real Tauri/Wry webview](tests/fixtures/tauri/README.md) with generated TypeScript consumers and Rust provider dispatch.
 That desktop fixture targets Linux with GTK3 and WebKitGTK 4.1; it is not a claim of acceptance on Windows, macOS, or mobile.
-
-## Verification
-
-From the repository root, `npm run verify:push` is the acceptance entry: run it once in the prepared development environment on what you merge into `develop`. Its success decides acceptance; there is no pre-push hook or CI that runs it again.
-Acceptance judges the commit to send, HEAD, and never the working tree's uncommitted changes: the entry checks HEAD out into a dedicated clone under `.devenv/state/accept/` and runs there, so editing may continue during the run.
-For a release, `npm run verify:summary` runs the same task graph on the release commit and then writes the tag summary, so it is that commit's acceptance; do not run `verify:push` on it first.
-`verify:push` checks build, types, format and lint, known vulnerabilities in the lock files, module boundaries, Small tests, local compiler and publication acceptance, and the generated TypeScript, C#, minimum-version Rust, and WebView acceptance.
-While working, run the checks that the change touches; `npm run verify` runs every acceptance task except the per-language acceptance.
-The checks are tasks of an Nx task graph. The acceptance clone keeps its own content cache, so an acceptance reruns only what changed since the previous one there; C#, Rust, and WebView acceptance run every time because their inputs extend beyond the workspace. Native build tools own incremental compilation, and missing required tools fail instead of skipping tests.
-Native C# preparation audits the dependency package graph online and records its package hashes for isolated acceptance; the acceptance clone prepares and audits again when the preparation inputs change, and `npm run verify:summary` refreshes this point-in-time audit before release verification.
-`npm run audit:registry` checks online, independently of any change, that every version a consumer resolves is still offered: the exact crate pins of the generated `Cargo.toml` files, the npm runtime packages of the generated TypeScript at the versions above, and the NuGet closure of the C# source dependencies recorded by the last audit. A yanked, deprecated, unpublished, unlisted or missing version fails it, and so does a registry that cannot be reached. Acceptance does not include it; the maintainer's workstation runs it daily, and `npm run verify:summary` runs it before release verification.
-`npm test` rebuilds and runs every test collection through its size runner without reusing cached results; use it when a cache key is suspected to miss an input, not as acceptance.
-There is no separate `verify:full` alias for the same suite.
-[CONTRIBUTING](./CONTRIBUTING.md#検証) describes preparation, test sizes and their sandboxed runners, the task graph and the inputs of its cache, and resource limits.
 
 ## Contributing and security
 
-Development conventions are in [CONTRIBUTING.md](./CONTRIBUTING.md) (Japanese), and released changes in [CHANGELOG.md](./CHANGELOG.md).
-Report vulnerabilities as described in [SECURITY.md](./SECURITY.md), not in public issues.
+Development conventions are in [CONTRIBUTING.md](CONTRIBUTING.md) (Japanese), and released changes in [CHANGELOG.md](CHANGELOG.md).
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 ## Architecture standard
 
 The architecture standard is [architecture-standard](https://github.com/YukiIto1999/architecture-standard) (Japanese).
 Conformance is always judged against the current text of the standard.
+Application follows the section 適用のしかた (how to apply) in the standard's README.
 The current contracts and reader-facing documents start at this README.
+
+### System properties
+
+The values use the vocabulary of the standard's README.
+
+- 利用者: 不特定多数
+- 権限の差: なし
+- UI: ターミナル
+- ロケール: 一つ
+- 配布: する
+- アクセス元: 同じマシン
+- 呼び出し元: 同じプロセスだけ
+- 実行形態: 都度起動
+- 永続データ: 作り直せる
+- 正本の所在: システム外
+- 保存義務: なし
+- 個人情報: なし
+- 法令や契約の要求: なし
+- 外部の利用者: いる
+- 可用性の合意: なし
+- 同時更新: なし
+- 寿命: 継続する
+- AI モデル: なし
+- 金額: 扱わない
+- 在庫: 扱わない
+
+Contract Generator is an emitter that the TypeSpec compiler `tsp` loads into its own process for one compile, and it is distributed as release tags of this public repository.
+The UI is the terminal, where `tsp` prints the emitter's diagnostics.
+The state it works on is the consumer's contract source. The generated files can be recreated by another compile, and one run at a time owns an output directory.
+Having no service and no customers to separate, it has no value for 計画停止 and テナント.
 
 ## License
 
-MIT
+[MIT](LICENSE)

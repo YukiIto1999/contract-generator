@@ -2,6 +2,7 @@
 
 {
   packages = [
+    pkgs.git
     pkgs.nodejs_24
     pkgs.dotnet-sdk_10
     pkgs.rustc
@@ -21,18 +22,18 @@
     pkgs.gsettings-desktop-schemas
     pkgs.dbus
     pkgs.xvfb-run
-    # The Medium runner isolates each collection with bwrap; the shell supplies it instead of the host system.
+    # Medium の runner が collection ごとの隔離に使う bwrap
     pkgs.bubblewrap
-    # scan-dependencies checks the lock files against the OSV database.
     pkgs.osv-scanner
   ];
 
   env = {
     DOTNET_CLI_TELEMETRY_OPTOUT = "1";
     DOTNET_NOLOGO = "1";
-    # The caller's LD_LIBRARY_PATH names libraries built against a newer glibc than this shell's compiler. GNU ld searches it for the
-    # dependencies of every shared library it links, so a trivial program linked against WebKitGTK failed on GLIBC_2.43 symbols.
-    # Prebuilt npm binaries still need a libstdc++ and zlib, which this shell takes from the same pinned nixpkgs as its compiler.
+    # 呼び手の LD_LIBRARY_PATH の置き換え
+    # 呼び手の値は、この shell の compiler より新しい glibc で build した library を指す。GNU ld は link する共有 library の依存をそこから探し、
+    # WebKitGTK を link するだけの program が GLIBC_2.43 の symbol で失敗した
+    # npm の配布済み binary が要る libstdc++ と zlib は、compiler と同じ nixpkgs から渡す
     LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
     GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";
     XDG_DATA_DIRS = "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}";
@@ -40,26 +41,28 @@
     CONTRACT_GENERATOR_EFFECTSYSTEM_SOURCE = "${inputs.effectsystem-dotnet}";
     TypeModelingProjectPath = "${config.devenv.root}/work/native-dependencies/typemodeling-dotnet/src/TypeModeling/TypeModeling.csproj";
     EffectSystemProjectPath = "${config.devenv.root}/work/native-dependencies/effectsystem-dotnet/src/EffectSystem/EffectSystem.csproj";
-    # A temporary target per run is not used: it recompiles every dependency of the generated crates on each Rust acceptance.
-    # verify-candidate passes this target of the working tree to the acceptance clone instead of the clone's own: both build from the
-    # same tracked Cargo.lock files with this toolchain, so the acceptance reuses the compiled dependencies rather than keeping a second
-    # copy of them, and Cargo's lock on each build directory makes a concurrent run wait instead of writing the same files.
+    # 走行をまたいで共有する Rust の target
+    # 走行ごとの一時の target は、Rust の受入のたびに生成 crate の依存をすべて compile し直すので使わない
+    # verify-candidate は受入の clone にも、clone 自身の target でなくこの作業木の target を渡す。どちらも追跡する Cargo.lock と同じ toolchain から
+    # build するので、compile 済みの依存を二つ目の写しを持たずに使い回せ、同時の走行は Cargo の build directory の錠で待つ
     RUST_CONTRACT_TARGET_DIR = "${config.devenv.root}/work/rust-target";
   };
 
-  # Acceptance of the commit to send: `npm run verify:push` and `npm run verify:summary` call this script with the package script to run.
-  # It checks HEAD out into the acceptance clone $DEVENV_STATE/accept/contract-generator and runs the candidate's own
-  # verify-candidate-run there, in the candidate's devenv shell, so uncommitted changes of the working tree never enter the acceptance and
-  # editing may continue while it runs. The clone persists between runs to reuse its node_modules, prepared native sources and Nx
-  # cache; untracked files that are not ignored are removed before each run. The lock keeps two acceptances off the same clone, and
-  # the acceptance, which may leave an Nx daemon behind, does not inherit its descriptor.
+  # 検証の入口は package.json の script。検査の定義を Nx の project.json だけに置くので、ここには受入が候補を取り出す script だけを置く
+
+  # 送る commit(HEAD)の受入
+  # `npm run verify:push` と `npm run verify:summary` が、走らせる package script を $1 に渡して呼ぶ
+  # HEAD を受入専用の clone($DEVENV_STATE/accept/contract-generator)へ取り出し、その中の候補の devenv で候補自身の verify-candidate-run を走らせる
+  # 作業木の未 commit の変更は受入に入らず、走行の間も作業木で作業を続けられる
+  # clone は走行をまたいで node_modules と準備した native の source と Nx の cache を使い回し、追跡外で無視されない file は走行の前に消す
+  # 二つの受入が同じ clone を同時に使わないよう錠を取る。受入が残しうる Nx の daemon が錠を持ち続けないよう、錠の descriptor は渡さない
   scripts.verify-candidate.exec = ''
     set -euo pipefail
     run=$1
     candidate=$(git rev-parse --verify 'HEAD^{commit}')
     accept="$DEVENV_STATE/accept"
     tree="$accept/contract-generator"
-    # The Medium sandbox binds the shared Rust target writable only when it exists, so a fresh working tree creates it first.
+    # Medium の sandbox が共有の Rust の target を書き込み可能に bind するのは、それが在るときだけ。新しい作業木では先に作る
     mkdir -p "$accept" "$RUST_CONTRACT_TARGET_DIR"
     exec 9>"$accept/lock"
     ${pkgs.util-linux}/bin/flock 9
@@ -72,10 +75,11 @@
     devenv shell -- verify-candidate-run "$run" "$RUST_CONTRACT_TARGET_DIR" 9>&-
   '';
 
-  # The acceptance inside the acceptance clone: installs the npm dependencies and prepares the native sources with their package audit
-  # when their inputs differ from the previous run there, then runs the package script $1 with the Rust target $2.
-  # The release summary audits the packages online again, checks that no pinned version was withdrawn from its registry, and scans the lock
-  # files for vulnerabilities published since the cached scan, as a release requires.
+  # 受入専用の clone の中の受入
+  # npm の依存の導入と、native の source の準備と package の監査は、入力が前回の走行と違うときだけ行う
+  # 続けて package script の $1 を、Rust の target の $2 で走らせる
+  # リリースの要約では、package の監査をオンラインでやり直し、固定した版が registry で取り下げられていないことを確かめ、
+  # cache した照合の後に公開された脆弱性を lock file と照合する
   scripts.verify-candidate-run.exec = ''
     set -euo pipefail
     lock_digest=$(sha256sum package-lock.json)
@@ -97,5 +101,4 @@
     export RUST_CONTRACT_TARGET_DIR="$2"
     exec npm run "$1"
   '';
-
 }

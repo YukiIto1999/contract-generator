@@ -1,3 +1,6 @@
+<!-- Markdown で宣言できない文書の言語を支援技術に伝えるための囲み -->
+<div lang="ja">
+
 [English](README.md) | [日本語](README.ja.md)
 
 # Contract Generator
@@ -20,19 +23,24 @@ Contract Generator は、一つの公開契約から、契約の意味を保つ 
 | 失敗       | 宣言した拒否、契約の不一致、通信の失敗、取り消しを混ぜない                                                    |
 | 出力       | 選んだ言語をすべて生成するか、直前の出力に手を付けないかのどちらかであり、同じ入力からは同じ bytes を生成する |
 
-これらは [spec.md](./spec.md) に受入条件として定めてある。
+これらは [spec.md](spec.md) に受入条件として定めてある。
+
+## 必要なもの
+
+- Node.js 24.11 以降の 24 系、または 26 以降
+- `@typespec/compiler` 1.19.0
 
 ## 導入
 
-リポジトリを同じ workspace に checkout し、依存を導入して build する。
-package は registry へ配布しない。
+リポジトリを同じワークスペースにチェックアウトし、`main` の `vX.Y.Z` タグで版を固定する。
+パッケージレジストリへは公開していない。
+
+依存を導入して build する。
 
 ```sh
 npm ci
 npm run build
 ```
-
-Node は 24.11 以降の 24 系か 26 以降を使い、`@typespec/compiler` は 1.19.0 を使う。
 
 ## 契約の記述
 
@@ -410,7 +418,7 @@ edition の下限は、その compiler での動作を確認した値ではな�
 この検証群が、三つの固定契約の全依存単位を build し、公開した構築と codec の結果を観測する。
 この指定のない通常の native build は、より新しい互換性のある compiler も受け入れる。
 
-## 制限
+## 制約
 
 次のものは、emitter が宣言の位置で報告し、何も生成しない。
 
@@ -536,43 +544,54 @@ pattern の検証にも共通の結果型を使う。
 browser や Tauri の互換性は、生成物と必要な依存を組み込んだ対象環境で確かめる。
 
 IPC の binding は、host が供給する transport の上の要求と応答である。
-fixture には、汎用の別 process 間 transport と、生成した TypeScript consumer から Rust の provider dispatch へ接続する[実 Tauri/Wry webview](./tests/fixtures/tauri/README.md)がある。
+fixture には、汎用の別 process 間 transport と、生成した TypeScript consumer から Rust の provider dispatch へ接続する[実 Tauri/Wry webview](tests/fixtures/tauri/README.md)がある。
 desktop fixture の対象は GTK3 と WebKitGTK 4.1 を使う Linux であり、Windows、macOS、mobile での受入を示すものではない。
 
-## 検証
+## 開発とセキュリティ
 
-リポジトリの root で実行する `npm run verify:push` が受入の入口であり、`develop` へ統合する内容に対して、準備済みの開発環境で一度実行する。
-この入口の成功が受入を決め、同じ入口を pre-push hook や CI で重ねて実行しない。
-受入が判定するのは送る候補の HEAD の commit であり、作業木の未 commit の変更は含めない。
-入口は HEAD を `.devenv/state/accept/` の下の受入専用の clone へ取り出してそこで走るため、受入の間も作業木で作業を続けられる。
-リリースでは、`npm run verify:summary` がリリースする commit に同じ task graph を実行してから tag の要約を作り、その commit の受入を兼ねるため、先に `verify:push` を実行しない。
-`verify:push` は、build・型・format・lint・lock file の既知の脆弱性・module 境界・Small の test、local compiler・公開処理の受入と、生成した TypeScript・C#・最小版の Rust・実 WebView の受入を確認する。
-作業中は変更が触れた検査を実行し、`npm run verify` は言語ごとの受入を除いた受入の task を実行する。
-検査は Nx の task graph の task であり、受入専用の clone は自身の内容 cache を持つため、受入は前回の受入から変わった task だけを実行する。
-C#・Rust・実 WebView の受入は入力が workspace 外へ及ぶため毎回実行し、build の増分処理は native の build tool に委ねる。
-必要な tool がなければ skip ではなく失敗する。
-C# の依存準備では、オンラインで package の依存を監査し、隔離した受入で照合する hash を記録する。
-受入専用の clone は準備の入力が変わったときに準備と監査をやり直し、この記録は監査時点の情報であるため、release の検証では `npm run verify:summary` が監査をやり直す。
-`npm run audit:registry` は、変更の有無と無関係に、利用者が解決する版がまだ registry にあるかをオンラインで確かめる。
-対象は、生成した `Cargo.toml` が完全一致で固定する crate、上記の版で入れる生成した TypeScript の実行時の npm package、最後の監査が記録した C# の source 依存の NuGet の閉包である。
-yank、deprecate、unpublish、unlist された版、registry に無い版で失敗し、registry へ接続できないときも失敗する。
-受入はこの照合を含めず、保守者の開発機が毎日実行し、`npm run verify:summary` が release の検証の前に実行する。
-`npm test` は build を作り直し、cache の結果を使わず全 test collection を size 別 runner で実行する。
-この入口は受入ではなく、cache の鍵が入力を漏らしている疑いがあるときに使う。
-同じ一式を重複して実行する `verify:full` の別名は置かない。
-準備・test の size と sandbox 化した runner・task graph と cache の入力・資源上限は、[CONTRIBUTING](./CONTRIBUTING.md#検証) に記載する。
-
-## 貢献と脆弱性の報告
-
-開発の規則は [CONTRIBUTING.md](./CONTRIBUTING.md)、リリースごとの変更は [CHANGELOG.md](./CHANGELOG.md)（英語）にある。
-脆弱性は公開の issue に書かず、[SECURITY.md](./SECURITY.md#セキュリティポリシー) の方法で報告する。
+開発の規則は [CONTRIBUTING.md](CONTRIBUTING.md)、リリースごとの変更は [CHANGELOG.md](CHANGELOG.md)（英語）にある。
+脆弱性は公開の issue に書かず、[SECURITY.md](SECURITY.md#セキュリティポリシー) の方法で報告する。
 
 ## アーキテクチャの標準
 
 アーキテクチャの標準は [architecture-standard](https://github.com/YukiIto1999/architecture-standard) にある。
-適合は、つねに標準の現在の本文に照らして判定する。
-現行の契約と読み手向けの文書は、この README から辿る。
+準拠の基準は、常に現在の標準本文である。
+適用は、標準の README の「適用のしかた」に従う。
+現在の契約と読者向け文書の入口は、この README にある。
+
+### システムの性質
+
+値は、標準の README の前提の語彙で書く。
+
+- 利用者: 不特定多数
+- 権限の差: なし
+- UI: ターミナル
+- ロケール: 一つ
+- 配布: する
+- アクセス元: 同じマシン
+- 呼び出し元: 同じプロセスだけ
+- 実行形態: 都度起動
+- 永続データ: 作り直せる
+- 正本の所在: システム外
+- 保存義務: なし
+- 個人情報: なし
+- 法令や契約の要求: なし
+- 外部の利用者: いる
+- 可用性の合意: なし
+- 同時更新: なし
+- 寿命: 継続する
+- AI モデル: なし
+- 金額: 扱わない
+- 在庫: 扱わない
+
+Contract Generator は、TypeSpec の compiler の `tsp` が一回の compile ごとに自分のプロセスへ読み込む emitter で、公開リポジトリのリリースタグで配る。
+UI は、`tsp` が emitter の診断を表示するターミナルである。
+扱う状態の正本は、利用側の契約のソースである。
+生成したファイルは compile し直せば作り直せ、一つの出力先は同時に一つの生成だけが使う。
+常駐するサービスと分ける顧客を持たないので、計画停止とテナントの値を持たない。
 
 ## ライセンス
 
-MIT
+[MIT](LICENSE)
+
+</div>

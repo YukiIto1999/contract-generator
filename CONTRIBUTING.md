@@ -30,43 +30,6 @@ NuGet の閉包は最後の監査の記録から読むため、記録が無け�
 代わりに、開発機の dotfiles の定時の user timer が main checkout でこの照合を毎日実行し、失敗は `dotfiles-doctor` の FAIL として残る。
 リリースでは `verify:summary` が受入の前にこの照合を実行する。
 
-npm と Cargo の lock file の既知の脆弱性は、OSV と照合する `scan-dependencies` で判定する。
-`verify:push` は lock file が変わったときにこの照合を実行し、`verify:summary` は変わっていなくても `npm run scan:dependencies` で照合し直す。
-リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
-公開リポジトリの定時の workflow は、60 日間リポジトリに活動が無いと GitHub が止める。
-止まったかどうかは `gh workflow list --all` で確かめ、`gh workflow enable osv-scheduled.yml` で再開する。
-
-## ブランチ
-
-統合ブランチは `develop`、リリースブランチは `main` である。
-変更は `develop` から枝を切り、作業後に `develop` へ戻す。
-`main` へは直接コミットしない。
-
-ブランチ名には、commit の型と同じ prefix を付ける。
-
-| prefix      | 用途                         |
-| ----------- | ---------------------------- |
-| `feat/`     | 機能追加                     |
-| `fix/`      | バグ修正                     |
-| `refactor/` | 挙動を変えない構造改善       |
-| `docs/`     | ドキュメント                 |
-| `test/`     | テスト                       |
-| `style/`    | 挙動に影響しない表記の統一   |
-| `chore/`    | 雑務・依存更新・リリース準備 |
-| `ci/`       | CI 設定                      |
-
-## コミット
-
-commit の件名は `型: 要約` の一行で書き、型はブランチの prefix に揃え、本文は付けない。
-要約の書き方は、[README](./README.ja.md#アーキテクチャの標準) が宣言する architecture-standard の `means/git.md`「コミットの件名には、変更の対象と、そこで成り立つ結果を書く」と `principles/documentation/sentence-endings.md` に従う。
-一つのコミットには一つの関心だけを含め、無関係な変更は分ける。
-`Co-authored-by` のような自動生成の痕跡は残さず、`commit-msg` フックがそれを拒否する。
-
-## マージ
-
-フックはマージコミットにも一行の `型: 要約` を求めるので、`develop` へは `--no-ff` でマージし、マージコミットを `chore: <作業名>の枝の統合` と書く。
-作業ブランチは、マージした後に削除する。
-
 ## 構成
 
 | path                        | 内容                                                            |
@@ -110,16 +73,16 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 二つの受入が同じ clone を同時に使わないよう、`verify-candidate` は `$DEVENV_STATE/accept/lock` の錠を取り、受入の process には錠の file descriptor を渡さない。
 受入の走行中に作業木を変えても受入に混ざらないため、受入の間も作業木で作業を続けられる。
 `verify:push:run` と `verify:summary:run` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で受入専用の clone に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
-リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 4 の `npm run verify:summary` で受入を行う。
+リリースの準備の commit は、`verify:push` の代わりに、[リリース](#リリース)の手順 3 の `npm run verify:summary` で受入を行う。
 この入口は `verify-push` と同じ task graph を実行してから tag の要約を作るため、同じ候補に `verify:push` を重ねて実行しない。
-受入を判定する実行者は統合する開発者であり、このリポジトリは pre-push hook と CI を置かず、Git の global hook 設定も変更しない。
+受入は、`develop` へ統合する開発者が自分で走らせる。
 作業中は変更が触れた性質の検査だけを回し、Git のコミットごとに受入の入口を待たない。
 `verify-push` は `verify` の task を同じ task graph に含める。
 受入専用の clone は作業木と別の Nx の内容 cache を自身の `.nx/` に持ち、前回までの受入と同じ入力の task の結果を再利用し、作業木の `npm run verify` の結果は使わない。
 C#・Rust・WebView の受入は cache せず毎回実行する。
 `npm test` は受入ではなく、cache の鍵が入力を漏らしている具体的な疑いがあるときに、cache を使わない結果と照らす入口である。
-受入は影響範囲で検査を選んで省かないため、選択によらない全量の回帰を分析として別に持たず、`verify:full` は定義しない。
-test の置き場の外にある判定器（task graph と cache の鍵、型検査の設定、runner・collection の分類・test report の検査・構造検査の script、C# の依存の監査の照合、走行の上限）は、root の [`.gitattributes`](./.gitattributes) に `judge` 属性で宣言する。
+受入は影響範囲で検査を選んで省かず、毎回すべての検査の結果で判定する。
+test の置き場の外にある判定器（task graph と cache の鍵、型検査の設定、字下げと C# の診断の設定、runner・collection の分類・test report の検査・構造検査の script、C# の依存の監査の照合、走行の上限）は、root の [`.gitattributes`](./.gitattributes) に `judge` 属性で宣言する。
 同じ変更で変えた判定器は、比較元の版の宣言で `git --attr-source=<比較元> diff --name-status <比較元> -- ':(attr:judge)'` から挙げ、test の置き場の変更と `.gitattributes` の変更と合わせて出所を示す。
 build と test と lint の設定を一つに持つ `vite.config.ts` と、入口の script を持つ `package.json` は判定器だけの file ではないため宣言せず、変えたときは差分の該当箇所を判定器の変更として挙げる。
 
@@ -176,7 +139,7 @@ C# の隔離した restore は監査を繰り返さず、解決した全 package
 新しい版、古い版、版を読み取れない出力は失敗とする。
 `test-rust-minimum` は `test-rust` と別の target であり、別の test report（`rust-minimum.tests.json`）を持つ。
 どちらも cache せず実行するため、新しい compiler や `npm test` で得た結果を `verify:push` の最小版の結果として使わない。
-Rust の最小版のための別の test は置かず、同じ `rust` collection の既存の test が、その版の実際の compiler で生成 crate を build して実行する。
+最小版の検証も同じ `rust` collection の test で行い、その版の実際の compiler で生成 crate を build して実行する。
 `npm test` の `test-rust` と開発中の fixture helper は、この変数がなければ `rustMinimumVersion` 以上の版を受け入れる。
 Rust と WebView の初回の依存取得は受入走行と分け、[fixture の手順](./tests/fixtures/tauri/README.md) に従う。
 検証入口は `RUST_CONTRACT_FETCH=0` を設定し、受入の途中で Rust の依存を取得しない。
@@ -188,7 +151,6 @@ devenv は `RUST_CONTRACT_TARGET_DIR` を Git の追跡対象外の `work/rust-t
 ### task graph と内容 cache
 
 task の依存と結果の再利用は、Nx の task graph と内容 cache が担う。
-検証入口に、証跡の保存・鍵の算出・照合と、変更から影響範囲を導く planner を置かない。
 cache は Git の追跡対象外の `.nx/` にあり、`npx nx reset` で捨てても source は失われず、次の走行が必要な task を実行する。
 build と各 collection は target であり、`verify` は作業中の確認の target を、`verify-push` は `verify` と lock file の照合と言語ごとの受入の target を、`test-all` は build と全 collection を束ねる target である。
 `verify-push` は `test-rust-minimum` を、`test-all` は `test-rust` を使い、両者は別の test report を持つ。
@@ -245,21 +207,63 @@ root の型検査と lint は、WebView の受入を起動する Node 側の `te
 生成コードへ入力を中継する driver は、生成コードを呼び出すだけにし、生成器と同じ検証を driver の中に実装しない。
 利用側の言語で書く契約の test は、契約から定めた期待値を持ち、保証の一つひとつを個別の test として報告する。
 
+### 依存の既知の脆弱性
+
+npm と Cargo の lock file の既知の脆弱性は、OSV と照合する `scan-dependencies` だけで判定する。
+`verify:push` は lock file が変わったときにこの照合を実行し、`verify:summary` は変わっていなくても `npm run scan:dependencies` で照合し直す。
+依存を変えたときは、書き換わった lock file を同じコミットに含める。
+リリースした版に後から見つかった脆弱性は、毎週の workflow（`.github/workflows/osv-scheduled.yml`）が最新のリリースタグを照合して見つけ、修正した版のリリースで直す。
+公開リポジトリの定時の workflow は、60 日間リポジトリに活動が無いと GitHub が止める。
+止まったかどうかは `gh workflow list --all` で確かめ、`gh workflow enable osv-scheduled.yml` で再開する。
+
+## ブランチ
+
+統合ブランチは `develop`、リリースブランチは `main` である。
+変更は `develop` から枝を切り、作業後に `develop` へ戻す。
+`main` へは直接コミットしない。
+
+ブランチ名には、コミットの型と同じ prefix を付ける。
+
+| prefix      | 用途                         |
+| ----------- | ---------------------------- |
+| `feat/`     | 機能追加                     |
+| `fix/`      | バグ修正                     |
+| `refactor/` | 挙動を変えない構造改善       |
+| `docs/`     | ドキュメント                 |
+| `test/`     | テスト                       |
+| `style/`    | 挙動に影響しない表記の統一   |
+| `chore/`    | 雑務・依存更新・リリース準備 |
+| `build/`    | ビルドと検証の構成           |
+| `ci/`       | CI 設定                      |
+
+## コミット
+
+コミットの件名は `型: 要約` の一行で書き、型はブランチの prefix に揃え、本文は付けない。
+要約の書き方は、[README](./README.ja.md#アーキテクチャの標準) が宣言する architecture-standard の `means/git.md` の「コミットの件名には、変更の対象と、そこで成り立つ結果を書く」と `principles/documentation/sentence-endings.md` に従う。
+一つのコミットには一つの関心だけを含め、無関係な変更は分ける。
+`Co-authored-by` のような自動生成の痕跡は残さない。
+
+## マージ
+
+`develop` へは `--no-ff` でマージし、マージコミットの件名も一行で `chore: <作業名>の枝の統合` と書く。
+作業ブランチは、マージした後に削除する。
+
 ## 文書
 
-公開する文書は、README(英語)、README.ja(日本語)、CHANGELOG(英語)、CONTRIBUTING、SECURITY、LICENSE、spec.md である。
+公開する文書は、README（英語）、README.ja（日本語）、CHANGELOG（英語）、CONTRIBUTING、SECURITY、LICENSE、spec.md である。
 README は英語版を正本とし、日本語版を同じ変更で正本に合わせる。
 生成器が保証する内容を変えるときは、同じ変更で `spec.md` の受入条件を改める。
 日本語の文書は、architecture-standard の `principles/documentation/sentence-endings.md` に従い、段落と箇条書きを句点で終わる完結した文で書き、一つの文を一行に置く。
 継続する読み手のための文書は `docs/` に置いて Git で追跡し、計画、調査、実験、下書きは Git の追跡対象から除外した `work/` に置く。
-設計判断の理由は、`work/` だけに残さず、コード、テスト、commit、実装コメントから辿れるようにする。
+設計判断の理由は、`work/` だけに残さず、コード、テスト、コミット、実装コメントから辿れるようにする。
 
 ## リリース
 
-1. `CHANGELOG.md` に、セマンティックバージョニングに従う該当バージョンの節を追記し、`npm version X.Y.Z --no-git-tag-version` で `package.json` と `package-lock.json` の `version` を同じ版にする。
+1. `develop` から切った `chore/vX.Y.Z` の枝で、`CHANGELOG.md` の Unreleased の内容を、セマンティックバージョニングに従う該当バージョンの節へ移し、空の Unreleased の節を残す。
+   同じ枝で `npm version X.Y.Z --no-git-tag-version` を実行し、`package.json` と `package-lock.json` の `version` を同じ版にする。
 2. `chore: X.Y.Z のリリース準備` でコミットし、`develop` へマージする。
-3. `main` を、`develop` へマージしたコミットへ fast-forward で進める。
-4. 外部へ接続できる状態で `npm run verify:summary` を実行し、受入専用の clone での package の再監査、固定した版の取り下げの照合、受入、要約の作成が成功したら、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で、その要約を本文にした annotated tag を付け、`main`、`develop`、タグをプッシュする。
+3. マージしたコミットで、外部へ接続できる状態で `devenv shell -- npm run verify:summary` を実行し、受入専用の clone での package の再監査、固定した版の取り下げの照合、lock file の照合、受入、要約の作成が通ることを確かめる。
+4. `main` をそのコミットへ fast-forward で進め、`git tag -a vX.Y.Z -F .devenv/state/accept/contract-generator/work/verification/release-summary.txt` で要約を本文にした注釈タグを付け、`main`、`develop`、タグをプッシュする。
 
 要約は、`verify:push` の全 task の成功と、その test report `work/verification/*.tests.json` から作り、cache の結果を新たに作らない。
 `npm run verify:summary` は、Nx の `verify-summary` target を実行する。
@@ -271,7 +275,7 @@ command が失敗した場合、以前の file を今回の要約として使わ
 task が失敗している場合と、checkout に未 commit の変更がある場合は、新しい要約を作らずに失敗する。
 要約も同じ local 実行者の記録であり、署名済みの attestation や第三者の検証ではない。
 
-registry へは配布せず、利用側は checkout したリポジトリのリリースタグを参照する。
+パッケージレジストリへは配布せず、利用側はチェックアウトしたリポジトリのリリースタグを参照する。
 利用側は `git tag -n99 vX.Y.Z` でその版の要約を読み、取り込んだ commit が tag の指す commit と一致することを確かめる。
 
 ### 公開した版

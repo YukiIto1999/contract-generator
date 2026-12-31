@@ -1,19 +1,30 @@
-node_modules/
-dist/
-coverage/
+# 作業の記録（計画、調査、実験、下書き）
+/work/
+
+# 開発環境
 .devenv/
 .direnv/
-work/
-.nx/
-.typescript-contract-*/
-.typescript-numeric-*/
-**/artifacts/
-**/bin/
-**/obj/
-**/target/
 
 # 個人の道具の設定
 .vscode/
 .claude/
 .mcp.json
 CLAUDE.md
+
+# Node.js
+node_modules/
+dist/
+coverage/
+.nx/
+
+# 生成した TypeScript を検査するテストがルートに作る一時の project
+.typescript-contract-*/
+.typescript-numeric-*/
+
+# 生成した C# の fixture のビルドの出力
+artifacts/
+bin/
+obj/
+
+# 生成した Rust の fixture のビルドの出力
+target/
