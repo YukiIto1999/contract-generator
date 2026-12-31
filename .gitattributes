@@ -7,7 +7,7 @@
 # git --attr-source="$BASE" diff --name-status "$BASE" -- ':(attr:judge)'
 .editorconfig judge
 
-# 検査の task graph、型検査、走行の上限、runner と C# の依存の監査の照合
+# 検査の task graph・型検査・走行の上限・runner と C# の依存の監査の照合
 nx.json judge
 project.json judge
 tsconfig.json judge
@@ -17,7 +17,7 @@ scripts/native-fixtures/package-audit.ts judge
 scripts/native-fixtures/restore-audit.ts judge
 scripts/native-fixtures/restore-counts.ts judge
 
-# テストの置き場の中の、期待値を持たない入力（契約のソース、依存の lock、文書）
+# テストの置き場の中の期待値を持たない入力（契約のソース・依存の lock・文書）
 tests/fixtures/**/*.tsp -judge
 tests/fixtures/tauri/Cargo.lock -judge
 tests/fixtures/**/README.md -judge
