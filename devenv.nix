@@ -80,25 +80,55 @@
   # 続けて package script の $1 を、Rust の target の $2 で走らせる
   # リリースの要約では、package の監査をオンラインでやり直し、固定した版が registry で取り下げられていないことを確かめ、
   # cache した照合の後に公開された脆弱性を lock file と照合する
+  # 一つが落ちても残りを走らせ、落ちた検査と走らせなかった検査を最後に出力。要約の作成は全ての照合が通ったときだけ
+  # C# の準備と Rust の取得は別の段。落ちた段の成果物を使う検査だけを外し、残りの言語は実行
   scripts.verify-candidate-run.exec = ''
     set -euo pipefail
+    unmet=()
     lock_digest=$(sha256sum package-lock.json)
     if [ "$(cat node_modules/.accept-package-lock 2>/dev/null)" != "$lock_digest" ]; then
-      npm ci
+      npm ci || {
+        echo "$1: 不合格 npm ci" >&2
+        echo "$1: 未実行 すべての検査（原因 npm ci）" >&2
+        exit 1
+      }
       echo "$lock_digest" >node_modules/.accept-package-lock
     fi
-    native=$(git rev-parse HEAD:devenv.nix HEAD:devenv.lock HEAD:scripts/prepare-native-fixtures.ts HEAD:scripts/native-fixtures HEAD:src/targets/rust/dependencies.ts)
+    native=$(git rev-parse HEAD:devenv.nix HEAD:devenv.lock HEAD:scripts/prepare-native-fixtures.ts HEAD:scripts/fetch-rust-crates.ts HEAD:scripts/native-fixtures HEAD:src/targets/rust/dependencies.ts)
+    csharp=
+    rust=
     if [ "$(cat work/.accept-native 2>/dev/null)" != "$native" ]; then
-      npm run prepare:native
-      echo "$native" >work/.accept-native
+      csharp=prepare:csharp
+      rust=prepare:rust
     elif [ "$1" = verify:summary:run ]; then
-      npm run audit:native
+      csharp=audit:csharp
+      rust=prepare:rust
     fi
+    ready=verify-without-native
+    if [ -z "$csharp" ] || npm run "$csharp"; then
+      ready+=,test-csharp
+    else
+      unmet+=("不合格 $csharp" "未実行 test-csharp（原因 $csharp）")
+      # 残る監査の記録は前の候補のもの
+      rm -f work/native-package-audit.json
+    fi
+    if [ -z "$rust" ] || npm run "$rust"; then
+      ready+=,test-rust-minimum,test-tauri
+    else
+      unmet+=("不合格 $rust" "未実行 test-rust-minimum と test-tauri（原因 $rust）")
+    fi
+    if [ "''${#unmet[@]}" -eq 0 ]; then echo "$native" >work/.accept-native; else rm -f work/.accept-native; fi
     if [ "$1" = verify:summary:run ]; then
-      npm run audit:registry
-      npm run scan:dependencies
+      npm run audit:registry || unmet+=("不合格 audit:registry")
+      npm run scan:dependencies || unmet+=("不合格 scan:dependencies")
     fi
+    run=("$1")
+    [ "''${#unmet[@]}" -eq 0 ] || run=(verify:push:part -- "$ready")
     export RUST_CONTRACT_TARGET_DIR="$2"
-    exec npm run "$1"
+    status=1
+    npm run "''${run[@]}" || { status=$?; unmet+=("不合格 ''${run[0]}（落ちた検査は上の Nx の一覧）"); }
+    [ "''${#unmet[@]}" -gt 0 ] || exit 0
+    printf "$1: %s\n" "''${unmet[@]}" >&2
+    exit "$status"
   '';
 }

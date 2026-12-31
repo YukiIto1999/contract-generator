@@ -142,15 +142,28 @@
       "outputs": ["{workspaceRoot}/work/verification/tauri.tests.json"],
       "options": { "command": "node scripts/verification/run-suite.ts tauri" }
     },
-    "prepare-native": {
+    "prepare-csharp": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": { "command": "node scripts/prepare-native-fixtures.ts" }
     },
-    "audit-native": {
+    "audit-csharp": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": { "command": "node scripts/audit-native-packages.ts" }
+    },
+    "prepare-rust": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": { "command": "node scripts/fetch-rust-crates.ts" }
+    },
+    "prepare-native": {
+      "executor": "nx:noop",
+      "dependsOn": ["prepare-csharp", "prepare-rust"]
+    },
+    "audit-native": {
+      "executor": "nx:noop",
+      "dependsOn": ["audit-csharp", "prepare-rust"]
     },
     "scan-dependencies": {
       "executor": "nx:run-commands",
@@ -176,16 +189,16 @@
         "test-local"
       ]
     },
+    "verify-without-native": {
+      "executor": "nx:noop",
+      "metadata": {
+        "description": "prepare-native の成果物を使わない検査。準備が落ちた受入でも実行。"
+      },
+      "dependsOn": ["verify", "scan-dependencies", "test-typescript"]
+    },
     "verify-push": {
       "executor": "nx:noop",
-      "dependsOn": [
-        "verify",
-        "scan-dependencies",
-        "test-typescript",
-        "test-csharp",
-        "test-rust-minimum",
-        "test-tauri"
-      ]
+      "dependsOn": ["verify-without-native", "test-csharp", "test-rust-minimum", "test-tauri"]
     },
     "verify-summary": {
       "executor": "nx:run-commands",

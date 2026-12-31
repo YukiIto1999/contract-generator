@@ -2,7 +2,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNativeFixtures } from "./native-fixtures/prepare.ts";
 import { auditNativePackages } from "./native-fixtures/restore-audit.ts";
-import { fetchRustCrates } from "./native-fixtures/rust-crates.ts";
 import { nixHashPath } from "./native-fixtures/source.ts";
 import { hostEnvironment } from "./verification/environment.ts";
 
@@ -31,13 +30,6 @@ try {
     } else {
       console.log(`Audited ${audited.value.packages} NuGet packages`);
       console.log(`Receipt: ${audited.value.receipt}`);
-    }
-    const crates = fetchRustCrates(environment);
-    if (crates.isErr()) {
-      console.error(`prepare-native-fixtures: ${crates.error}`);
-      process.exitCode = 1;
-    } else {
-      console.log(`Fetched the closure of ${crates.value} pinned Rust crates`);
     }
   }
 } catch (error) {

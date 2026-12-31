@@ -69,7 +69,9 @@ package scripts は、[`tiergate.json`](./tiergate.json) の上限で `timeout` 
 受入が判定するのは送る候補、つまり HEAD の commit であり、作業木の未 commit の変更は受入に含めない。
 `verify:push` と `verify:summary` は、[`devenv.nix`](./devenv.nix) の `verify-candidate` を呼び、HEAD を受入専用の clone（`$DEVENV_STATE/accept/contract-generator`、つまり `.devenv/state/accept/contract-generator/`）へ detach して取り出し、その中の devenv で候補自身の `verify-candidate-run` を走らせる。
 受入専用の clone は走行をまたいで使い回し、走行の前に `checkout --force` と `clean -ffdq` で候補の木に合わせ、追跡外で `.gitignore` に除外されない file を消す。
-`verify-candidate-run` は、`package-lock.json` が前回の走行と違えば `npm ci` を、`devenv.nix`・`devenv.lock`・native fixture の準備の script・生成 Rust の依存の固定（`src/targets/rust/dependencies.ts`）が違えば `npm run prepare:native` を実行してから、`verify:push:run` か `verify:summary:run` を実行する。
+`verify-candidate-run` は、`package-lock.json` が前回の走行と違えば `npm ci` を、`devenv.nix`・`devenv.lock`・native fixture の準備の script・生成 Rust の依存の固定（`src/targets/rust/dependencies.ts`）が違えば `prepare:native` の二つの段（`npm run prepare:csharp` と `npm run prepare:rust`）を実行してから、`verify:push:run` か `verify:summary:run` を実行する。
+一つの検査が落ちても残りを走らせ、落ちた検査と、使う成果物が無くて走らせなかった検査を最後にまとめて出す。
+準備の一方の段が落ちても、もう一方の段の成果物を使う言語の検査は走らせる。
 二つの受入が同じ clone を同時に使わないよう、`verify-candidate` は `$DEVENV_STATE/accept/lock` の錠を取り、受入の process には錠の file descriptor を渡さない。
 受入の走行中に作業木を変えても受入に混ざらないため、受入の間も作業木で作業を続けられる。
 `verify:push:run` と `verify:summary:run` は、`timeout` に包んだ `nx run` を [`candidate.ts`](./scripts/verification/candidate.ts) の下で起動し、開始と終了で受入専用の clone に未 commit の変更（追跡していない file を含み、`.gitignore` で除外したものは数えない）が無く、HEAD が変わっていないことを確かめ、外れたら受入を不成立にする。
