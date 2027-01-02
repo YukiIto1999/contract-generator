@@ -58,6 +58,7 @@
   # 作業木の未 commit の変更は受入の対象の外で走行の間も続けられる作業木での作業
   # clone が走行をまたいで使い回すものは node_modules と準備した native の source と Nx の cache
   # 追跡外で無視されない file は走行の前に消去
+  # 強制終了された走行が clone に残した git の錠も次の checkout を落とすので走行の前に消去
   # 二つの受入が同じ clone を同時に使わないための錠
   # 錠の descriptor を渡さない理由は受入が残しうる Nx の daemon が錠を持ち続けるため
   scripts.verify-candidate.exec = ''
@@ -71,6 +72,7 @@
     exec 9>"$accept/lock"
     ${pkgs.util-linux}/bin/flock 9
     [ -d "$tree/.git" ] || git clone --quiet --no-checkout . "$tree"
+    find "$tree/.git" -name '*.lock' -type f -delete
     git -C "$tree" fetch --quiet --force origin "$candidate" '+refs/tags/*:refs/tags/*'
     git -C "$tree" checkout --quiet --detach --force "$candidate"
     git -C "$tree" clean -ffdq
